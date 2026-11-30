@@ -338,3 +338,161 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   a = s.db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'resilie');
 });
+
+test('Ouvrago multi-métiers : un plombier a son propre formulaire, son mini-site et son délai d\'entretien', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin');
+  assert.match(r.text, /<select name="trade">/);
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Janssens', email: 'janssens@test.be', phone: '0470 99 88 77', country: 'BE', trade: 'plombier' } });
+  const acc = s.db.prepare("SELECT * FROM accounts WHERE email='janssens@test.be'").get();
+  assert.equal(acc.trade, 'plombier');
+  assert.equal(require('../src/engine').settingsOf(acc).entretien.months, 24);
+
+  s.resetCookie();
+  r = await s.req('/f/plomberie-janssens');
+  assert.match(r.text, /Débouchage/);
+  assert.doesNotMatch(r.text, /chaudière|Chauffage actuel/);
+  assert.match(r.text, /name="urgence"/);
+  r = await s.req('/f/plomberie-janssens?lang=nl');
+  assert.match(r.text, /Ontstopping/);
+  r = await s.req('/f/plomberie-janssens', { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.9' }, form: { work_type: 'Fuite d\'eau', urgence: 'Fuite en cours', first_name: 'An', phone: '0478 12 34 56', postal_code: '1090', consent: '1' } });
+  assert.equal(r.status, 302);
+  assert.match(s.db.prepare('SELECT message FROM leads').get().message, /Situation : Fuite en cours/);
+  r = await s.req('/s/plomberie-janssens');
+  assert.match(r.text, /Votre plombier/);
+  assert.match(r.text, /Débouchage/);
+
+  // Un ancien compte sans métier reste chauffagiste (ex-ChauffPro)
+  assert.equal(require('../src/trades').tradeOf({}).label, 'Chauffagiste');
+  // Un entrepreneur en rénovation n'a pas de rappel d'entretien par défaut
+  assert.equal(require('../src/engine').settingsOf({ trade: 'renovation', settings: '{}' }).entretien.enabled, false);
+});
+
+test('démo par métier et inscription avec choix du métier', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  let r = await s.req('/demo');
+  assert.match(r.text, /name="metier"/);
+  r = await s.req('/demo', { method: 'POST', form: { metier: 'electricien' } });
+  assert.equal(r.location, '/app');
+  const demo = s.db.prepare('SELECT * FROM accounts WHERE is_demo=1').get();
+  assert.equal(demo.trade, 'electricien');
+  assert.equal(demo.company_name, 'Dupont Électricité');
+  r = await s.req('/app/demandes');
+  assert.match(r.text, /RGIE|Tableau électrique|Panneaux solaires/);
+  assert.match(r.text, /Ouvrago/);
+
+  s.resetCookie();
+  r = await s.req('/inscription?metier=couvreur');
+  assert.match(r.text, /<option value="couvreur" selected>/);
+  r = await s.req('/inscription', { method: 'POST', form: { plan: 'essentiel', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', password: 'motdepasse1', cgv: '1' } });
+  assert.equal(s.db.prepare("SELECT trade FROM accounts WHERE email='leroy@test.be'").get().trade, 'couvreur');
+});
+
+test('devis fait dans l\'appli : lignes, TVA 6 %, envoi, ouverture et acceptation en un clic', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Devis', email: 'devis@test.be', phone: '0470 55 44 33', country: 'BE', trade: 'plombier' } });
+  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  s.resetCookie();
+  await s.req('/f/plomberie-devis', { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.10' }, form: { work_type: 'Débouchage', first_name: 'Eva', last_name: 'Claes', phone: '0478 22 33 44', email: 'eva@test.be', postal_code: '1050', city: 'Ixelles', consent: '1' } });
+  const l = s.db.prepare('SELECT * FROM leads').get();
+  await s.login('devis@test.be', pw);
+  r = await s.req(`/app/demandes/${l.id}`);
+  assert.match(r.text, /Préparer le devis/);
+  r = await s.req(`/app/demandes/${l.id}/devis`);
+  assert.match(r.text, /TVA 6 %/);
+  assert.match(r.text, /value="\d{4}-001"/);
+
+  const body = new URLSearchParams();
+  for (const [d, q, u, p] of [['Débouchage canalisation', '1', 'forfait', '180'], ['Caméra d\'inspection', '1,5', 'h', '90,50'], ['', '', '', '']]) { body.append('desc', d); body.append('qty', q); body.append('unit', u); body.append('price', p); }
+  body.append('vat', '6'); body.append('valid', '30'); body.append('ref', '2026-001'); body.append('notes', 'Paiement à la fin du chantier.'); body.append('action', 'send');
+  r = await s.req(`/app/demandes/${l.id}/devis`, { method: 'POST', form: body });
+  assert.equal(r.status, 302);
+  let lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
+  assert.equal(lead.status, 'devis_envoye');
+  assert.equal(lead.quote_ref, '2026-001');
+  assert.equal(lead.quote_vat, 6);
+  // 180 + 1,5 × 90,50 = 315,75 HTVA ; TVA 6 % = 18,95 ; TVAC 334,70
+  assert.equal(lead.quote_amount, 334.7);
+  const msgs = s.db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='devis'`).all(l.id);
+  assert.equal(msgs.length, 2);
+  assert.match(msgs.find((m) => m.channel === 'sms').body, new RegExp(`/c/${lead.token}`));
+  assert.ok(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%'`).get(l.id).n >= 3);
+
+  // L'artisan regarde son devis : ne compte pas comme une ouverture
+  r = await s.req(`/c/${lead.token}`);
+  assert.equal(s.db.prepare('SELECT quote_views FROM leads WHERE id=?').get(l.id).quote_views, 0);
+  // Le client l'ouvre
+  s.resetCookie();
+  r = await s.req(`/c/${lead.token}`);
+  assert.match(r.text, /Débouchage canalisation/);
+  assert.match(r.text, /315,75/);
+  assert.match(r.text, /334,70/);
+  assert.match(r.text, /plus de 10 ans/);
+  assert.match(r.text, /Paiement à la fin du chantier/);
+  r = await s.req(`/c/${lead.token}?lang=nl`);
+  assert.match(r.text, /Totaal incl. btw/);
+  assert.equal(s.db.prepare('SELECT quote_views FROM leads WHERE id=?').get(l.id).quote_views, 2);
+  r = await s.req(`/c/${lead.token}`, { method: 'POST', form: { choix: 'ok' } });
+  lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
+  assert.equal(lead.status, 'accepte');
+  assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status='en_attente'`).get(l.id).n, 0);
+});
+
+test('agenda : visite et chantier planifié ; pack chauffagiste : appareil, entretien, attestation et rappel', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Agenda', email: 'agenda@test.be', phone: '0470 66 55 44', country: 'BE', trade: 'chauffagiste' } });
+  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  s.resetCookie();
+  await s.login('agenda@test.be', pw);
+  r = await s.req('/app/demandes', { method: 'POST', form: { first_name: 'Luc', last_name: 'Martens', phone: '0478 98 76 54', email: 'luc@test.be', work_type: 'Remplacement de chaudière', consent: '1', quote_amount: '5200' } });
+  const l = s.db.prepare("SELECT * FROM leads WHERE last_name='Martens'").get();
+  assert.equal(l.status, 'devis_envoye');
+
+  // Chantier dans 3 jours, 2 jours de travaux
+  const d = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  r = await s.req(`/app/demandes/${l.id}/chantier`, { method: 'POST', form: { date: d, hour: '8', days: '2' } });
+  let lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
+  assert.ok(lead.job_at);
+  assert.equal(lead.job_days, 2);
+  assert.equal(lead.status, 'accepte');
+  assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status='en_attente'`).get(l.id).n, 0);
+  assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind='intervention'`).get(l.id).n, 2);
+  assert.match(s.db.prepare(`SELECT body FROM messages WHERE lead_id=? AND kind='intervention' AND channel='sms'`).get(l.id).body, /à 8h \(2 jours\)/);
+  r = await s.req('/app/agenda');
+  assert.match(r.text, /Chantier · Luc Martens/);
+  assert.match(r.text, /Jour 2\/2/);
+
+  // Pack chauffagiste
+  r = await s.req(`/app/demandes/${l.id}`);
+  assert.match(r.text, /Appareils et entretiens/);
+  await s.req(`/app/demandes/${l.id}/appareils`, { method: 'POST', form: { kind: 'Chaudière', fuel: 'Gaz naturel', brand: 'Vaillant', model: 'ecoTEC plus', power_kw: '24', installed_year: '2019' } });
+  const eq = s.db.prepare('SELECT * FROM equipments').get();
+  assert.equal(eq.brand, 'Vaillant');
+  r = await s.req(`/app/demandes/${l.id}/entretien?appareil=${eq.id}`);
+  assert.match(r.text, /Mesures de combustion/);
+  const next = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+  r = await s.req(`/app/demandes/${l.id}/entretien?appareil=${eq.id}`, { method: 'POST', form: { done_on: new Date().toISOString().slice(0, 10), technician: 'Marc', works: 'Nettoyage', co_ppm: '12', efficiency: '97,5', result: 'conforme', next_on: next, send: '1' } });
+  const m = s.db.prepare('SELECT * FROM maintenances').get();
+  assert.equal(m.efficiency, 97.5);
+  assert.match(m.ref, /^E\d{4}-001$/);
+  const rem = s.db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).all(l.id);
+  assert.ok(rem.length >= 1);
+  assert.equal(rem[0].scheduled_at.slice(0, 10), next);
+  const att = s.db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='attestation'`).get(l.id);
+  assert.ok(att.html.includes(`/attestation/${m.token}`));
+  s.resetCookie();
+  r = await s.req(`/attestation/${m.token}`);
+  assert.match(r.text, /Attestation d&#39;entretien|Attestation d'entretien/);
+  assert.match(r.text, /Vaillant ecoTEC plus/);
+  assert.match(r.text, /97,5 %/);
+
+  // Pas de pack chauffage pour un plombier
+  assert.equal(require('../src/routes/chauffage').enabled({ trade: 'plombier' }), false);
+});

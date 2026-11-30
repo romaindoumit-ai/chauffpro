@@ -1,4 +1,11 @@
-# ChauffPro : le logiciel « plus de devis signés » pour chauffagistes
+# Ouvrago : le logiciel « plus de devis signés » pour les artisans du bâtiment
+
+Ouvrago reprend et remplace ChauffPro. Chaque artisan choisit son métier (chauffagiste, plombier, électricien, couvreur, menuisier, peintre, rénovation) : le formulaire, le mini-site, la démo et le rappel d'entretien s'adaptent. Les comptes créés avant Ouvrago restent en « chauffagiste ».
+
+**Nouveautés Ouvrago**
+- **Devis dans l'appli** : sur chaque demande, « Préparer le devis » (lignes, TVA 21 %, 6 % ou autoliquidation, numéro automatique). Le client le reçoit par SMS et e-mail, le consulte, l'imprime en PDF et l'accepte en un clic. Vous voyez combien de fois il l'a ouvert.
+- **Agenda** : visites, chantiers planifiés (le client reçoit une confirmation puis un rappel la veille) et entretiens à prévoir, sur deux semaines.
+- **Pack chauffagiste** : appareils de chaque client (marque, modèle, puissance…), entretiens avec mesures de combustion, attestation d'entretien imprimable et envoyée au client, rappel automatique à la date du prochain entretien. Le n° d'agrément se règle dans Réglages.
 
 Une seule application web, avec un compte par artisan. Elle regroupe tout ce que vous vendez :
 
@@ -10,7 +17,7 @@ Une seule application web, avec un compte par artisan. Elle regroupe tout ce que
 | **Avis Google** | Il clique sur « Chantier terminé » | Une demande d'avis 3 h plus tard, puis un rappel 4 jours après s'il n'a pas cliqué |
 | **Rappel d'entretien** | Rien à faire : il part tout seul 12 mois après « Chantier terminé » (délai réglable), puis chaque année. Pour un ancien client, « Ajouter » avec la date du dernier passage. | Un SMS et un e-mail avec un lien pour choisir un jour et un créneau. Sa demande arrive comme une nouvelle fiche. |
 | **Appels manqués** | Une alerte « appel manqué » et une fiche créée automatiquement | Un SMS immédiat avec un lien pour demander un rendez-vous ou être rappelé |
-| **Appli sur le téléphone** | ChauffPro s'installe sur l'écran d'accueil (Android et iPhone) et envoie une **notification** à chaque nouvelle demande, appel manqué, devis accepté ou client à rappeler. Page « Appli & notifications ». Aucune clé à créer. | – |
+| **Appli sur le téléphone** | Ouvrago s'installe sur l'écran d'accueil (Android et iPhone) et envoie une **notification** à chaque nouvelle demande, appel manqué, devis accepté ou client à rappeler. Page « Appli & notifications ». Aucune clé à créer. | – |
 | **Assistant IA** *(option)* | Sur chaque fiche : « Résumer cette demande » et « Brouillon de SMS / d'e-mail » à relire avant d'envoyer. Page « Répondre aux avis » : on colle un avis Google, l'IA propose une réponse. | – |
 | **Mini-site vitrine** | Un site prêt à l'emploi (`/s/nom-artisan`) avec le formulaire intégré | Un site propre, mobile, avec un bouton d'appel |
 | **Bilan mensuel** | Envoyé automatiquement le 1er du mois : demandes, devis relancés, devis signés, chiffre d'affaires signé après relance, avis | – |
@@ -28,7 +35,7 @@ Les délais (J+2, J+7, J+14…), les canaux (SMS et/ou e-mail) et **tous les tex
 3. **Un compte [Brevo](https://www.brevo.com)**, une entreprise française, pour envoyer les SMS et les e-mails.
    - E-mails : gratuit jusqu'à 300 par jour.
    - SMS : prépayés, environ 4 à 5 centimes l'unité en France. Comptez environ 150 SMS par mois pour un artisan actif, soit 6 à 8 € : c'est largement couvert par vos 99 €.
-4. **Un nom de domaine**, environ 10 € par an chez OVH ou Gandi, par exemple `chauffpro.fr`. Il sert à l'adresse de l'application (`app.chauffpro.fr`) et à l'adresse d'envoi des e-mails.
+4. **Un nom de domaine**, environ 10 € par an chez OVH ou Gandi, par exemple `ouvrago.be`. Il sert à l'adresse de l'application (`app.ouvrago.be`) et à l'adresse d'envoi des e-mails.
 5. *(Optionnel)* **Un compte [Twilio](https://www.twilio.com)** si vous voulez la version « message vocal + SMS » des appels manqués. Il faut alors un numéro Twilio par artisan, à environ 1 à 3 € par mois.
 
 ## Option : l'assistant IA
@@ -51,25 +58,25 @@ L'IA ne fait que proposer des textes : rien n'est envoyé au client sans que l'a
 2. **Render**
    - Cliquez sur *New + › Blueprint* et choisissez le dépôt GitHub de ce logiciel. Render lit le fichier `render.yaml` et prépare tout.
    - Remplissez les variables demandées :
-     - `BASE_URL` : l'adresse finale, par exemple `https://app.chauffpro.fr`. Au début, vous pouvez mettre l'adresse `https://chauffpro-xxxx.onrender.com` que Render vous donne.
+     - `BASE_URL` : l'adresse finale, par exemple `https://app.ouvrago.be`. Au début, vous pouvez mettre l'adresse `https://chauffpro-xxxx.onrender.com` que Render vous donne.
      - `ADMIN_EMAIL` et `ADMIN_PASSWORD` : vos identifiants d'administrateur.
      - `BREVO_API_KEY` : la clé Brevo.
-     - `EMAIL_FROM` : par exemple `notifications@chauffpro.fr`. Ce doit être une adresse de votre domaine validé.
+     - `EMAIL_FROM` : par exemple `notifications@ouvrago.be`. Ce doit être une adresse de votre domaine validé.
 3. **Nom de domaine**
-   - Dans Render, ouvrez *Settings › Custom Domains* et ajoutez `app.chauffpro.fr`.
+   - Dans Render, ouvrez *Settings › Custom Domains* et ajoutez `app.ouvrago.be`.
    - Copiez la ligne CNAME que Render vous donne chez votre registrar.
    - Mettez à jour `BASE_URL`.
-4. Ouvrez `https://app.chauffpro.fr/connexion` et connectez-vous avec vos identifiants d'administrateur.
+4. Ouvrez `https://app.ouvrago.be/connexion` et connectez-vous avec vos identifiants d'administrateur.
 
 > Tant que `BREVO_API_KEY` est vide, l'application tourne en **mode simulation**. Tout fonctionne et tout s'affiche, mais rien n'est réellement envoyé. C'est parfait pour faire une démo.
 
 ## Inscription en ligne et paiement (Stripe)
 
-Un chauffagiste peut s'inscrire seul sur **`/inscription`** : il choisit **Essentiel** (79 €/mois + 290 € de mise en place) ou **Complet** (129 €/mois + 490 €), crée son compte, puis paie.
+Un artisan peut s'inscrire seul sur **`/inscription`** : il choisit son métier, puis **Essentiel** (79 €/mois + 290 € de mise en place) ou **Complet** (129 €/mois + 490 €), crée son compte, puis paie.
 
 - **Sans Stripe** (variable `STRIPE_SECRET_KEY` vide) : rien n'est encaissé. Le compte arrive « À valider » dans votre administration et vous recevez un e-mail. Vous l'appelez, puis vous cliquez sur « Valider ».
 - **Stripe en mode test** (en attendant votre numéro d'entreprise) : créez un compte sur [stripe.com](https://stripe.com), restez en « mode test », copiez la clé `sk_test_…` dans `STRIPE_SECRET_KEY` sur Render. Le parcours de paiement est complet, avec la fausse carte `4242 4242 4242 4242`.
-- **Webhook** (pour savoir quand un prélèvement échoue ou qu'un client résilie) : dans Stripe › Développeurs › Webhooks, ajoutez l'adresse `https://app.chauffpro.be/webhooks/stripe` avec les événements `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` et `customer.subscription.deleted`. Copiez la « clé secrète de signature » (`whsec_…`) dans `STRIPE_WEBHOOK_SECRET`.
+- **Webhook** (pour savoir quand un prélèvement échoue ou qu'un client résilie) : dans Stripe › Développeurs › Webhooks, ajoutez l'adresse `https://app.ouvrago.be/webhooks/stripe` avec les événements `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` et `customer.subscription.deleted`. Copiez la « clé secrète de signature » (`whsec_…`) dans `STRIPE_WEBHOOK_SECRET`.
 - **Passage en réel** : une fois l'entreprise enregistrée, activez le compte Stripe et remplacez les deux clés de test par les clés réelles. Activez aussi l'espace client Stripe (Paramètres › Billing › Portail client) : l'artisan y gère sa carte, ses factures et sa résiliation depuis « Abonnement ».
 - Les prix sont indiqués hors TVA. Pensez à configurer la TVA dans Stripe (Stripe Tax ou taux fixe) avant de passer en réel, et mettez le lien de vos CGV dans `CGV_URL`.
 
@@ -78,7 +85,7 @@ Un chauffagiste peut s'inscrire seul sur **`/inscription`** : il choisit **Essen
 1. Dans **Administration › Ajouter un artisan**, renseignez l'entreprise, l'e-mail, le mobile et le prix de l'abonnement. Notez les identifiants affichés.
 2. Cliquez sur **Ouvrir** pour entrer dans son compte, puis allez dans **Réglages**. Renseignez :
    - son **lien d'avis Google**. Dans son profil Google Business, c'est le bouton « Demander des avis » ; copiez le lien.
-   - le **nom d'expéditeur SMS** : 11 caractères maximum, sans espace, par exemple `DupontChauf`.
+   - le **nom d'expéditeur SMS** : 11 caractères maximum, sans espace, par exemple `DupontPlomb`.
    - sa ville, sa zone d'intervention, ses prestations et sa présentation, pour le mini-site.
 3. Dans **Formulaire, site & appels**, récupérez :
    - le **lien du formulaire**, à mettre sur sa fiche Google, son Facebook et ses cartes de visite ;
@@ -92,16 +99,16 @@ Un chauffagiste peut s'inscrire seul sur **`/inscription`** : il choisit **Essen
 
 ## 4. Montrer l'outil à un prospect
 
-Envoyez-lui simplement le lien **`https://app.chauffpro.fr/demo`** (ou cliquez sur « Voir la démo » sous l'écran de connexion).
+Envoyez-lui simplement le lien **`https://app.ouvrago.be/demo`** (ou cliquez sur « Voir la démo » sous l'écran de connexion).
 
-- Chaque visiteur reçoit **son propre compte fictif** : un chauffagiste bruxellois avec 8 clients à tous les stades, des relances déjà parties, un appel manqué et un client à rappeler.
+- Chaque visiteur reçoit **son propre compte fictif** : un artisan bruxellois du métier choisi (chauffagiste, plombier, électricien…) avec 8 clients à tous les stades, des relances déjà parties, un appel manqué et un client à rappeler.
 - Il peut tout essayer. **Aucun SMS ni e-mail n'est envoyé**, même quand la clé Brevo est configurée.
 - Le compte s'efface tout seul après 24 heures. Les démos n'apparaissent pas dans votre administration.
-- *(Optionnel)* Mettez dans la variable `CONTACT_URL` un lien vers vous (par exemple `https://wa.me/32470123456` ou `mailto:vous@chauffpro.be`) : un bouton « Je veux ChauffPro » s'affiche alors dans la démo.
+- *(Optionnel)* Mettez dans la variable `CONTACT_URL` un lien vers vous (par exemple `https://wa.me/32470123456` ou `mailto:vous@ouvrago.be`) : un bouton « Je veux Ouvrago » s'affiche alors dans la démo.
 
 **Sans serveur, gratuitement :** l'aperçu cliquable `docs/index.html` contient les vraies pages de l'appli (espace du chauffagiste, formulaire en français et en néerlandais, mini-site, formules), figées. Il est publié gratuitement par GitHub Pages à l'adresse **`https://romaindoumit-ai.github.io/chauffpro/`** (à activer une seule fois : *Settings › Pages › Deploy from a branch › main › /docs*). Pour le mettre à jour après un changement dans l'appli : `npm run apercu`, puis enregistrez le fichier `docs/index.html` dans le dépôt.
 
-Pour un compte de démonstration permanent (par exemple pour un rendez-vous), lancez `npm run demo` : il crée `demo@chauffpro.fr` / `demo1234`, qui n'envoie rien non plus.
+Pour un compte de démonstration permanent (par exemple pour un rendez-vous), lancez `npm run demo` : il crée `demo@ouvrago.be` / `demo1234`, qui n'envoie rien non plus.
 
 ## 5. Belgique et France
 

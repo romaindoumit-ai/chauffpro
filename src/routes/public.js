@@ -5,9 +5,18 @@ const E = require('../engine');
 const { publicLayout, head } = require('../views');
 const V = require('../visits');
 const I = require('../i18n');
+const TR = require('../trades');
+const Q = require('../quotes');
 
-const WORK_TYPES = ['Installation pompe à chaleur', 'Remplacement de chaudière', 'Entretien ou dépannage chaudière', 'Entretien ou dépannage pompe à chaleur',
-  'Chauffe-eau / ballon thermodynamique', 'Plancher chauffant / radiateurs', 'Climatisation', 'Autre demande'];
+// En-tête du devis détaillé : artisan, client, numéro et date.
+function quoteHead(a, lead, lang) {
+  const t = Q.L[lang === 'nl' ? 'nl' : 'fr'];
+  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ');
+  const date = new Date(lead.quote_sent_at || lead.updated_at || Date.now()).toLocaleDateString(I.locale(lang), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Brussels' });
+  return `<div class="qhead"><div><b>${U.esc(a.company_name)}</b>${a.address ? `<br>${U.esc(a.address)}` : ''}${a.siret ? `<br>${U.C(a).bizShort} ${U.esc(a.siret)}` : ''}${a.phone ? `<br>${U.esc(U.displayPhone(a.phone))}` : ''}${a.email ? `<br>${U.esc(a.email)}` : ''}</div>
+<div><b>${t.client}</b><br>${U.esc(who)}${lead.address ? `<br>${U.esc(lead.address)}` : ''}${lead.postal_code || lead.city ? `<br>${U.esc([lead.postal_code, lead.city].filter(Boolean).join(' '))}` : ''}</div></div>
+<p class="small muted">${t.quote} ${U.esc(lead.quote_ref || '')} · ${t.date} : ${U.esc(date)}</p>`;
+}
 
 // Anti-abus simple : 8 envois par IP et par heure
 const hits = new Map();
@@ -24,7 +33,10 @@ module.exports = (db) => {
   const accountOf = (lead) => db.prepare('SELECT * FROM accounts WHERE id=?').get(lead.account_id);
   const notFound = (res, lang = 'fr') => { const t = I.t(lang); return res.status(404).send(publicLayout(t('not_found'), `<div class="card"><h1>${t('not_found')}</h1><p class="muted">${t('not_found_txt')}</p></div>`, { lang })); };
   const opts = (name, lang, selected) => I.OPTIONS[name].map(([v, nl]) => `<option value="${U.esc(v)}" ${selected === v ? 'selected' : ''}>${U.esc(lang === 'nl' ? nl : v)}</option>`).join('');
-  const workOpts = (lang, selected) => WORK_TYPES.map((w) => `<option value="${U.esc(w)}" ${selected === w ? 'selected' : ''}>${U.esc(I.workLabel(w, lang))}</option>`).join('');
+  const pairOpts = (pairs, lang, selected) => pairs.map(([v, nl]) => `<option value="${U.esc(v)}" ${selected === v ? 'selected' : ''}>${U.esc(lang === 'nl' ? nl : v)}</option>`).join('');
+  const workOpts = (a, lang, selected) => pairOpts(TR.workTypes(a), lang, selected);
+  // Question propre au métier (ex. « Chauffage actuel » pour un chauffagiste), à côté du type de logement
+  const extraField = (a, lang, values) => { const x = TR.tradeOf(a).extra; return x ? `<div><label>${U.esc(lang === 'nl' ? x[2] : x[1])}</label><select name="${x[0]}">${pairOpts(x[4], lang, values[x[0]])}</select></div>` : ''; };
   // Lien FR | NL (Belgique uniquement, ou si la page est déjà en néerlandais)
   const langSwitch = (a, lang, path) => (U.countryOf(a) === 'BE' || lang === 'nl' ? `<div class="lang">${['fr', 'nl'].map((l) => (l === lang ? `<b>${l.toUpperCase()}</b>` : `<a href="${path}${path.includes('?') ? '&' : '?'}lang=${l}">${l.toUpperCase()}</a>`)).join(' · ')}</div>` : '');
   const withLang = (url, lang) => (lang === 'nl' ? `${url}${url.includes('?') ? '&' : '?'}lang=nl` : url);
@@ -34,9 +46,9 @@ module.exports = (db) => {
     const v = (k) => U.esc(values[k] || '');
     return `<form method="post" action="${action || `/f/${a.slug}`}${embed ? (action && action.includes('?') ? '&' : '?') + 'embed=1' : ''}"><input type="hidden" name="lang" value="${lang}">
 ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
-<label>${t('project')} *</label><select name="work_type" required><option value="">${t('choose')}</option>${workOpts(lang, values.work_type)}</select>
+<label>${t('project')} *</label><select name="work_type" required><option value="">${t('choose')}</option>${workOpts(a, lang, values.work_type)}</select>
 <div class="row"><div><label>${t('housing')}</label><select name="housing">${opts('housing', lang, values.housing)}</select></div>
-<div><label>${t('energy')}</label><select name="energy">${opts('energy', lang, values.energy)}</select></div></div>
+${extraField(a, lang, values)}</div>
 <div class="row"><div><label>${t('surface')}</label><input name="surface" inputmode="numeric" value="${v('surface')}"></div>
 <div><label>${t('delay')}</label><select name="delay">${opts('delay', lang, values.delay || 'Dans le mois')}</select></div></div>
 <div class="row"><div><label>${t('first_name')} *</label><input name="first_name" required autocomplete="given-name" value="${v('first_name')}"></div><div><label>${t('last_name')}</label><input name="last_name" autocomplete="family-name" value="${v('last_name')}"></div></div>
@@ -63,7 +75,7 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     else if (!b.consent) error = t('err_consent');
     else if (b.visit && !V.isAvailable(db, a, b.visit)) { error = t('err_slot'); b.visit = ''; }
     if (error) return res.status(400).send(publicLayout(`${t('quote_title')} · ${a.company_name}`, `<div class="card"><h1>${t('quote_title')}</h1>${quoteForm(a, { embed, values: b, error, lang })}</div>`, { color: a.primary_color, embed, lang }));
-    const details = [b.housing && `Logement : ${b.housing}${b.surface ? `, ${b.surface} m²` : ''}`, b.energy && `Chauffage actuel : ${b.energy}`, b.delay && `Délai : ${b.delay}`, lang === 'nl' && 'Langue : néerlandais'].filter(Boolean).join(' · ');
+    const details = [b.housing && `Logement : ${b.housing}${b.surface ? `, ${b.surface} m²` : ''}`, (() => { const x = TR.tradeOf(a).extra; return x && b[x[0]] && `${x[3]} : ${b[x[0]]}`; })(), b.delay && `Délai : ${b.delay}`, lang === 'nl' && 'Langue : néerlandais'].filter(Boolean).join(' · ');
     const lead = E.createLead(db, a, { ...b, phone, lang, visit_at: b.visit || null, message: [details, b.message].filter(Boolean).join('\n'), consent: 1 }, { source });
     res.redirect(`/f/${a.slug}/merci?l=${lead.token}${embed ? '&embed=1' : ''}${lang === 'nl' ? '&lang=nl' : ''}`);
   }
@@ -92,13 +104,15 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     const lang = I.pickLang(req);
     const a = bySlug(req.params.slug); if (!a) return notFound(res, lang);
     const t = I.t(lang);
-    const services = (a.services || 'Installation de pompes à chaleur\nRemplacement de chaudières\nEntretien et dépannage\nChauffe-eau thermodynamique').split('\n').map((s) => s.trim()).filter(Boolean);
+    const trade = TR.tradeOf(a);
+    const [siteTitle, siteAbout] = trade.site[lang === 'nl' ? 'nl' : 'fr'];
+    const services = (a.services || trade.services).split('\n').map((s) => s.trim()).filter(Boolean);
     const tel = a.phone ? `<a class="btn" href="tel:${U.esc(a.phone)}">📞 ${U.esc(U.displayPhone(a.phone))}</a>` : '';
     const sw = langSwitch(a, lang, `/s/${a.slug}`);
-    res.send(`${head(`${a.company_name} · ${lang === 'nl' ? 'Verwarming' : 'Chauffagiste'} ${a.city || ''}`, a.primary_color, { lang })}<body>
+    res.send(`${head(`${a.company_name} · ${lang === 'nl' ? trade.nl : trade.label} ${a.city || ''}`, a.primary_color, { lang })}<body>
 <div class="site-top"><div class="in"><span>${U.esc(a.company_name)}</span><span>${sw ? sw.replace('class="lang"', 'class="lang light"') : ''}${a.phone ? ` <a href="tel:${U.esc(a.phone)}" style="text-decoration:none">${U.esc(U.displayPhone(a.phone))}</a>` : ''}</span></div></div>
-<section class="site-hero"><div class="in"><h1>${U.esc(t('site_title', a.city))}</h1>
-<p>${U.esc(lang === 'nl' || !a.about ? t('site_about') : a.about)}</p>
+<section class="site-hero"><div class="in"><h1>${U.esc(`${siteTitle} ${t('site_in', a.city)}`)}</h1>
+<p>${U.esc(lang === 'nl' || !a.about ? siteAbout : a.about)}</p>
 <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#devis">${t('site_cta')}</a> ${tel ? tel.replace('class="btn"', 'class="btn sec" style="background:transparent;color:#fff;border-color:#fff"') : ''}</p></div></section>
 <section class="site-sec"><div class="in"><h2>${t('services')}</h2><div class="svc">${services.map((s) => `<div>🔧 ${U.esc(s)}</div>`).join('')}</div>
 ${a.zone ? `<h2>${t('zone_title')}</h2><p>${U.esc(a.zone)}</p>` : ''}
@@ -128,7 +142,7 @@ ${a.google_review_url ? `<p><a href="${U.esc(a.google_review_url)}" target="_bla
     while (!pick && days.length < 8) { d = U.addDays(d, 1); const p = U.parisParts(d); if (!p.wd.startsWith('dim')) days.push(d.toLocaleDateString(I.locale(lang), { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' })); }
     res.send(publicLayout(`${t('rdv_title')} · ${a.company_name}`, `<div class="card">${langSwitch(a, lang, `/rdv/${a.slug}${req.query.l ? `?l=${encodeURIComponent(req.query.l)}` : ''}`)}<div class="muted small">${U.esc(a.company_name)}</div><h1>${t('rdv_title')}</h1>
 <form method="post"><input type="hidden" name="l" value="${U.esc(req.query.l || '')}"><input type="hidden" name="lang" value="${lang}">
-<label>${t('need')} *</label><select name="work_type" required>${workOpts(lang, pre)}</select>
+<label>${t('need')} *</label><select name="work_type" required>${workOpts(a, lang, pre)}</select>
 ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${days.map((x) => `<option>${x}</option>`).join('')}</select></div>
 <div><label>${t('slot')}</label><select name="slot">${opts('slot', lang)}</select></div></div>`}
 <div class="row"><div><label>${t('first_name')} *</label><input name="first_name" required value="${U.esc(lead?.first_name || '')}"></div><div><label>${t('last_name')}</label><input name="last_name" value="${U.esc(lead?.last_name || '')}"></div></div>
@@ -173,11 +187,15 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     const a = accountOf(lead);
     const done = lead.client_response;
     const pre = req.query.choix;
+    const detailed = Q.parse(lead).length > 0;
+    // L'artisan qui regarde son propre devis ne compte pas comme une ouverture du client.
+    if (detailed && lead.quote_sent_at && !(req.account && req.account.id === lead.account_id)) E.quoteViewed(db, lead);
     const btn = (v, label, cls) => `<form method="post" style="margin:6px 0"><input type="hidden" name="choix" value="${v}"><input type="hidden" name="lang" value="${lang}"><button class="btn ${cls}" style="width:100%;${pre === v ? 'outline:3px solid #000' : ''}">${label}</button></form>`;
     res.send(publicLayout(`${t('quote')} · ${a.company_name}`, `<div class="card"><div class="muted small">${U.esc(a.company_name)}</div><h1>${t('quote')}${lead.work_type ? ' : ' + U.esc(I.workLabel(lead.work_type, lang)) : ''}</h1>
-${lead.quote_amount ? `<p>${t('amount')} : <b>${U.euros(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
-${done ? `<div class="flash">${t('answered')}</div>` : `<p>${t('where')}</p>`}
-${btn('ok', t('c_ok'), 'ok')}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
+${detailed ? quoteHead(a, lead, lang) + Q.table(a, lead, lang) : lead.quote_amount ? `<p>${t('amount')} : <b>${U.euros(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
+${done ? `<div class="flash">${t('answered')}</div>` : `<p class="noprint">${t('where')}</p>`}
+<div class="noprint">${btn('ok', t('c_ok'), 'ok')}${detailed ? `<p class="small muted">${t('accept_note')}</p>` : ''}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
+${detailed ? `<p class="small"><a href="#" onclick="print();return false">🖨 ${t('print')}</a></p>` : ''}</div>
 ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a></p>` : ''}</div>`, { color: a.primary_color, lang }));
   });
   r.post('/c/:token', (req, res) => {
@@ -256,4 +274,3 @@ ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone
 
   return r;
 };
-module.exports.WORK_TYPES = WORK_TYPES;

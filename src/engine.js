@@ -9,7 +9,7 @@ const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/
 const now = () => new Date();
 
 function settingsOf(account) {
-  const s = mergeSettings(account.settings);
+  const s = mergeSettings(account.settings, account.trade);
   s.window.country = U.countryOf(account); // jours fériés du pays de l'artisan
   return s;
 }
@@ -31,12 +31,13 @@ function varsFor(account, lead = {}) {
     lien_avis: lead.token ? `${BASE()}/avis/${lead.token}` : account.google_review_url || '',
     lien_rdv: `${BASE()}/rdv/${account.slug}${lead.token ? `?l=${lead.token}${nl}` : ''}`,
     visite: lead.visit_at ? V.label(lead.visit_at, account, lang) : '',
+    chantier: lead.job_at ? jobLabel(lead, account, lang) : '',
   };
 }
 const fill = (tpl, vars) => U.render(tpl, vars).replace(/(Bonjour|Beste) ,/g, '$1,').replace(/ +/g, ' ').replace(/ \./g, '.').trim();
 
 function emailHtml(account, text, { buttons = [], lead } = {}) {
-  const color = account.primary_color || '#d9480f';
+  const color = account.primary_color || '#2b54d4';
   const paras = U.esc(text).split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${p.replace(/\n/g, '<br>')}</p>`).join('');
   const btns = buttons.map((b) => `<a href="${U.esc(b.href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600;${b.primary ? `background:${color};color:#fff` : `background:#f1f3f5;color:#212529`}">${U.esc(b.label)}</a>`).join('');
   const unsub = lead && lead.token ? `<a href="${BASE()}/desinscription/${lead.token}" style="color:#868e96">${I.t(lead.lang)('e_unsub')}</a>` : '';
@@ -56,11 +57,11 @@ function isOptedOut(db, lead, channel) {
 }
 
 /** Programme un message. Renvoie l'id ou null si impossible (pas de contact, désinscrit…). */
-function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow = true, window } = {}) {
+function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow = true, window, extra = {}, buttons: customButtons } = {}) {
   const s = settingsOf(account);
   const t = lead.lang === 'nl' ? { ...s.templates, ...s.templates_nl } : s.templates; // clients néerlandophones
   const tr = I.t(lead.lang);
-  const vars = varsFor(account, lead);
+  const vars = { ...varsFor(account, lead), ...extra };
   let to, body, subject = null, html = null;
   if (channel === 'sms') {
     to = lead.phone;
@@ -81,6 +82,8 @@ function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow 
     ];
     if (kind.startsWith('avis')) buttons = [{ label: tr('e_avis'), href: vars.lien_avis, primary: true }];
     if (kind === 'entretien') buttons = [{ label: tr('e_slot'), href: vars.lien_rdv, primary: true }];
+    if (kind === 'devis') buttons = [{ label: tr('e_quote'), href: vars.lien, primary: true }];
+    if (customButtons) buttons = customButtons;
     html = emailHtml(account, body, { buttons, lead });
   }
   let when = new Date(at);
@@ -199,21 +202,64 @@ function setVisit(db, account, leadId, iso, { notifyClient = true } = {}) {
   return fresh;
 }
 
+/** L'artisan fixe la date du chantier : confirmation au client, puis rappel la veille. */
+function setJob(db, account, leadId, iso, days = 1, { notifyClient = true } = {}) {
+  const lead = getLead(db, leadId);
+  if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
+  updateLead(db, leadId, { job_at: iso || null, job_days: Math.min(60, Math.max(1, Number(days) || 1)), ...(iso && ['nouveau', 'rdv', 'devis_envoye'].includes(lead.status) ? { status: 'accepte', decided_at: U.iso(now()) } : {}) });
+  if (iso && lead.status === 'devis_envoye') cancelPending(db, leadId, 'relance', 'chantier planifié');
+  cancelPending(db, leadId, 'intervention', 'chantier modifié');
+  cancelPending(db, leadId, 'rappel_intervention', 'chantier modifié');
+  const fresh = getLead(db, leadId);
+  if (iso) {
+    const s = settingsOf(account);
+    if (notifyClient) for (const ch of ['sms', 'email']) schedule(db, account, fresh, 'intervention', ch, now(), { respectWindow: false });
+    const eve = U.parisParts(U.addDays(new Date(iso), -1));
+    const at = V.localToUtc(eve.y, eve.m, eve.d, Math.min(17, s.window.end - 1));
+    if (at > U.addHours(now(), 2)) schedule(db, account, fresh, 'rappel_intervention', 'sms', at);
+  }
+  logEvent(db, account.id, leadId, 'chantier', iso ? `Chantier planifié : ${jobLabel(fresh, account)}` : 'Date de chantier retirée');
+  return fresh;
+}
+/** « lundi 7 décembre à 8h (3 jours) » */
+function jobLabel(lead, account, lang = 'fr') {
+  if (!lead.job_at) return '';
+  const d = new Date(lead.job_at), p = U.parisParts(d);
+  const day = d.toLocaleDateString(I.locale(lang), { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' });
+  const n = lead.job_days || 1;
+  return lang === 'nl' ? `${day} om ${p.h}u${p.min ? String(p.min).padStart(2, '0') : ''}${n > 1 ? ` (${n} dagen)` : ''}` : `${day} à ${p.h}h${p.min ? String(p.min).padStart(2, '0') : ''}${n > 1 ? ` (${n} jours)` : ''}`;
+}
+
 /** Rappel d'entretien N mois après le chantier (puis chaque année tant que le client ne se désinscrit pas). */
-function scheduleMaintenance(db, account, lead, from = now()) {
+function scheduleMaintenance(db, account, lead, from = now(), at = null) {
   const s = settingsOf(account).entretien;
   cancelPending(db, lead.id, 'entretien', 'replanifié');
   if (!s.enabled || !(Number(s.months) > 0)) return 0;
   // Un seul rappel en attente par client : on annule ceux d'anciennes fiches du même client.
   const others = db.prepare(`SELECT id FROM leads WHERE account_id=? AND id<>? AND ((phone<>'' AND phone=?) OR (email<>'' AND email=?))`).all(account.id, lead.id, lead.phone || '-', lead.email || '-');
   for (const o of others) cancelPending(db, o.id, 'entretien', 'remplacé par un chantier plus récent');
-  const at = addMonths(from, Number(s.months));
+  const when = at ? new Date(at) : addMonths(from, Number(s.months)); // date précise (prochain entretien noté sur l'attestation) ou N mois après
   let n = 0;
-  if (s.sms && schedule(db, account, lead, 'entretien', 'sms', at)) n++;
-  if (s.email && schedule(db, account, lead, 'entretien', 'email', at)) n++;
+  if (s.sms && schedule(db, account, lead, 'entretien', 'sms', when)) n++;
+  if (s.email && schedule(db, account, lead, 'entretien', 'email', when)) n++;
   return n;
 }
 function addMonths(d, n) { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + n); return x; }
+
+/** Envoie au client le devis préparé dans l'appli (SMS + e-mail avec lien), puis lance les relances. */
+function sendQuote(db, account, leadId) {
+  const fresh = setStatus(db, account, leadId, 'devis_envoye');
+  cancelPending(db, leadId, 'devis', 'nouvel envoi');
+  const n = ['sms', 'email'].map((ch) => schedule(db, account, fresh, 'devis', ch, now(), { respectWindow: false })).filter(Boolean).length;
+  logEvent(db, account.id, leadId, 'devis', n ? `Devis ${fresh.quote_ref || ''} envoyé au client (${n} message(s))` : "Devis prêt, mais le client n'a ni mobile ni e-mail : envoyez-lui le lien vous-même");
+  return { lead: fresh, sent: n };
+}
+
+/** Le client ouvre la page de son devis. */
+function quoteViewed(db, lead) {
+  db.prepare('UPDATE leads SET quote_views=COALESCE(quote_views,0)+1, quote_viewed_at=? WHERE id=?').run(U.iso(now()), lead.id);
+  if (!lead.quote_views) logEvent(db, lead.account_id, lead.id, 'devis_ouvert', 'Devis ouvert par le client');
+}
 
 /** Changement de statut d'une demande : déclenche ou arrête les automatisations. */
 function setStatus(db, account, leadId, status, extra = {}) {
@@ -397,4 +443,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };

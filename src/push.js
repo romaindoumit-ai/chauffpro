@@ -33,7 +33,7 @@ async function notify(db, account, { title, body, url = '/app' }) {
   const subs = db.prepare('SELECT * FROM push_subs WHERE account_id=?').all(account.id);
   if (!subs.length) return 0;
   const k = vapid(db);
-  const subject = (process.env.BASE_URL || '').startsWith('https') ? process.env.BASE_URL : 'mailto:notifications@chauffpro.invalid';
+  const subject = (process.env.BASE_URL || '').startsWith('https') ? process.env.BASE_URL : 'mailto:notifications@ouvrago.invalid';
   const payload = JSON.stringify({ title: String(title).slice(0, 120), body: String(body || '').slice(0, 300), url });
   let n = 0;
   await Promise.all(subs.map(async (s) => {

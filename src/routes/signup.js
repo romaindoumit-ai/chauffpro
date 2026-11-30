@@ -4,6 +4,7 @@ const U = require('../util');
 const B = require('../billing');
 const { publicLayout, APP_NAME } = require('../views');
 const { createSession } = require('../auth');
+const TR = require('../trades');
 
 const hits = new Map();
 const limited = (ip) => { const t = Date.now(), arr = (hits.get(ip) || []).filter((x) => t - x < 3600000); arr.push(t); hits.set(ip, arr); return arr.length > 6; };
@@ -27,6 +28,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <h2>Votre entreprise</h2>
 <div class="row"><div><label>Nom de l'entreprise *</label><input name="company_name" required value="${v('company_name')}"></div><div><label>Votre nom *</label><input name="owner_name" required autocomplete="name" value="${v('owner_name')}"></div></div>
 <div class="row"><div><label>E-mail *</label><input name="email" type="email" required autocomplete="email" value="${v('email')}"></div><div><label>Mobile *</label><input name="phone" type="tel" required autocomplete="tel" placeholder="${U.C(null).mobileExample}" value="${v('phone')}"></div></div>
+<label>Votre métier *</label><select name="trade" required>${TR.tradeOptions(values.trade)}</select>
 <div class="row"><div><label>Commune</label><input name="city" value="${v('city')}"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${(values.country || U.DEFAULT_COUNTRY()) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div></div>
 <label>Mot de passe * (8 caractères minimum)</label><input name="password" type="password" minlength="8" required autocomplete="new-password">
 <input class="hp" name="website" tabindex="-1" autocomplete="off">
@@ -35,7 +37,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <p class="small muted">Prix hors TVA.</p></form></div>`);
   }
 
-  r.get('/inscription', (req, res) => res.send(page({ plan: req.query.formule })));
+  r.get('/inscription', (req, res) => res.send(page({ plan: req.query.formule, trade: req.query.metier })));
   r.post('/inscription', async (req, res, next) => {
     try {
       const b = req.body || {};

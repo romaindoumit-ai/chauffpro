@@ -31,7 +31,7 @@ function migrate(db) {
     address TEXT,
     google_review_url TEXT,
     booking_url TEXT,
-    primary_color TEXT DEFAULT '#d9480f',
+    primary_color TEXT DEFAULT '#2b54d4',
     webhook_token TEXT UNIQUE NOT NULL,
     settings TEXT DEFAULT '{}',
     is_admin INTEGER DEFAULT 0,
@@ -104,8 +104,22 @@ function migrate(db) {
   );
   `);
   // Colonnes ajoutées après la première version (les bases existantes sont mises à jour automatiquement).
-  addColumns(db, 'accounts', { country: "TEXT DEFAULT 'BE'", is_demo: 'INTEGER DEFAULT 0', setup_fee: 'INTEGER DEFAULT 0', billing_status: "TEXT DEFAULT 'manuel'", stripe_customer_id: 'TEXT', stripe_subscription_id: 'TEXT' });
-  addColumns(db, 'leads', { visit_at: 'TEXT', ai_summary: 'TEXT', ai_draft: 'TEXT', lang: "TEXT DEFAULT 'fr'" }); // début du créneau de visite choisi (UTC)
+  addColumns(db, 'accounts', { country: "TEXT DEFAULT 'BE'", is_demo: 'INTEGER DEFAULT 0', setup_fee: 'INTEGER DEFAULT 0', billing_status: "TEXT DEFAULT 'manuel'", stripe_customer_id: 'TEXT', stripe_subscription_id: 'TEXT', trade: "TEXT DEFAULT 'chauffagiste'" });
+  addColumns(db, 'leads', { visit_at: 'TEXT', ai_summary: 'TEXT', ai_draft: 'TEXT', lang: "TEXT DEFAULT 'fr'" });
+  // Devis fait dans l'appli (lignes en JSON, taux de TVA, suivi des ouvertures par le client)
+  addColumns(db, 'leads', { job_at: 'TEXT', job_days: 'INTEGER DEFAULT 1' }); // date du chantier (agenda)
+  addColumns(db, 'accounts', { agrement: 'TEXT' }); // n° d'agrément du technicien (chauffagiste)
+  // Pack chauffagiste : appareils des clients et entretiens réalisés (attestations)
+  db.exec(`CREATE TABLE IF NOT EXISTS equipments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, lead_id INTEGER REFERENCES leads(id) ON DELETE CASCADE,
+    kind TEXT, brand TEXT, model TEXT, fuel TEXT, power_kw REAL, serial TEXT, installed_year INTEGER, location TEXT, notes TEXT, created_at TEXT DEFAULT (datetime('now')));
+  CREATE TABLE IF NOT EXISTS maintenances (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, lead_id INTEGER REFERENCES leads(id) ON DELETE CASCADE,
+    equipment_id INTEGER REFERENCES equipments(id) ON DELETE CASCADE, done_on TEXT NOT NULL, technician TEXT, works TEXT,
+    co_ppm REAL, co2_pct REAL, o2_pct REAL, flue_temp REAL, efficiency REAL, draught_pa REAL, result TEXT, remarks TEXT, next_on TEXT, ref TEXT, token TEXT UNIQUE NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')));
+  CREATE INDEX IF NOT EXISTS idx_maint_next ON maintenances(account_id, next_on);`);
+  addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
 }
 
 function addColumns(db, table, cols) {

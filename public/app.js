@@ -48,3 +48,24 @@
   });
   refresh();
 })();
+
+// Devis : totaux recalculés pendant la saisie.
+(function () {
+  const form = document.querySelector('form[data-quote]');
+  if (!form) return;
+  const num = (v) => { const n = parseFloat(String(v || '').replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+  const eur = (n) => n.toLocaleString('fr-BE', { style: 'currency', currency: 'EUR' });
+  function update() {
+    let ht = 0;
+    form.querySelectorAll('tbody tr').forEach((tr) => {
+      const [d, q, , p] = tr.querySelectorAll('input');
+      const t = d.value.trim() ? (num(q.value) || 1) * num(p.value) : 0;
+      ht += t;
+      const cell = tr.querySelector('.lt'); if (cell) cell.textContent = t ? eur(t) : '';
+    });
+    const rate = num(form.querySelector('[name=vat]').value);
+    const tva = Math.round(ht * rate) / 100;
+    form.querySelector('[data-totals]').innerHTML = `Total HTVA <b>${eur(ht)}</b> · TVA <b>${eur(tva)}</b> · <span style="font-size:20px">Total TVAC <b>${eur(ht + tva)}</b></span>`;
+  }
+  form.addEventListener('input', update); form.addEventListener('change', update); update();
+})();

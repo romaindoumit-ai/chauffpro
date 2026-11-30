@@ -5,6 +5,7 @@ const E = require('../engine');
 const { appLayout } = require('../views');
 const { createSession } = require('../auth');
 const B = require('../billing');
+const TR = require('../trades');
 
 module.exports = (db) => {
   const r = express.Router();
@@ -17,7 +18,7 @@ module.exports = (db) => {
     const fails = db.prepare(`SELECT COUNT(*) n FROM messages WHERE status='echec' AND created_at>=?`).get(U.iso(U.addDays(new Date(), -7))).n;
     const rows = accounts.map((a) => {
       const st = E.stats(db, a.id, f, t);
-      return `<tr><td><b>${U.esc(a.company_name)}</b><div class="small muted">${U.esc(a.owner_name || '')} · ${U.esc(a.email)} · ${U.esc(U.displayPhone(a.phone))}</div></td>
+      return `<tr><td><b>${U.esc(a.company_name)}</b> <span class="small muted">${U.esc(TR.tradeOf(a).label)}</span><div class="small muted">${U.esc(a.owner_name || '')} · ${U.esc(a.email)} · ${U.esc(U.displayPhone(a.phone))}</div></td>
 <td>${a.active ? '<span class="badge" style="background:#2f9e44">Actif</span>' : a.billing_status === 'a_valider' ? '<span class="badge" style="background:#e8590c">À valider</span>' : a.billing_status === 'en_attente_paiement' ? '<span class="badge" style="background:#f08c00">Paiement en attente</span>' : '<span class="badge" style="background:#868e96">Suspendu</span>'}${a.billing_status === 'impaye' ? ' <span class="badge" style="background:#e03131">Impayé</span>' : ''}<div class="small">${U.esc((B.PLANS[a.plan] || { name: a.plan }).name)} · ${a.monthly_price} €/mois${a.setup_fee ? ` + ${a.setup_fee} €` : ''}</div>${a.stripe_customer_id ? `<div class="small"><a href="https://dashboard.stripe.com/${B.testMode() ? 'test/' : ''}customers/${U.esc(a.stripe_customer_id)}" target="_blank" rel="noopener">Voir dans Stripe</a></div>` : ''}</td>
 <td class="small">${st.demandes} demandes · ${st.devis} devis<br>${st.relances} relances · ${st.signes} signés (${U.euros(st.ca)})<br>${st.avisDemandes} avis demandés</td>
 <td class="actions"><form method="post" action="/admin/comptes/${a.id}/connexion"><button class="btn sm">Ouvrir</button></form>
@@ -32,7 +33,7 @@ ${fails ? `<div class="banner" style="margin-top:12px">⚠ ${fails} envoi(s) en 
 <h2>Artisans</h2>${rows ? `<table><tr><th>Artisan</th><th>Abonnement</th><th>Ce mois-ci</th><th></th></tr>${rows}</table>` : '<div class="card muted">Aucun artisan pour l\'instant.</div>'}
 <h2>Ajouter un artisan</h2><div class="card" style="max-width:720px"><form method="post" action="/admin/comptes">
 <div class="row"><div><label>Entreprise *</label><input name="company_name" required></div><div><label>Nom du gérant</label><input name="owner_name"></div></div>
-<div class="row"><div><label>E-mail *</label><input name="email" type="email" required></div><div><label>Mobile</label><input name="phone"></div></div>
+<div class="row"><div><label>E-mail *</label><input name="email" type="email" required></div><div><label>Mobile</label><input name="phone"></div><div><label>Métier</label><select name="trade">${TR.tradeOptions()}</select></div></div>
 <div class="row"><div><label>Ville</label><input name="city"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${U.DEFAULT_COUNTRY() === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div><div><label>Formule</label><select name="plan">${Object.entries(B.PLANS).map(([k, p]) => `<option value="${k}" ${k === 'complet' ? 'selected' : ''}>${p.name} (${p.monthly} €/mois)</option>`).join('')}</select></div><div><label>Prix spécial (€/mois, facultatif)</label><input name="monthly_price" type="number" placeholder="prix de la formule"></div></div>
 <label>Lien avis Google</label><input name="google_review_url">
 <p><button class="btn">Créer le compte</button></p></form></div>`, 'admin'));
@@ -45,8 +46,8 @@ ${fails ? `<div class="banner" style="margin-top:12px">⚠ ${fails} envoi(s) en 
     while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(b.company_name)}-${++i}`;
     const pw = U.token(6);
     const country = U.COUNTRIES[b.country] ? b.country : U.DEFAULT_COUNTRY();
-    db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, google_review_url, monthly_price, webhook_token, created_at, country, plan, setup_fee) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(slug, b.company_name, b.owner_name || '', email, U.hashPassword(pw), U.normalizePhone(b.phone, country), b.city || '', b.google_review_url || '', +b.monthly_price || (B.PLANS[b.plan] || B.PLANS.complet).monthly, U.token(), U.iso(new Date()), country, B.PLANS[b.plan] ? b.plan : 'complet', (B.PLANS[b.plan] || B.PLANS.complet).setup);
+    db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, google_review_url, monthly_price, webhook_token, created_at, country, plan, setup_fee, trade) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(slug, b.company_name, b.owner_name || '', email, U.hashPassword(pw), U.normalizePhone(b.phone, country), b.city || '', b.google_review_url || '', +b.monthly_price || (B.PLANS[b.plan] || B.PLANS.complet).monthly, U.token(), U.iso(new Date()), country, B.PLANS[b.plan] ? b.plan : 'complet', (B.PLANS[b.plan] || B.PLANS.complet).setup, TR.tradeKey(b.trade));
     res.redirect(`/admin?email=${encodeURIComponent(email)}&pw=${encodeURIComponent(pw)}`);
   });
   const adminId = (req) => (req.account.is_admin ? req.account.id : req.adminId);

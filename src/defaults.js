@@ -12,6 +12,10 @@ const DEFAULT_SETTINGS = {
   rapport: { enabled: true },
   sms_footer: '', // Brevo ajoute lui-même « STOP au 3xxxx » aux SMS marketing (relances, avis)
   templates: {
+    devis_sms: "Bonjour {prenom}, voici votre devis {ref} de {entreprise} ({travaux}{montant_txt}). Consultez-le et acceptez-le en 1 clic : {lien}",
+    devis_email_subject: "Votre devis {entreprise} {ref}",
+    devis_email: "Bonjour {prenom},\n\nMerci pour votre confiance. Voici notre devis {ref} pour {travaux}{montant_txt}.\n\nVous pouvez le consulter en détail et l'accepter en un clic avec le bouton ci-dessous. Une question ? Appelez-moi ou répondez simplement à ce message.\n\nBien cordialement,\n{artisan}\n{entreprise} · {tel}",
+
     confirmation_sms: "Bonjour {prenom}, {entreprise} a bien reçu votre demande ({travaux}). Nous revenons vers vous très vite. Tél : {tel}",
     confirmation_email_subject: "Nous avons bien reçu votre demande",
     confirmation_email: "Bonjour {prenom},\n\nMerci pour votre demande concernant : {travaux}.\nNous l'étudions et revenons vers vous très rapidement pour convenir d'une visite ou vous envoyer un devis.\n\nÀ très vite,\n{artisan}\n{entreprise} · {tel}",
@@ -38,6 +42,13 @@ const DEFAULT_SETTINGS = {
     visite_email: "Bonjour {prenom},\n\nMerci pour votre demande ({travaux}). Votre visite est confirmée :\n{visite}\n\nNous verrons ensemble votre installation pour vous remettre un devis précis.\nUn empêchement ? Appelez-nous au {tel}.\n\nÀ bientôt,\n{artisan}\n{entreprise}",
     rappel_visite_sms: "Bonjour {prenom}, petit rappel : {entreprise} passe chez vous demain, {visite}. Un empêchement ? Appelez le {tel}.",
 
+    intervention_sms: "Bonjour {prenom}, c'est noté : {entreprise} intervient chez vous {chantier} ({travaux}). Un empêchement ? Appelez le {tel}.",
+    intervention_email_subject: "Date de votre chantier : {chantier}",
+    intervention_email: "Bonjour {prenom},\n\nMerci pour votre confiance. Nous interviendrons chez vous {chantier} pour {travaux}.\n\nMerci de prévoir un accès dégagé à la zone de travail. Un empêchement ? Appelez-nous au {tel}.\n\nÀ bientôt,\n{artisan}\n{entreprise}",
+    rappel_intervention_sms: "Bonjour {prenom}, petit rappel : {entreprise} intervient chez vous demain, {chantier}. Un empêchement ? Appelez le {tel}.",
+    attestation_email_subject: "Votre attestation d'entretien {entreprise}",
+    attestation_email: "Bonjour {prenom},\n\nMerci pour votre confiance. Vous trouverez votre attestation d'entretien avec le bouton ci-dessous. Conservez-la : elle peut vous être demandée par votre assureur ou lors d'un contrôle.\n\nNous vous recontacterons avant le prochain entretien.\n\nBien cordialement,\n{artisan}\n{entreprise} · {tel}",
+
     entretien_sms: "Bonjour {prenom}, c'est {artisan} de {entreprise}. C'est le moment de prévoir l'entretien de votre installation ({travaux}). Choisissez un créneau ici : {lien_rdv} ou appelez le {tel}.",
     entretien_email_subject: "C'est le moment de l'entretien de votre installation",
     entretien_email: "Bonjour {prenom},\n\nVotre installation ({travaux}) arrive à la date de son entretien.\nUn entretien régulier garde votre installation sûre et économe, et il est souvent exigé par la garantie et par la réglementation.\n\nChoisissez simplement un jour et un créneau avec le bouton ci-dessous, nous vous confirmons le passage.\n\nÀ bientôt,\n{artisan}\n{entreprise} · {tel}",
@@ -49,6 +60,9 @@ const DEFAULT_SETTINGS = {
 
 // Messages aux clients néerlandophones (mêmes variables). Modifiables dans Réglages.
 DEFAULT_SETTINGS.templates_nl = {
+  devis_sms: 'Beste {prenom}, hier is uw offerte {ref} van {entreprise} ({travaux}{montant_txt}). Bekijk en aanvaard ze met 1 klik: {lien}',
+  devis_email_subject: 'Uw offerte van {entreprise} {ref}',
+  devis_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. Hier is onze offerte {ref} voor {travaux}{montant_txt}.\n\nU kunt ze in detail bekijken en met één klik aanvaarden via de knop hieronder. Een vraag? Bel me of antwoord gewoon op dit bericht.\n\nMet vriendelijke groeten,\n{artisan}\n{entreprise} · {tel}',
   confirmation_sms: 'Beste {prenom}, {entreprise} heeft uw aanvraag goed ontvangen ({travaux}). We nemen snel contact met u op. Tel: {tel}',
   confirmation_email_subject: 'We hebben uw aanvraag goed ontvangen',
   confirmation_email: 'Beste {prenom},\n\nBedankt voor uw aanvraag over: {travaux}.\nWe bekijken ze en nemen snel contact met u op om een bezoek af te spreken of u een offerte te bezorgen.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
@@ -69,6 +83,12 @@ DEFAULT_SETTINGS.templates_nl = {
   visite_email_subject: 'Uw bezoek is bevestigd: {visite}',
   visite_email: 'Beste {prenom},\n\nBedankt voor uw aanvraag ({travaux}). Uw bezoek is bevestigd:\n{visite}\n\nWe bekijken samen uw installatie om u een nauwkeurige offerte te bezorgen.\nVerhinderd? Bel ons op {tel}.\n\nTot binnenkort,\n{artisan}\n{entreprise}',
   rappel_visite_sms: 'Beste {prenom}, een kleine herinnering: {entreprise} komt morgen bij u langs, {visite}. Verhinderd? Bel {tel}.',
+  intervention_sms: 'Beste {prenom}, genoteerd: {entreprise} komt bij u langs op {chantier} ({travaux}). Verhinderd? Bel {tel}.',
+  intervention_email_subject: 'Datum van uw werken: {chantier}',
+  intervention_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. We komen bij u langs op {chantier} voor {travaux}.\n\nGelieve de werkzone vrij toegankelijk te houden. Verhinderd? Bel ons op {tel}.\n\nTot binnenkort,\n{artisan}\n{entreprise}',
+  rappel_intervention_sms: 'Beste {prenom}, een kleine herinnering: {entreprise} komt morgen bij u langs, {chantier}. Verhinderd? Bel {tel}.',
+  attestation_email_subject: 'Uw onderhoudsattest van {entreprise}',
+  attestation_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. Via de knop hieronder vindt u uw onderhoudsattest. Bewaar het goed: uw verzekeraar of een controleur kan erom vragen.\n\nWe nemen contact met u op vóór het volgende onderhoud.\n\nMet vriendelijke groeten,\n{artisan}\n{entreprise} · {tel}',
   entretien_sms: 'Beste {prenom}, {artisan} van {entreprise} hier. Het is tijd voor het onderhoud van uw installatie ({travaux}). Kies hier een tijdslot: {lien_rdv} of bel {tel}.',
   entretien_email_subject: 'Tijd voor het onderhoud van uw installatie',
   entretien_email: 'Beste {prenom},\n\nUw installatie ({travaux}) is aan haar onderhoud toe.\nEen regelmatig onderhoud houdt uw installatie veilig en zuinig, en is vaak verplicht voor de garantie en door de regelgeving.\n\nKies gewoon een dag en een tijdslot met de knop hieronder, wij bevestigen het bezoek.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
@@ -87,14 +107,19 @@ const STATUSES = {
 const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'Appel manqué', rdv: 'Demande de RDV', manuel: 'Saisie manuelle' };
 
 const KINDS = {
-  confirmation: 'Accusé de réception', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
-  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', notif: 'Alerte artisan', rapport: 'Bilan mensuel',
+  confirmation: 'Accusé de réception', devis: 'Envoi du devis', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
+  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', rapport: 'Bilan mensuel',
 };
 
-function mergeSettings(raw) {
+/** Réglages de l'artisan. `trade` (métier) fixe le délai du rappel d'entretien par défaut. */
+function mergeSettings(raw, trade) {
   let s = {};
   try { s = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {}; } catch { s = {}; }
   const out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  if (trade) {
+    const m = require('./trades').tradeOf({ trade }).entretien;
+    out.entretien = m > 0 ? { ...out.entretien, months: m } : { ...out.entretien, enabled: false };
+  }
   for (const k of Object.keys(s)) {
     if (out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) Object.assign(out[k], s[k]);
     else out[k] = s[k];
