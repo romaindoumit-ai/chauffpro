@@ -390,3 +390,55 @@ test('démo par métier et inscription avec choix du métier', async (t) => {
   r = await s.req('/inscription', { method: 'POST', form: { plan: 'essentiel', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', password: 'motdepasse1', cgv: '1' } });
   assert.equal(s.db.prepare("SELECT trade FROM accounts WHERE email='leroy@test.be'").get().trade, 'couvreur');
 });
+
+test('devis fait dans l\'appli : lignes, TVA 6 %, envoi, ouverture et acceptation en un clic', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Devis', email: 'devis@test.be', phone: '0470 55 44 33', country: 'BE', trade: 'plombier' } });
+  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  s.resetCookie();
+  await s.req('/f/plomberie-devis', { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.10' }, form: { work_type: 'Débouchage', first_name: 'Eva', last_name: 'Claes', phone: '0478 22 33 44', email: 'eva@test.be', postal_code: '1050', city: 'Ixelles', consent: '1' } });
+  const l = s.db.prepare('SELECT * FROM leads').get();
+  await s.login('devis@test.be', pw);
+  r = await s.req(`/app/demandes/${l.id}`);
+  assert.match(r.text, /Préparer le devis/);
+  r = await s.req(`/app/demandes/${l.id}/devis`);
+  assert.match(r.text, /TVA 6 %/);
+  assert.match(r.text, /value="\d{4}-001"/);
+
+  const body = new URLSearchParams();
+  for (const [d, q, u, p] of [['Débouchage canalisation', '1', 'forfait', '180'], ['Caméra d\'inspection', '1,5', 'h', '90,50'], ['', '', '', '']]) { body.append('desc', d); body.append('qty', q); body.append('unit', u); body.append('price', p); }
+  body.append('vat', '6'); body.append('valid', '30'); body.append('ref', '2026-001'); body.append('notes', 'Paiement à la fin du chantier.'); body.append('action', 'send');
+  r = await s.req(`/app/demandes/${l.id}/devis`, { method: 'POST', form: body });
+  assert.equal(r.status, 302);
+  let lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
+  assert.equal(lead.status, 'devis_envoye');
+  assert.equal(lead.quote_ref, '2026-001');
+  assert.equal(lead.quote_vat, 6);
+  // 180 + 1,5 × 90,50 = 315,75 HTVA ; TVA 6 % = 18,95 ; TVAC 334,70
+  assert.equal(lead.quote_amount, 334.7);
+  const msgs = s.db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='devis'`).all(l.id);
+  assert.equal(msgs.length, 2);
+  assert.match(msgs.find((m) => m.channel === 'sms').body, new RegExp(`/c/${lead.token}`));
+  assert.ok(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%'`).get(l.id).n >= 3);
+
+  // L'artisan regarde son devis : ne compte pas comme une ouverture
+  r = await s.req(`/c/${lead.token}`);
+  assert.equal(s.db.prepare('SELECT quote_views FROM leads WHERE id=?').get(l.id).quote_views, 0);
+  // Le client l'ouvre
+  s.resetCookie();
+  r = await s.req(`/c/${lead.token}`);
+  assert.match(r.text, /Débouchage canalisation/);
+  assert.match(r.text, /315,75/);
+  assert.match(r.text, /334,70/);
+  assert.match(r.text, /plus de 10 ans/);
+  assert.match(r.text, /Paiement à la fin du chantier/);
+  r = await s.req(`/c/${lead.token}?lang=nl`);
+  assert.match(r.text, /Totaal incl. btw/);
+  assert.equal(s.db.prepare('SELECT quote_views FROM leads WHERE id=?').get(l.id).quote_views, 2);
+  r = await s.req(`/c/${lead.token}`, { method: 'POST', form: { choix: 'ok' } });
+  lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
+  assert.equal(lead.status, 'accepte');
+  assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status='en_attente'`).get(l.id).n, 0);
+});

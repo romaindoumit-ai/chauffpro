@@ -40,3 +40,16 @@ fieldset.visit{border:1px solid var(--line);border-radius:12px;padding:12px 14px
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:10px 0}.plan{display:block;border:2px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;margin:0;font-weight:400}
 .plan{position:relative}.plan input{position:absolute;opacity:0;width:auto;left:0;top:0}.plan:has(input:checked){border-color:var(--c);background:#eef2fd}.plan-n{font-weight:800;font-size:17px}.plan-p{font-size:15px;margin:2px 0}.plan-p b{font-size:24px}.plan ul{margin:8px 0 0;padding-left:18px;font-size:14px}
 td{overflow-wrap:anywhere}
+/* Devis */
+.quote{margin:12px 0;font-size:14px}.quote th,.quote td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.quote .n{text-align:right;white-space:nowrap}
+.quote tfoot td{border-bottom:0;padding:5px 10px}.quote tfoot .big td{font-size:17px;font-weight:800;border-top:2px solid var(--txt);padding-top:9px}
+.qhead{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px;margin:6px 0 4px}
+.qedit{border:0}.qedit th{text-align:left;font-size:12px;color:var(--mut);padding:4px}.qedit td{padding:3px 4px;border:0}.qedit input{margin:0}.qedit .n{text-align:right;white-space:nowrap;font-weight:600}
+.qtot{font-size:16px;text-align:right}
+@media (max-width:640px){.qedit thead{display:none}.qedit tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}.qedit td:first-child{grid-column:1/-1}.qedit td.lt{display:none}.qhead{grid-template-columns:1fr}}
+@media print{.pub{max-width:none;padding:0}.pub .card{border:0;box-shadow:none}.lang{display:none}}
+.quote td{word-break:normal;overflow-wrap:normal;hyphens:auto}
+@media (max-width:640px){.quote{font-size:13px}.quote th,.quote td{padding:7px 6px}.quote th:nth-child(3),.quote tbody td:nth-child(3){display:none}.quote tfoot td:first-child{text-align:right}.quote th{font-size:11px}}
+.pu-m{display:none;color:var(--mut);font-size:12px}@media (max-width:640px){.pu-m{display:inline}}
+.quote{margin-bottom:0}.qsum{margin:0 0 14px auto;max-width:320px;font-size:14px}.qsum div{display:flex;justify-content:space-between;gap:12px;padding:5px 10px}.qsum b{font-weight:600;white-space:nowrap}
+.qsum .big{border-top:2px solid var(--txt);font-size:17px;padding-top:9px;margin-top:3px}.qsum .big b{font-weight:800}

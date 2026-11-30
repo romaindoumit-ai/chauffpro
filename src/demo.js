@@ -61,7 +61,12 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
       if (day) E.setVisit(db, a, l.id, day.slots[Math.min(1, day.slots.length - 1)].iso, { notifyClient: false });
       continue;
     }
-    E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: amount, quote_ref: `D2026-${100 + l.id}` });
+    // Devis détaillé fait dans l'appli (TVA 6 %), avec le montant TVAC du scénario.
+    const r2 = (n) => Math.round(n * 100) / 100, ht = amount / 1.06, hours = 8;
+    const lines = [{ desc: `${wt} : fourniture et pose`, qty: 1, unit: 'forfait', price: r2(ht * 0.8) }, { desc: "Main-d'œuvre", qty: hours, unit: 'h', price: r2((ht - r2(ht * 0.8)) / hours) }];
+    const ttc = require('./quotes').totals(lines, 6).ttc;
+    E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: ttc, quote_ref: `2026-${String(100 + l.id).slice(-3)}`, quote_lines: JSON.stringify(lines), quote_vat: 6, quote_valid_days: 30,
+      quote_views: daysAgo % 3, quote_viewed_at: daysAgo % 3 ? ago(Math.max(0, daysAgo - 1)) : null });
     // On « vieillit » le devis : les relances déjà passées sont marquées comme envoyées.
     const sentAt = U.addDays(new Date(), -daysAgo);
     db.prepare('UPDATE leads SET quote_sent_at=? WHERE id=?').run(U.iso(sentAt), l.id);

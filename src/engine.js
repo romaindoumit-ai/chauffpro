@@ -81,6 +81,7 @@ function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow 
     ];
     if (kind.startsWith('avis')) buttons = [{ label: tr('e_avis'), href: vars.lien_avis, primary: true }];
     if (kind === 'entretien') buttons = [{ label: tr('e_slot'), href: vars.lien_rdv, primary: true }];
+    if (kind === 'devis') buttons = [{ label: tr('e_quote'), href: vars.lien, primary: true }];
     html = emailHtml(account, body, { buttons, lead });
   }
   let when = new Date(at);
@@ -214,6 +215,21 @@ function scheduleMaintenance(db, account, lead, from = now()) {
   return n;
 }
 function addMonths(d, n) { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + n); return x; }
+
+/** Envoie au client le devis préparé dans l'appli (SMS + e-mail avec lien), puis lance les relances. */
+function sendQuote(db, account, leadId) {
+  const fresh = setStatus(db, account, leadId, 'devis_envoye');
+  cancelPending(db, leadId, 'devis', 'nouvel envoi');
+  const n = ['sms', 'email'].map((ch) => schedule(db, account, fresh, 'devis', ch, now(), { respectWindow: false })).filter(Boolean).length;
+  logEvent(db, account.id, leadId, 'devis', n ? `Devis ${fresh.quote_ref || ''} envoyé au client (${n} message(s))` : "Devis prêt, mais le client n'a ni mobile ni e-mail : envoyez-lui le lien vous-même");
+  return { lead: fresh, sent: n };
+}
+
+/** Le client ouvre la page de son devis. */
+function quoteViewed(db, lead) {
+  db.prepare('UPDATE leads SET quote_views=COALESCE(quote_views,0)+1, quote_viewed_at=? WHERE id=?').run(U.iso(now()), lead.id);
+  if (!lead.quote_views) logEvent(db, lead.account_id, lead.id, 'devis_ouvert', 'Devis ouvert par le client');
+}
 
 /** Changement de statut d'une demande : déclenche ou arrête les automatisations. */
 function setStatus(db, account, leadId, status, extra = {}) {
@@ -397,4 +413,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };

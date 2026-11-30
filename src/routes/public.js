@@ -6,6 +6,17 @@ const { publicLayout, head } = require('../views');
 const V = require('../visits');
 const I = require('../i18n');
 const TR = require('../trades');
+const Q = require('../quotes');
+
+// En-tête du devis détaillé : artisan, client, numéro et date.
+function quoteHead(a, lead, lang) {
+  const t = Q.L[lang === 'nl' ? 'nl' : 'fr'];
+  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ');
+  const date = new Date(lead.quote_sent_at || lead.updated_at || Date.now()).toLocaleDateString(I.locale(lang), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Brussels' });
+  return `<div class="qhead"><div><b>${U.esc(a.company_name)}</b>${a.address ? `<br>${U.esc(a.address)}` : ''}${a.siret ? `<br>${U.C(a).bizShort} ${U.esc(a.siret)}` : ''}${a.phone ? `<br>${U.esc(U.displayPhone(a.phone))}` : ''}${a.email ? `<br>${U.esc(a.email)}` : ''}</div>
+<div><b>${t.client}</b><br>${U.esc(who)}${lead.address ? `<br>${U.esc(lead.address)}` : ''}${lead.postal_code || lead.city ? `<br>${U.esc([lead.postal_code, lead.city].filter(Boolean).join(' '))}` : ''}</div></div>
+<p class="small muted">${t.quote} ${U.esc(lead.quote_ref || '')} · ${t.date} : ${U.esc(date)}</p>`;
+}
 
 // Anti-abus simple : 8 envois par IP et par heure
 const hits = new Map();
@@ -176,11 +187,15 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     const a = accountOf(lead);
     const done = lead.client_response;
     const pre = req.query.choix;
+    const detailed = Q.parse(lead).length > 0;
+    // L'artisan qui regarde son propre devis ne compte pas comme une ouverture du client.
+    if (detailed && lead.quote_sent_at && !(req.account && req.account.id === lead.account_id)) E.quoteViewed(db, lead);
     const btn = (v, label, cls) => `<form method="post" style="margin:6px 0"><input type="hidden" name="choix" value="${v}"><input type="hidden" name="lang" value="${lang}"><button class="btn ${cls}" style="width:100%;${pre === v ? 'outline:3px solid #000' : ''}">${label}</button></form>`;
     res.send(publicLayout(`${t('quote')} · ${a.company_name}`, `<div class="card"><div class="muted small">${U.esc(a.company_name)}</div><h1>${t('quote')}${lead.work_type ? ' : ' + U.esc(I.workLabel(lead.work_type, lang)) : ''}</h1>
-${lead.quote_amount ? `<p>${t('amount')} : <b>${U.euros(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
-${done ? `<div class="flash">${t('answered')}</div>` : `<p>${t('where')}</p>`}
-${btn('ok', t('c_ok'), 'ok')}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
+${detailed ? quoteHead(a, lead, lang) + Q.table(a, lead, lang) : lead.quote_amount ? `<p>${t('amount')} : <b>${U.euros(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
+${done ? `<div class="flash">${t('answered')}</div>` : `<p class="noprint">${t('where')}</p>`}
+<div class="noprint">${btn('ok', t('c_ok'), 'ok')}${detailed ? `<p class="small muted">${t('accept_note')}</p>` : ''}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
+${detailed ? `<p class="small"><a href="#" onclick="print();return false">🖨 ${t('print')}</a></p>` : ''}</div>
 ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a></p>` : ''}</div>`, { color: a.primary_color, lang }));
   });
   r.post('/c/:token', (req, res) => {

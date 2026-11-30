@@ -6,6 +6,7 @@ const { appLayout, badge, fullName, APP_NAME } = require('../views');
 const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS } = require('../defaults');
 const TR = require('../trades');
 const V = require('../visits');
+const Q = require('../quotes');
 
 const MSG_STATUS = { en_attente: ['Programmé', '#1c7ed6'], envoye: ['Envoyé', '#2f9e44'], simule: ['Simulé', '#7048e8'], echec: ['Échec', '#e03131'], annule: ['Annulé', '#adb5bd'] };
 const mbadge = (s) => { const [l, c] = MSG_STATUS[s] || [s, '#868e96']; return `<span class="badge" style="background:${c}">${l}</span>`; };
@@ -104,7 +105,8 @@ ${rows.length ? `<table><tr><th>Client</th><th>Projet</th><th>Statut</th><th>Mon
 ${l.client_response === 'rappel' && l.status === 'devis_envoye' ? '<div class="banner">📞 Ce client a demandé à être rappelé. Les relances sont en pause.</div>' : ''}
 ${l.opt_out_sms || l.opt_out_email ? `<div class="banner">Ce client s'est désinscrit (${[l.opt_out_sms && 'SMS', l.opt_out_email && 'e-mail'].filter(Boolean).join(', ')}). Aucun message automatique ne lui sera envoyé sur ce canal.</div>` : ''}
 <div class="grid g2"><div>
-<div class="card"><h3>Que s'est-il passé ?</h3>
+${quoteCard(req.account, l)}
+<div class="card" style="margin-top:14px"><h3>${Q.parse(l).length ? 'Devis fait ailleurs ?' : "Que s'est-il passé ?"}</h3>
 <form method="post" action="/app/demandes/${l.id}/statut" class="row" style="align-items:flex-end"><input type="hidden" name="status" value="devis_envoye">
 <div><label>Montant du devis ${U.C(req.account).tax} (€)</label><input name="quote_amount" inputmode="decimal" value="${l.quote_amount ?? ''}"></div><div><label>N° de devis</label><input name="quote_ref" value="${U.esc(l.quote_ref || '')}"></div>
 <div style="flex:0 0 auto"><button class="btn">${l.status === 'devis_envoye' ? 'Relancer à nouveau' : "J'ai envoyé le devis"}</button></div></form>
@@ -143,6 +145,60 @@ ${visitCard(req.account, l)}
     const msg = { devis_envoye: 'Relances programmées. Elles s\'arrêtent dès que le client répond ou que vous changez le statut.', termine: "Chantier terminé : la demande d'avis Google est programmée.", accepte: 'Bravo ! Les relances sont arrêtées.' }[status] || 'Statut mis à jour.';
     back(res, `/app/demandes/${l.id}`, msg);
   });
+  // ---------- Devis fait dans l'appli ----------
+  function quoteCard(a, l) {
+    const lines = Q.parse(l);
+    if (!lines.length) return `<div class="card"><h3>📄 Devis</h3><p class="small muted">Préparez le devis ici : le client le reçoit par SMS et par e-mail, voit le détail et la TVA, et l'accepte en un clic. Les relances partent toutes seules.</p>
+<p><a class="btn" href="/app/demandes/${l.id}/devis">Préparer le devis</a></p></div>`;
+    const tot = Q.totals(lines, l.quote_vat);
+    const seen = l.quote_views ? `👀 Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : 'Brouillon : pas encore envoyé';
+    return `<div class="card"><h3>📄 Devis ${U.esc(l.quote_ref || '')}</h3><p><b>${Q.eur2(tot.ttc)}</b> TVAC <span class="small muted">(${Q.eur2(tot.ht)} HTVA · ${U.esc(Q.rateInfo(a, l.quote_vat)[1])})</span></p>
+<p class="small">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
+<div class="actions"><a class="btn sm sec" href="/app/demandes/${l.id}/devis">Modifier</a><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${l.quote_sent_at ? '' : `<form method="post" action="/app/demandes/${l.id}/devis/envoyer"><button class="btn sm">Envoyer au client</button></form>`}</div></div>`;
+  }
+  r.get('/demandes/:id/devis', (req, res) => {
+    const a = req.account, l = lead(req); if (!l) return res.redirect('/app/demandes');
+    const lines = Q.parse(l);
+    const rows = [...lines, ...Array.from({ length: Math.max(3, 8 - lines.length) }, () => ({ desc: '', qty: '', unit: '', price: '' }))];
+    const rate = l.quote_vat ?? Q.defaultRate(a);
+    const row = (x) => `<tr><td><input name="desc" value="${U.esc(x.desc)}" placeholder="Ex. ${U.esc(TR.workTypes(a)[0][0])}, fourniture et pose"></td><td><input name="qty" inputmode="decimal" value="${U.esc(String(x.qty).replace('.', ','))}" placeholder="1"></td>
+<td><input name="unit" value="${U.esc(x.unit)}" placeholder="pc, h, m²"></td><td><input name="price" inputmode="decimal" value="${x.price === '' ? '' : U.esc(String(x.price).replace('.', ','))}" placeholder="0,00"></td><td class="n lt"></td></tr>`;
+    res.send(appLayout(req, `Devis · ${fullName(l)}`, `<p class="small"><a href="/app/demandes/${l.id}">← ${fullName(l)}</a></p>
+<h1>Devis pour ${fullName(l)}${l.work_type ? ` <span class="muted" style="font-weight:400">· ${U.esc(l.work_type)}</span>` : ''}</h1>
+<form method="post" action="/app/demandes/${l.id}/devis" data-quote><div class="card">
+<table class="qedit"><thead><tr><th>Description</th><th style="width:80px">Qté</th><th style="width:90px">Unité</th><th style="width:130px">Prix unit. HTVA (€)</th><th style="width:110px" class="n">Total</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>
+<p class="small muted">Les lignes vides sont ignorées. Besoin de plus de lignes ? Enregistrez : 3 lignes vides réapparaissent.</p>
+<div class="row"><div><label>TVA</label><select name="vat">${Q.ratesFor(a).map(([v, lab, note]) => `<option value="${v}" ${Number(rate) === v ? 'selected' : ''} data-rate="${v}">${lab}${note ? ' · ' + U.esc(note.split(' : ')[0]) : ''}</option>`).join('')}</select></div>
+<div style="flex:0 0 160px"><label>Validité (jours)</label><input name="valid" type="number" min="1" max="365" value="${l.quote_valid_days || 30}"></div>
+<div style="flex:0 0 160px"><label>N° de devis</label><input name="ref" value="${U.esc(l.quote_ref || Q.nextRef(db, a))}"></div></div>
+<label>Conditions et remarques (visibles par le client)</label><textarea name="notes" placeholder="Ex. Acompte de 30 % à la commande. Délai d'intervention : 2 semaines.">${U.esc(l.quote_notes || '')}</textarea>
+<p class="qtot" data-totals></p>
+<div class="actions"><button class="btn" name="action" value="send">${l.quote_sent_at ? 'Enregistrer et renvoyer au client' : 'Enregistrer et envoyer au client'}</button><button class="btn sec" name="action" value="save">Enregistrer le brouillon</button></div>
+<p class="small muted">Le client reçoit un SMS et un e-mail avec un lien vers le devis. Il l'accepte en un clic, et les relances à J+${E.settingsOf(a).relances.days.join(', J+')} partent s'il ne répond pas.</p></div></form>`, 'demandes'));
+  });
+  r.post('/demandes/:id/devis', (req, res) => {
+    const a = req.account, l = lead(req); if (!l) return res.redirect('/app/demandes');
+    const b = req.body || {};
+    const lines = Q.linesFromForm(b);
+    const rate = Q.ratesFor(a).some(([v]) => v === Number(b.vat)) ? Number(b.vat) : Q.defaultRate(a);
+    if (!lines.length) return res.redirect(`/app/demandes/${l.id}/devis?err=` + encodeURIComponent('Ajoutez au moins une ligne au devis.'));
+    const tot = Q.totals(lines, rate);
+    E.updateLead(db, l.id, { quote_lines: JSON.stringify(lines), quote_vat: rate, quote_notes: String(b.notes || '').slice(0, 2000), quote_valid_days: Math.min(365, Math.max(1, parseInt(b.valid, 10) || 30)),
+      quote_ref: String(b.ref || '').trim().slice(0, 30) || Q.nextRef(db, a), quote_amount: tot.ttc });
+    if (b.action !== 'send') return back(res, `/app/demandes/${l.id}`, 'Devis enregistré (brouillon).');
+    sendNow(req, res, l);
+  });
+  function sendNow(req, res, l) {
+    const { sent } = E.sendQuote(db, req.account, l.id);
+    E.processDue(db).catch(() => {});
+    back(res, `/app/demandes/${l.id}`, sent ? 'Devis envoyé au client. Les relances sont programmées.' : "Devis prêt, mais ce client n'a ni mobile ni e-mail : copiez-lui le lien « Voir comme le client ».");
+  }
+  r.post('/demandes/:id/devis/envoyer', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    if (!Q.parse(l).length) return res.redirect(`/app/demandes/${l.id}/devis`);
+    sendNow(req, res, l);
+  });
+
   const gcal = (a, l) => {
     const c = V.config(a), start = new Date(l.visit_at), p = U.parisParts(start);
     const slot = c.slotList.find(([x]) => Math.abs(x - (p.h + p.min / 60)) < 0.01);
