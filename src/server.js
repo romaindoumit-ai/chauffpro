@@ -48,15 +48,16 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   // ---- Démo en ligne : chaque visiteur reçoit son propre compte fictif (effacé après 24 h) ----
   const demoHits = new Map();
   app.get('/demo', (req, res) => res.send(publicLayout(`Démo · ${APP_NAME()}`, `<div class="card" style="max-width:560px;margin:40px auto"><h1>Essayez ${U.esc(APP_NAME())}</h1>
-<p>Découvrez l'espace d'un chauffagiste bruxellois fictif, <b>Dupont Chauffage</b> : demandes reçues, devis relancés automatiquement, avis Google, appels manqués et bilan du mois.</p>
-<p class="muted small">Les clients sont fictifs, aucun SMS ni e-mail n'est envoyé. Votre compte de démonstration s'efface tout seul après 24 heures.</p>
-<form method="post" action="/demo"><button class="btn" style="width:100%">Ouvrir la démo</button></form></div>`)));
+<p>Découvrez l'espace d'un artisan bruxellois fictif, <b>Marc Dupont</b> : demandes reçues, devis relancés automatiquement, avis Google, appels manqués et bilan du mois.</p>
+<form method="post" action="/demo"><label>Votre métier</label><select name="metier">${require('./trades').tradeOptions(req.query.metier)}</select>
+<p><button class="btn" style="width:100%">Ouvrir la démo</button></p></form>
+<p class="muted small">Les clients sont fictifs, aucun SMS ni e-mail n'est envoyé. Votre compte de démonstration s'efface tout seul après 24 heures.</p></div>`)));
   app.post('/demo', async (req, res, next) => {
     try {
       const t = Date.now(), arr = (demoHits.get(req.ip) || []).filter((x) => t - x < 3600000);
       if (arr.length >= 10) return res.status(429).send(publicLayout('Démo', '<div class="card">Trop de démos ouvertes depuis votre connexion. Réessayez dans une heure.</div>'));
       arr.push(t); demoHits.set(req.ip, arr);
-      const a = await require('./demo').createDemoAccount(db);
+      const a = await require('./demo').createDemoAccount(db, req.body && req.body.metier);
       A.createSession(db, res, a.id);
       res.redirect('/app');
     } catch (e) { next(e); }

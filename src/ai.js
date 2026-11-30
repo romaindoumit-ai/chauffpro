@@ -16,7 +16,7 @@ function getClient() {
   return client;
 }
 
-const SYSTEM = `Tu es l'assistant d'un chauffagiste indépendant (Belgique ou France). Tu l'aides à gagner du temps dans ses échanges avec ses clients.
+const SYSTEM = `Tu es l'assistant d'un artisan du bâtiment indépendant (Belgique ou France). Tu l'aides à gagner du temps dans ses échanges avec ses clients.
 Règles :
 - Français simple, poli et chaleureux, phrases courtes. Vouvoiement du client.
 - N'invente jamais un prix, une date, une disponibilité, une marque ou une promesse qui n'est pas dans les informations fournies.
@@ -40,7 +40,7 @@ async function ask(db, account, task, prompt, { maxTokens = 1500 } = {}) {
     r = await getClient().beta.messages.create({
       model: MODEL(),
       max_tokens: maxTokens,
-      system: SYSTEM,
+      system: `${SYSTEM}\nMétier de l'artisan : ${require('./trades').tradeOf(account).label.toLowerCase()}.`,
       output_config: { effort: 'low' }, // tâches courtes : rapide et économique
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // si le modèle refuse, l'API réessaie sur un autre modèle

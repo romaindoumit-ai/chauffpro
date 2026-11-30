@@ -26,14 +26,14 @@ function client() {
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
 /** Crée le compte artisan (inactif tant que le paiement ou la validation n'est pas fait). */
-function createAccount(db, { company_name, owner_name, email, phone, password, plan, country, city, active = 0, billing_status = 'en_attente' }) {
+function createAccount(db, { company_name, owner_name, email, phone, password, plan, country, city, trade, active = 0, billing_status = 'en_attente' }) {
   const p = PLANS[plan] || PLANS.complet;
   let slug = U.slugify(company_name), i = 1;
   while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(company_name)}-${++i}`;
   const cc = U.COUNTRIES[country] ? country : U.DEFAULT_COUNTRY();
-  const r = db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, webhook_token, country, plan, monthly_price, setup_fee, active, billing_status, created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(slug, company_name, owner_name || '', email, U.hashPassword(password), U.normalizePhone(phone, cc), city || '', U.token(), cc,
-    PLANS[plan] ? plan : 'complet', p.monthly, p.setup, active, billing_status, U.iso(new Date()));
+  const r = db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, webhook_token, country, plan, monthly_price, setup_fee, active, billing_status, created_at, trade)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(slug, company_name, owner_name || '', email, U.hashPassword(password), U.normalizePhone(phone, cc), city || '', U.token(), cc,
+    PLANS[plan] ? plan : 'complet', p.monthly, p.setup, active, billing_status, U.iso(new Date()), require('./trades').tradeKey(trade));
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(Number(r.lastInsertRowid));
 }
 
@@ -48,8 +48,8 @@ async function checkoutUrl(account) {
     metadata: { account_id: String(account.id) },
     subscription_data: { metadata: { account_id: String(account.id) } },
     line_items: [
-      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.monthly * 100, recurring: { interval: 'month' }, product_data: { name: `ChauffPro ${p.name} (abonnement mensuel)` } } },
-      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.setup * 100, product_data: { name: `ChauffPro ${p.name} : mise en place` } } },
+      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.monthly * 100, recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Bati+'} ${p.name} (abonnement mensuel)` } } },
+      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.setup * 100, product_data: { name: `${process.env.APP_NAME || 'Bati+'} ${p.name} : mise en place` } } },
     ],
     success_url: `${BASE()}/inscription/merci?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${BASE()}/inscription/annule?compte=${account.id}`,

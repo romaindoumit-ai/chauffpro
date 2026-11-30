@@ -338,3 +338,55 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   a = s.db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'resilie');
 });
+
+test('Bati+ multi-métiers : un plombier a son propre formulaire, son mini-site et son délai d\'entretien', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin');
+  assert.match(r.text, /<select name="trade">/);
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Janssens', email: 'janssens@test.be', phone: '0470 99 88 77', country: 'BE', trade: 'plombier' } });
+  const acc = s.db.prepare("SELECT * FROM accounts WHERE email='janssens@test.be'").get();
+  assert.equal(acc.trade, 'plombier');
+  assert.equal(require('../src/engine').settingsOf(acc).entretien.months, 24);
+
+  s.resetCookie();
+  r = await s.req('/f/plomberie-janssens');
+  assert.match(r.text, /Débouchage/);
+  assert.doesNotMatch(r.text, /chaudière|Chauffage actuel/);
+  assert.match(r.text, /name="urgence"/);
+  r = await s.req('/f/plomberie-janssens?lang=nl');
+  assert.match(r.text, /Ontstopping/);
+  r = await s.req('/f/plomberie-janssens', { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.9' }, form: { work_type: 'Fuite d\'eau', urgence: 'Fuite en cours', first_name: 'An', phone: '0478 12 34 56', postal_code: '1090', consent: '1' } });
+  assert.equal(r.status, 302);
+  assert.match(s.db.prepare('SELECT message FROM leads').get().message, /Situation : Fuite en cours/);
+  r = await s.req('/s/plomberie-janssens');
+  assert.match(r.text, /Votre plombier/);
+  assert.match(r.text, /Débouchage/);
+
+  // Un ancien compte sans métier reste chauffagiste (ex-ChauffPro)
+  assert.equal(require('../src/trades').tradeOf({}).label, 'Chauffagiste');
+  // Un entrepreneur en rénovation n'a pas de rappel d'entretien par défaut
+  assert.equal(require('../src/engine').settingsOf({ trade: 'renovation', settings: '{}' }).entretien.enabled, false);
+});
+
+test('démo par métier et inscription avec choix du métier', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  let r = await s.req('/demo');
+  assert.match(r.text, /name="metier"/);
+  r = await s.req('/demo', { method: 'POST', form: { metier: 'electricien' } });
+  assert.equal(r.location, '/app');
+  const demo = s.db.prepare('SELECT * FROM accounts WHERE is_demo=1').get();
+  assert.equal(demo.trade, 'electricien');
+  assert.equal(demo.company_name, 'Dupont Électricité');
+  r = await s.req('/app/demandes');
+  assert.match(r.text, /RGIE|Tableau électrique|Panneaux solaires/);
+  assert.match(r.text, /Bati\+/);
+
+  s.resetCookie();
+  r = await s.req('/inscription?metier=couvreur');
+  assert.match(r.text, /<option value="couvreur" selected>/);
+  r = await s.req('/inscription', { method: 'POST', form: { plan: 'essentiel', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', password: 'motdepasse1', cgv: '1' } });
+  assert.equal(s.db.prepare("SELECT trade FROM accounts WHERE email='leroy@test.be'").get().trade, 'couvreur');
+});

@@ -2,9 +2,9 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
-const { appLayout, badge, fullName } = require('../views');
+const { appLayout, badge, fullName, APP_NAME } = require('../views');
 const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS } = require('../defaults');
-const { WORK_TYPES } = require('./public');
+const TR = require('../trades');
 const V = require('../visits');
 
 const MSG_STATUS = { en_attente: ['Programmé', '#1c7ed6'], envoye: ['Envoyé', '#2f9e44'], simule: ['Simulé', '#7048e8'], echec: ['Échec', '#e03131'], annule: ['Annulé', '#adb5bd'] };
@@ -67,7 +67,7 @@ ${rows.length ? `<table><tr><th>Client</th><th>Projet</th><th>Statut</th><th>Mon
 <div class="row"><div><label>Prénom</label><input name="first_name"></div><div><label>Nom</label><input name="last_name"></div></div>
 <div class="row"><div><label>Mobile</label><input name="phone" placeholder="${U.C(req.account).mobileExample}"></div><div><label>E-mail</label><input name="email" type="email"></div></div>
 <div class="row"><div><label>Adresse</label><input name="address"></div><div><label>Code postal</label><input name="postal_code"></div><div><label>Ville</label><input name="city"></div></div>
-<label>Projet</label><select name="work_type">${WORK_TYPES.map((w) => `<option>${w}</option>`).join('')}</select>
+<label>Projet</label><select name="work_type">${TR.workTypes(req.account).map(([w]) => `<option>${U.esc(w)}</option>`).join('')}</select>
 <label>Notes</label><textarea name="message"></textarea>
 <h2>Le devis est déjà envoyé ?</h2><p class="small muted">Si vous remplissez le montant, la demande passe en « Devis envoyé » et les relances automatiques démarrent.</p>
 <div class="row"><div><label>Montant ${U.C(req.account).tax} (€)</label><input name="quote_amount" inputmode="decimal"></div><div><label>N° de devis</label><input name="quote_ref"></div></div>
@@ -115,7 +115,7 @@ ${visitCard(req.account, l)}
 <div class="card" style="margin-top:14px"><h3>Coordonnées</h3><form method="post" action="/app/demandes/${l.id}/modifier">
 <div class="row">${f('first_name', 'Prénom')}${f('last_name', 'Nom')}</div><div class="row">${f('phone', 'Mobile')}${f('email', 'E-mail', 'email')}</div>
 <div class="row">${f('address', 'Adresse')}${f('postal_code', 'CP')}${f('city', 'Ville')}</div>
-<div class="row"><div><label>Projet</label><input name="work_type" value="${U.esc(l.work_type || '')}" list="wt"><datalist id="wt">${WORK_TYPES.map((w) => `<option>${w}</option>`).join('')}</datalist></div>${f('preferred_slot', 'Disponibilités')}</div>
+<div class="row"><div><label>Projet</label><input name="work_type" value="${U.esc(l.work_type || '')}" list="wt"><datalist id="wt">${TR.workTypes(req.account).map(([w]) => `<option>${U.esc(w)}</option>`).join('')}</datalist></div>${f('preferred_slot', 'Disponibilités')}</div>
 <label>Demande du client</label><textarea name="message">${U.esc(l.message || '')}</textarea>
 <label>Notes internes</label><textarea name="notes">${U.esc(l.notes || '')}</textarea>
 <p class="row"><button class="btn sec" style="flex:0 0 auto">Enregistrer</button></p></form>
@@ -293,17 +293,17 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
 <p id="pwa-status" class="small muted">Vérification…</p>
 <p class="row"><button class="btn" id="pwa-on" style="flex:0 0 auto">Activer les notifications</button><button class="btn sec" id="pwa-test" style="display:none;flex:0 0 auto">Envoyer un test</button><button class="btn sm grey" id="pwa-off" style="display:none;flex:0 0 auto">Désactiver sur cet appareil</button></p>
 <p class="small muted">${n ? `${n} appareil(s) reçoivent déjà vos notifications.` : 'Aucun appareil ne reçoit encore vos notifications.'} À faire sur chaque téléphone ou ordinateur où vous voulez être prévenu.</p></div>
-<div class="card"><h3>📲 Installer ChauffPro sur l'écran d'accueil</h3>
+<div class="card"><h3>📲 Installer ${U.esc(APP_NAME())} sur l'écran d'accueil</h3>
 <p><button class="btn" id="pwa-install" style="display:none">Installer l'appli</button></p>
 <p><b>Android (Chrome) :</b> menu ⋮ en haut à droite, puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »).</p>
-<p><b>iPhone (Safari) :</b> bouton Partager <span aria-hidden="true">⬆️</span> en bas, puis « Sur l'écran d'accueil ». Ouvrez ensuite ChauffPro depuis l'icône et activez les notifications ici.</p>
+<p><b>iPhone (Safari) :</b> bouton Partager <span aria-hidden="true">⬆️</span> en bas, puis « Sur l'écran d'accueil ». Ouvrez ensuite ${U.esc(APP_NAME())} depuis l'icône et activez les notifications ici.</p>
 <p id="pwa-ios" class="banner" style="display:none">Sur iPhone, les notifications ne marchent qu'une fois l'appli installée sur l'écran d'accueil (iOS 16.4 ou plus récent).</p>
 <p class="small muted">L'appli s'ouvre directement sur votre tableau de bord, en plein écran, comme une vraie application.</p></div></div>`, 'appli'));
   });
   r.get('/push/cle', (req, res) => res.type('text/plain').send(push.publicKey(db)));
   r.post('/push/abonner', (req, res) => res.json({ ok: push.subscribe(db, req.account.id, req.body) }));
   r.post('/push/desabonner', (req, res) => { push.unsubscribe(db, req.account.id, req.body && req.body.endpoint); res.json({ ok: true }); });
-  r.post('/push/test', async (req, res) => res.json({ ok: true, sent: await push.notify(db, req.account, { title: '🔔 ChauffPro', body: 'Les notifications fonctionnent ! Vous serez prévenu à chaque nouvelle demande.', url: '/app' }) }));
+  r.post('/push/test', async (req, res) => res.json({ ok: true, sent: await push.notify(db, req.account, { title: `🔔 ${APP_NAME()}`, body: 'Les notifications fonctionnent ! Vous serez prévenu à chaque nouvelle demande.', url: '/app' }) }));
 
   // ---------- Abonnement (Stripe) ----------
   r.get('/abonnement', (req, res) => {
@@ -331,7 +331,9 @@ ${a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonne
 <div class="grid g2"><div class="card"><h3>Entreprise</h3>
 <div class="row"><div><label>Nom de l'entreprise</label><input name="company_name" value="${v('company_name')}" required></div><div><label>Votre nom (signature)</label><input name="owner_name" value="${v('owner_name')}"></div></div>
 <div class="row"><div><label>Téléphone (mobile pour les alertes SMS)</label><input name="phone" value="${U.esc(U.displayPhone(a.phone))}"></div><div><label>E-mail (reçoit les alertes)</label><input name="email" type="email" value="${v('email')}" required></div></div>
-<div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#d9480f'}"></div></div>
+<label>Métier</label><select name="trade">${TR.tradeOptions(a.trade)}</select>
+<p class="small muted">Le métier choisit les types de travaux du formulaire, les textes du mini-site et le délai du rappel d'entretien.</p>
+<div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
 <label>Lien pour laisser un avis Google</label><input name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
 <p class="small muted">Dans Google Business Profile : « Demander des avis » → copiez le lien.</p>
 <label>Agenda en ligne (facultatif : Calendly, Google Agenda…)</label><input name="booking_url" value="${v('booking_url')}" placeholder="Laisser vide pour utiliser la page de RDV intégrée">
@@ -348,7 +350,7 @@ ${chk('avis_enabled', s.avis.enabled, "<b>Demandes d'avis Google</b> après « C
 <div class="row"><div><label>Envoyer après (heures)</label><input name="avis_delay" type="number" min="0" value="${s.avis.delay_hours}"></div><div><label>Rappel après (jours, 0 = aucun)</label><input name="avis_rem" type="number" min="0" value="${s.avis.reminder_days}"></div></div>
 <div class="row">${chk('avis_sms', s.avis.sms, 'par SMS')}${chk('avis_email', s.avis.email, 'par e-mail')}</div><hr>
 ${chk('ent_enabled', s.entretien.enabled, "<b>Rappel d'entretien</b> après « Chantier terminé », puis chaque année")}
-<div class="row"><div><label>Envoyer après (mois)</label><input name="ent_months" type="number" min="1" max="36" value="${s.entretien.months}"></div><div></div></div>
+<div class="row"><div><label>Envoyer après (mois)</label><input name="ent_months" type="number" min="1" max="60" value="${s.entretien.months}"></div><div></div></div>
 <div class="row">${chk('ent_sms', s.entretien.sms, 'par SMS')}${chk('ent_email', s.entretien.email, 'par e-mail')}</div><hr>
 ${chk('vis_enabled', s.visites.enabled, '<b>Réservation de visite</b> : le client choisit un créneau libre dans le formulaire')}
 <label>Jours de visite</label><div class="row">${['lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].map((d) => chk(`vis_day_${d}`, s.visites.days.includes(d), V.DAY_LABELS[d])).join('')}</div>
@@ -377,7 +379,7 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     const slots = V.parseSlots(b.vis_slots);
     s.visites = { enabled: !!b.vis_enabled, days: ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].filter((d) => b[`vis_day_${d}`]), slots: slots.length ? V.slotsText(slots) : s.visites.slots,
       per_slot: Math.min(5, Math.max(1, n(b.vis_per, 1))), min_hours: Math.min(168, Math.max(0, n(b.vis_min, 18))), horizon_days: Math.min(60, Math.max(1, n(b.vis_horizon, 14))), closed_from: ymd(b.vis_cf), closed_to: ymd(b.vis_ct) };
-    s.entretien = { enabled: !!b.ent_enabled, months: Math.min(36, Math.max(1, n(b.ent_months, 12))), sms: !!b.ent_sms, email: !!b.ent_email };
+    s.entretien = { enabled: !!b.ent_enabled, months: Math.min(60, Math.max(1, n(b.ent_months, 12))), sms: !!b.ent_sms, email: !!b.ent_email };
     s.confirmation = { ...s.confirmation, enabled: !!b.conf_enabled };
     s.notif = { email: !!b.notif_email, sms: !!b.notif_sms };
     s.rapport = { enabled: !!b.rapport };
@@ -388,9 +390,9 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     const email = String(b.email || a.email).trim().toLowerCase();
     const country = U.COUNTRIES[b.country] ? b.country : U.countryOf(a);
     if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Cet e-mail est déjà utilisé par un autre compte.'));
-    db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=? WHERE id=?`)
+    db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=? WHERE id=?`)
       .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
-        (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, a.id);
+        (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), a.id);
     back(res, '/app/reglages', 'Réglages enregistrés.');
   });
   r.post('/mot-de-passe', (req, res) => {

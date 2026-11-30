@@ -32,8 +32,8 @@ services:
       - key: CGV_URL
         sync: false          # facultatif : lien vers vos conditions générales de vente
       - key: CONTACT_URL
-        sync: false          # facultatif : lien « Je veux ChauffPro » affiché dans la démo (wa.me/…, mailto:…)
+        sync: false          # facultatif : lien « Je veux Bati+ » affiché dans la démo (wa.me/…, mailto:…)
       - key: APP_NAME
-        value: ChauffPro
+        value: Bati+
       - key: INBOUND_KEY
         generateValue: true

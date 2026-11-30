@@ -2,6 +2,7 @@
 // Un compte démo n'envoie jamais de vrai SMS ni de vrai e-mail, et il est supprimé au bout de 24 h.
 const U = require('./util');
 const E = require('./engine');
+const TR = require('./trades');
 
 const DEMO_TTL_HOURS = 24;
 const MAX_DEMOS = 300;
@@ -18,19 +19,40 @@ const PEOPLE = [
   ['Marc', 'Vandenberghe', '0478 99 00 11', 'marc.vdb@exemple.be', 'Jette', '1090', 'Remplacement de chaudière', 'devis_envoye', 7400, 6],
 ];
 
+// Démo par métier : entreprise fictive, et pour chaque client ci-dessus [n° du type de travaux du métier, montant].
+const PROFILES = {
+  chauffagiste: null, // les données ci-dessus
+  plombier: { company: 'Dupont Plomberie', about: 'Plombier à Bruxelles depuis 15 ans : fuites, débouchages, boilers et salles de bain. Devis gratuit sous 48 h.', msg: 'Logement : Appartement · Situation : Pas urgent · Délai : Dans le mois',
+    jobs: [[3, 8900], [2, 1450], [0, null], [3, 11200], [2, 1650], [4, 3200], [1, null], [5, 680]] },
+  electricien: { company: 'Dupont Électricité', about: 'Électricien agréé à Bruxelles : mise en conformité RGIE, tableaux, dépannage et bornes de recharge. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Installation : Plus de 25 ans · Délai : Dans le mois',
+    jobs: [[3, 7800], [2, 1900], [1, null], [3, 9400], [5, 1650], [0, 450], [4, null], [6, 8200]] },
+  couvreur: { company: 'Dupont Toitures', about: 'Couvreur à Bruxelles depuis 15 ans : réparations, toitures plates, isolation et zinguerie. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Toiture : Tuiles · Délai : Dans le mois',
+    jobs: [[1, 18500], [2, 6400], [0, null], [3, 12800], [4, 2100], [5, 1900], [0, null], [2, 7300]] },
+  menuisier: { company: 'Dupont Menuiserie', about: 'Menuisier à Bruxelles : châssis, portes, cuisines et placards sur mesure. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Délai : Dans les 3 mois',
+    jobs: [[0, 12400], [2, 9800], [1, null], [0, 15100], [4, 3600], [3, 5200], [5, null], [1, 2900]] },
+  peintre: { company: 'Dupont Peinture', about: 'Peintre à Bruxelles : intérieurs, façades, plafonnage et finitions soignées. Devis gratuit sous 48 h.', msg: 'Logement : Appartement, 85 m² · Délai : Dans le mois',
+    jobs: [[1, 9600], [0, 3400], [3, null], [0, 5800], [2, 1900], [4, 2700], [0, null], [1, 7200]] },
+  renovation: { company: 'Dupont Rénovation', about: 'Rénovation de maisons et d\'appartements à Bruxelles : salles de bain, cuisines, maçonnerie, isolation. Devis gratuit sous 48 h.', msg: 'Logement : Maison, 140 m² · Délai : Dans les 3 mois',
+    jobs: [[0, 64000], [1, 14500], [5, null], [1, 16800], [2, 18900], [4, 9200], [3, null], [0, 42000]] },
+};
+
 /** Crée un compte rempli d'exemples. Renvoie le compte. */
 // isDemo : 1 = démo jetable (effacée après 24 h), 2 = démo permanente. Dans les deux cas, rien n'est vraiment envoyé.
-async function seedDemo(db, { email, slug, password, isDemo = 1 } = {}) {
-  db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, zone, google_review_url, address, siret, webhook_token, about, services, country, is_demo, monthly_price, created_at)
-    VALUES (?,'Dupont Chauffage','Marc Dupont',?,?,'+32470123456','Bruxelles','Bruxelles et les 19 communes','https://g.page/r/exemple/review','Rue des Artisans 12, 1050 Ixelles','0123.456.789',?,
-    'Chauffagiste agréé à Bruxelles depuis 15 ans : pompes à chaleur, chaudières, entretien et dépannage. Devis gratuit sous 48 h.',
-    'Installation de pompes à chaleur\nRemplacement de chaudières gaz et mazout\nEntretien et attestation de contrôle périodique\nDépannage rapide','BE',?,0,?)`)
-    .run(slug, email, U.hashPassword(password || U.token(12)), U.token(), isDemo, U.iso(new Date()));
+async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
+  const tk = TR.tradeKey(trade), prof = PROFILES[tk], T = TR.tradeOf({ trade: tk });
+  db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, zone, google_review_url, address, siret, webhook_token, about, services, country, is_demo, monthly_price, created_at, trade)
+    VALUES (?,?,'Marc Dupont',?,?,'+32470123456','Bruxelles','Bruxelles et les 19 communes','https://g.page/r/exemple/review','Rue des Artisans 12, 1050 Ixelles','0123.456.789',?,?,?,'BE',?,0,?,?)`)
+    .run(slug, prof ? prof.company : 'Dupont Chauffage', email, U.hashPassword(password || U.token(12)), U.token(),
+      prof ? prof.about : 'Chauffagiste agréé à Bruxelles depuis 15 ans : pompes à chaleur, chaudières, entretien et dépannage. Devis gratuit sous 48 h.',
+      prof ? T.services : 'Installation de pompes à chaleur\nRemplacement de chaudières gaz et mazout\nEntretien et attestation de contrôle périodique\nDépannage rapide',
+      isDemo, U.iso(new Date()), tk);
   const a = db.prepare('SELECT * FROM accounts WHERE slug=?').get(slug);
   const ago = (d) => U.iso(U.addDays(new Date(), -d));
-  for (const [fn, ln, ph, em, city, cp, wt, status, amount, daysAgo] of PEOPLE) {
+  for (const [i, row] of PEOPLE.entries()) {
+    const [fn, ln, ph, em, city, cp, , status, , daysAgo] = row;
+    const wt = prof ? T.work[prof.jobs[i][0]][0] : row[6], amount = prof ? prof.jobs[i][1] : row[8];
     const l = E.createLead(db, a, { first_name: fn, last_name: ln, phone: ph, email: em, city, postal_code: cp, work_type: wt, consent: 1,
-      message: 'Logement : Maison, 110 m² · Chauffage actuel : Gaz · Délai : Dans le mois' }, { notify: false, confirm: false, source: daysAgo % 2 ? 'formulaire' : 'site' });
+      message: prof ? prof.msg : 'Logement : Maison, 110 m² · Chauffage actuel : Gaz · Délai : Dans le mois' }, { notify: false, confirm: false, source: daysAgo % 2 ? 'formulaire' : 'site' });
     db.prepare('UPDATE leads SET created_at=?, updated_at=? WHERE id=?').run(ago(daysAgo + 2), ago(daysAgo), l.id);
     if (status === 'nouveau') { db.prepare('UPDATE leads SET created_at=? WHERE id=?').run(U.iso(U.addHours(new Date(), -2)), l.id); continue; }
     if (status === 'rdv') {
@@ -67,11 +89,11 @@ async function seedDemo(db, { email, slug, password, isDemo = 1 } = {}) {
 }
 
 /** Nouveau compte démo jetable pour un visiteur. */
-async function createDemoAccount(db) {
+async function createDemoAccount(db, trade) {
   const n = db.prepare('SELECT COUNT(*) n FROM accounts WHERE is_demo=1').get().n;
   if (n >= MAX_DEMOS) purgeDemos(db, new Date(), 0); // trop de démos ouvertes : on repart de zéro
   const id = U.token(6).toLowerCase().replace(/[^a-z0-9]/g, 'x');
-  return seedDemo(db, { email: `demo-${id}@demo.invalid`, slug: `demo-${id}` });
+  return seedDemo(db, { email: `demo-${id}@demo.invalid`, slug: `demo-${id}`, trade });
 }
 
 /** Supprime les comptes démo de plus de `hours` heures (avec toutes leurs données). */

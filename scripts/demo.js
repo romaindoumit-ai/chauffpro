@@ -1,4 +1,4 @@
-// Crée (ou recrée) un compte de démonstration permanent : demo@chauffpro.fr / demo1234.
+// Crée (ou recrée) un compte de démonstration permanent : demo@batiplus.be / demo1234.
 // Pour une démo jetable par prospect, il suffit d'envoyer le lien https://votre-adresse/demo
 // Usage : npm run demo
 process.removeAllListeners('warning');
@@ -10,7 +10,7 @@ const E = require('../src/engine');
 (async () => {
   const db = openDb();
   ensureAdmin(db);
-  const email = 'demo@chauffpro.fr';
+  const email = 'demo@batiplus.be';
   db.prepare('DELETE FROM accounts WHERE email=? OR slug=?').run(email, 'dupont-chauffage');
   await seedDemo(db, { email, slug: 'dupont-chauffage', password: 'demo1234', isDemo: 2 });
   console.log(`Compte de démonstration prêt : ${email} / demo1234`);

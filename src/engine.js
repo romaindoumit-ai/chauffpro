@@ -9,7 +9,7 @@ const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/
 const now = () => new Date();
 
 function settingsOf(account) {
-  const s = mergeSettings(account.settings);
+  const s = mergeSettings(account.settings, account.trade);
   s.window.country = U.countryOf(account); // jours fériés du pays de l'artisan
   return s;
 }
@@ -36,7 +36,7 @@ function varsFor(account, lead = {}) {
 const fill = (tpl, vars) => U.render(tpl, vars).replace(/(Bonjour|Beste) ,/g, '$1,').replace(/ +/g, ' ').replace(/ \./g, '.').trim();
 
 function emailHtml(account, text, { buttons = [], lead } = {}) {
-  const color = account.primary_color || '#d9480f';
+  const color = account.primary_color || '#2b54d4';
   const paras = U.esc(text).split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${p.replace(/\n/g, '<br>')}</p>`).join('');
   const btns = buttons.map((b) => `<a href="${U.esc(b.href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600;${b.primary ? `background:${color};color:#fff` : `background:#f1f3f5;color:#212529`}">${U.esc(b.label)}</a>`).join('');
   const unsub = lead && lead.token ? `<a href="${BASE()}/desinscription/${lead.token}" style="color:#868e96">${I.t(lead.lang)('e_unsub')}</a>` : '';

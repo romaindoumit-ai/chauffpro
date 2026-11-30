@@ -91,10 +91,15 @@ const KINDS = {
   avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', notif: 'Alerte artisan', rapport: 'Bilan mensuel',
 };
 
-function mergeSettings(raw) {
+/** Réglages de l'artisan. `trade` (métier) fixe le délai du rappel d'entretien par défaut. */
+function mergeSettings(raw, trade) {
   let s = {};
   try { s = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw || {}; } catch { s = {}; }
   const out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  if (trade) {
+    const m = require('./trades').tradeOf({ trade }).entretien;
+    out.entretien = m > 0 ? { ...out.entretien, months: m } : { ...out.entretien, enabled: false };
+  }
   for (const k of Object.keys(s)) {
     if (out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) Object.assign(out[k], s[k]);
     else out[k] = s[k];
