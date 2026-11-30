@@ -61,7 +61,7 @@ ${a.agrement ? `<br>Agrément n° ${U.esc(a.agrement)}` : ''}</div><div><b>Clien
 <h3>Conclusion</h3><p><b>${U.esc(RESULTS[m.result] || '–')}</b></p>${m.remarks ? `<p style="white-space:pre-wrap">${U.esc(m.remarks)}</p>` : ''}
 ${m.next_on ? `<p>Prochain entretien conseillé : <b>${dateFr(m.next_on)}</b></p>` : ''}
 <div class="sign"><div>Signature du technicien</div><div>Signature du client</div></div>
-<p class="small muted">Attestation établie avec Bati+. Pour le contrôle périodique réglementaire (PEB chauffage en Région bruxelloise, ou équivalent), utilisez en plus le formulaire officiel lorsqu'il est exigé.</p></div>`;
+<p class="small muted">Attestation établie avec Ouvrago. Pour le contrôle périodique réglementaire (PEB chauffage en Région bruxelloise, ou équivalent), utilisez en plus le formulaire officiel lorsqu'il est exigé.</p></div>`;
 }
 
 module.exports = (db) => {

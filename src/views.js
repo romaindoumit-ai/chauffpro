@@ -3,11 +3,11 @@ const { STATUSES } = require('./defaults');
 
 // app = page de l'espace artisan : l'appli peut être installée sur le téléphone.
 const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#2b54d4"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Bati+">`;
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ouvrago">`;
 const head = (title, color, { app, lang = 'fr' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><link rel="stylesheet" href="/style.css">${app ? PWA : ''}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
-const APP_NAME = () => process.env.APP_NAME || 'Bati+';
+const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
 function appLayout(req, title, body, active = '') {
   const a = req.account;

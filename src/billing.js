@@ -48,8 +48,8 @@ async function checkoutUrl(account) {
     metadata: { account_id: String(account.id) },
     subscription_data: { metadata: { account_id: String(account.id) } },
     line_items: [
-      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.monthly * 100, recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Bati+'} ${p.name} (abonnement mensuel)` } } },
-      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.setup * 100, product_data: { name: `${process.env.APP_NAME || 'Bati+'} ${p.name} : mise en place` } } },
+      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.monthly * 100, recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} (abonnement mensuel)` } } },
+      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.setup * 100, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} : mise en place` } } },
     ],
     success_url: `${BASE()}/inscription/merci?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${BASE()}/inscription/annule?compte=${account.id}`,

@@ -339,7 +339,7 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'resilie');
 });
 
-test('Bati+ multi-métiers : un plombier a son propre formulaire, son mini-site et son délai d\'entretien', async (t) => {
+test('Ouvrago multi-métiers : un plombier a son propre formulaire, son mini-site et son délai d\'entretien', async (t) => {
   const s = await boot();
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
@@ -382,7 +382,7 @@ test('démo par métier et inscription avec choix du métier', async (t) => {
   assert.equal(demo.company_name, 'Dupont Électricité');
   r = await s.req('/app/demandes');
   assert.match(r.text, /RGIE|Tableau électrique|Panneaux solaires/);
-  assert.match(r.text, /Bati\+/);
+  assert.match(r.text, /Ouvrago/);
 
   s.resetCookie();
   r = await s.req('/inscription?metier=couvreur');

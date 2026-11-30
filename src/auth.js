@@ -51,7 +51,7 @@ function ensureAdmin(db) {
   if (exists) return;
   const pw = process.env.ADMIN_PASSWORD || U.token(9);
   db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, webhook_token, is_admin, monthly_price) VALUES ('admin', ?, 'Administrateur', ?, ?, ?, 1, 0)`)
-    .run(process.env.APP_NAME || 'Bati+', email, U.hashPassword(pw), U.token());
+    .run(process.env.APP_NAME || 'Ouvrago', email, U.hashPassword(pw), U.token());
   if (!process.env.ADMIN_PASSWORD) console.log(`\n>>> Compte administrateur créé : ${email} / mot de passe : ${pw}\n`);
 }
 
