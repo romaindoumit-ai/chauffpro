@@ -7,6 +7,7 @@ const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS } = require('../defaults');
 const TR = require('../trades');
 const V = require('../visits');
 const Q = require('../quotes');
+const CH = require('./chauffage');
 
 const MSG_STATUS = { en_attente: ['Programmé', '#1c7ed6'], envoye: ['Envoyé', '#2f9e44'], simule: ['Simulé', '#7048e8'], echec: ['Échec', '#e03131'], annule: ['Annulé', '#adb5bd'] };
 const mbadge = (s) => { const [l, c] = MSG_STATUS[s] || [s, '#868e96']; return `<span class="badge" style="background:${c}">${l}</span>`; };
@@ -114,6 +115,8 @@ ${quoteCard(req.account, l)}
 <div class="actions">${act('rdv', '📅 Visite prévue')}${act('accepte', '✔ Devis signé', 'ok')}${act('termine', '🏁 Chantier terminé → demander un avis')}${act('refuse', 'Refusé')}${act('perdu', 'Sans suite')}${l.status !== 'nouveau' ? act('nouveau', 'Remettre en « nouvelle »') : ''}</div></div>
 ${aiCard(req, l)}
 ${visitCard(req.account, l)}
+${jobCard(req.account, l)}
+${CH.card(db, req.account, l)}
 <div class="card" style="margin-top:14px"><h3>Coordonnées</h3><form method="post" action="/app/demandes/${l.id}/modifier">
 <div class="row">${f('first_name', 'Prénom')}${f('last_name', 'Nom')}</div><div class="row">${f('phone', 'Mobile')}${f('email', 'E-mail', 'email')}</div>
 <div class="row">${f('address', 'Adresse')}${f('postal_code', 'CP')}${f('city', 'Ville')}</div>
@@ -217,6 +220,27 @@ ${opts.length ? `<form method="post" action="/app/demandes/${l.id}/visite" class
 <p class="small muted">Le client reçoit une confirmation avec la date, puis un rappel par SMS la veille.</p>` : '<p class="small muted">Aucun créneau libre : vérifiez vos créneaux de visite dans Réglages.</p>'}
 ${l.visit_at && !past ? `<form method="post" action="/app/demandes/${l.id}/visite"><input type="hidden" name="visit" value=""><button class="btn sm sec">Annuler la visite</button></form>` : ''}</div>`;
   }
+  // ---------- Date du chantier (agenda) ----------
+  function jobCard(a, l) {
+    if (!l.job_at && !['accepte', 'devis_envoye'].includes(l.status)) return '';
+    const p = l.job_at ? U.parisParts(new Date(l.job_at)) : null;
+    const d = p ? `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` : '';
+    const h = p ? p.h : 8;
+    return `<div class="card" style="margin-top:14px"><h3>🛠 Chantier</h3>${l.job_at ? `<p><b>${U.esc(E.jobLabel(l, a))}</b></p>` : '<p class="small muted">Fixez la date d\'intervention : elle apparaît dans l\'agenda, le client reçoit une confirmation puis un rappel la veille.</p>'}
+<form method="post" action="/app/demandes/${l.id}/chantier" class="row" style="align-items:flex-end"><div><label>Date</label><input type="date" name="date" value="${d}" required></div>
+<div style="flex:0 0 100px"><label>Heure</label><select name="hour">${Array.from({ length: 13 }, (_, i) => i + 7).map((x) => `<option value="${x}" ${x === h ? 'selected' : ''}>${x}h</option>`).join('')}</select></div>
+<div style="flex:0 0 100px"><label>Durée (jours)</label><input name="days" type="number" min="1" max="60" value="${l.job_days || 1}"></div><div style="flex:0 0 auto"><button class="btn sm">${l.job_at ? 'Déplacer' : 'Planifier'}</button></div></form>
+${l.job_at ? `<form method="post" action="/app/demandes/${l.id}/chantier"><input type="hidden" name="date" value=""><button class="btn sm sec">Retirer la date</button></form>` : ''}</div>`;
+  }
+  r.post('/demandes/:id/chantier', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    const b = req.body;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(b.date || '');
+    const iso = m ? U.iso(V.localToUtc(+m[1], +m[2], +m[3], Math.min(20, Math.max(6, parseInt(b.hour, 10) || 8)))) : null;
+    E.setJob(db, req.account, l.id, iso, b.days);
+    E.processDue(db).catch(() => {});
+    back(res, `/app/demandes/${l.id}`, iso ? 'Chantier planifié, le client est prévenu.' : 'Date de chantier retirée.');
+  });
   // ---------- Assistant IA (facultatif) ----------
   const AI = require('../ai');
   function aiCard(req, l) {
@@ -389,6 +413,7 @@ ${a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonne
 <div class="row"><div><label>Téléphone (mobile pour les alertes SMS)</label><input name="phone" value="${U.esc(U.displayPhone(a.phone))}"></div><div><label>E-mail (reçoit les alertes)</label><input name="email" type="email" value="${v('email')}" required></div></div>
 <label>Métier</label><select name="trade">${TR.tradeOptions(a.trade)}</select>
 <p class="small muted">Le métier choisit les types de travaux du formulaire, les textes du mini-site et le délai du rappel d'entretien.</p>
+${CH.enabled(a) ? `<label>N° d'agrément technicien (imprimé sur les attestations d'entretien)</label><input name="agrement" value="${v('agrement')}">` : ''}
 <div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
 <label>Lien pour laisser un avis Google</label><input name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
 <p class="small muted">Dans Google Business Profile : « Demander des avis » → copiez le lien.</p>
@@ -446,9 +471,9 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     const email = String(b.email || a.email).trim().toLowerCase();
     const country = U.COUNTRIES[b.country] ? b.country : U.countryOf(a);
     if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Cet e-mail est déjà utilisé par un autre compte.'));
-    db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=? WHERE id=?`)
+    db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=?, agrement=? WHERE id=?`)
       .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
-        (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), a.id);
+        (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
     back(res, '/app/reglages', 'Réglages enregistrés.');
   });
   r.post('/mot-de-passe', (req, res) => {

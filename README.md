@@ -2,6 +2,11 @@
 
 Bati+ reprend et remplace ChauffPro. Chaque artisan choisit son métier (chauffagiste, plombier, électricien, couvreur, menuisier, peintre, rénovation) : le formulaire, le mini-site, la démo et le rappel d'entretien s'adaptent. Les comptes créés avant Bati+ restent en « chauffagiste ».
 
+**Nouveautés Bati+**
+- **Devis dans l'appli** : sur chaque demande, « Préparer le devis » (lignes, TVA 21 %, 6 % ou autoliquidation, numéro automatique). Le client le reçoit par SMS et e-mail, le consulte, l'imprime en PDF et l'accepte en un clic. Vous voyez combien de fois il l'a ouvert.
+- **Agenda** : visites, chantiers planifiés (le client reçoit une confirmation puis un rappel la veille) et entretiens à prévoir, sur deux semaines.
+- **Pack chauffagiste** : appareils de chaque client (marque, modèle, puissance…), entretiens avec mesures de combustion, attestation d'entretien imprimable et envoyée au client, rappel automatique à la date du prochain entretien. Le n° d'agrément se règle dans Réglages.
+
 Une seule application web, avec un compte par artisan. Elle regroupe tout ce que vous vendez :
 
 | Fonction | Ce que voit l'artisan | Ce que reçoit son client |

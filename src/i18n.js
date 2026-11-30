@@ -35,7 +35,7 @@ const T = {
     m_ok: "Merci pour votre confiance ! Nous vous appelons très vite pour fixer la date d'intervention.", m_rappel: "C'est noté, nous vous rappelons rapidement.", m_non: "C'est noté, merci de nous avoir répondu. Nous ne vous relancerons plus.",
     unsub_t: 'Désinscription', unsub_h: "Ne plus recevoir d'e-mails", unsub_txt: (c) => `Vous ne recevrez plus d'e-mails de ${c}.`, unsub_btn: 'Confirmer la désinscription', unsub_done_h: "C'est fait", unsub_done: 'Votre désinscription est enregistrée.',
     // e-mails
-    e_unsub: "Ne plus recevoir d'e-mails", e_ok: "✔ J'accepte le devis", e_rappel: 'Rappelez-moi', e_non: 'Je ne donne pas suite', e_avis: '⭐ Laisser un avis Google', e_slot: '📅 Choisir un créneau', e_quote: 'Voir et accepter le devis', print: 'Imprimer ou enregistrer en PDF', accept_note: 'En acceptant, vous confirmez votre accord sur ce devis.',
+    e_unsub: "Ne plus recevoir d'e-mails", e_ok: "✔ J'accepte le devis", e_rappel: 'Rappelez-moi', e_non: 'Je ne donne pas suite', e_avis: '⭐ Laisser un avis Google', e_slot: '📅 Choisir un créneau', e_quote: 'Voir et accepter le devis', e_attest: "📄 Voir mon attestation d'entretien", print: 'Imprimer ou enregistrer en PDF', accept_note: 'En acceptant, vous confirmez votre accord sur ce devis.',
     your_work: 'vos travaux',
   },
   nl: {
@@ -60,7 +60,7 @@ const T = {
     c_ok: '✔ Ik aanvaard de offerte, contacteer me om een datum te plannen', c_rappel: '📞 Ik heb een vraag, bel me terug', c_non: 'Ik ga er niet op in', or_call: 'Of bel rechtstreeks naar',
     m_ok: 'Bedankt voor uw vertrouwen! We bellen u snel om een datum af te spreken.', m_rappel: 'Genoteerd, we bellen u snel terug.', m_non: 'Genoteerd, bedankt voor uw antwoord. We sturen u geen herinneringen meer.',
     unsub_t: 'Uitschrijven', unsub_h: 'Geen e-mails meer ontvangen', unsub_txt: (c) => `U ontvangt geen e-mails meer van ${c}.`, unsub_btn: 'Uitschrijving bevestigen', unsub_done_h: 'Gelukt', unsub_done: 'Uw uitschrijving is geregistreerd.',
-    e_unsub: 'Geen e-mails meer ontvangen', e_ok: '✔ Ik aanvaard de offerte', e_rappel: 'Bel me terug', e_non: 'Ik ga er niet op in', e_avis: '⭐ Laat een Google-review achter', e_slot: '📅 Kies een tijdslot', e_quote: 'Offerte bekijken en aanvaarden', print: 'Afdrukken of opslaan als pdf', accept_note: 'Door te aanvaarden bevestigt u uw akkoord met deze offerte.',
+    e_unsub: 'Geen e-mails meer ontvangen', e_ok: '✔ Ik aanvaard de offerte', e_rappel: 'Bel me terug', e_non: 'Ik ga er niet op in', e_avis: '⭐ Laat een Google-review achter', e_slot: '📅 Kies een tijdslot', e_quote: 'Offerte bekijken en aanvaarden', e_attest: '📄 Mijn onderhoudsattest bekijken', print: 'Afdrukken of opslaan als pdf', accept_note: 'Door te aanvaarden bevestigt u uw akkoord met deze offerte.',
     your_work: 'uw werken',
   },
 };

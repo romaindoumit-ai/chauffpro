@@ -442,3 +442,57 @@ test('devis fait dans l\'appli : lignes, TVA 6 %, envoi, ouverture et acceptatio
   assert.equal(lead.status, 'accepte');
   assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status='en_attente'`).get(l.id).n, 0);
 });
+
+test('agenda : visite et chantier planifié ; pack chauffagiste : appareil, entretien, attestation et rappel', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Agenda', email: 'agenda@test.be', phone: '0470 66 55 44', country: 'BE', trade: 'chauffagiste' } });
+  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  s.resetCookie();
+  await s.login('agenda@test.be', pw);
+  r = await s.req('/app/demandes', { method: 'POST', form: { first_name: 'Luc', last_name: 'Martens', phone: '0478 98 76 54', email: 'luc@test.be', work_type: 'Remplacement de chaudière', consent: '1', quote_amount: '5200' } });
+  const l = s.db.prepare("SELECT * FROM leads WHERE last_name='Martens'").get();
+  assert.equal(l.status, 'devis_envoye');
+
+  // Chantier dans 3 jours, 2 jours de travaux
+  const d = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  r = await s.req(`/app/demandes/${l.id}/chantier`, { method: 'POST', form: { date: d, hour: '8', days: '2' } });
+  let lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
+  assert.ok(lead.job_at);
+  assert.equal(lead.job_days, 2);
+  assert.equal(lead.status, 'accepte');
+  assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status='en_attente'`).get(l.id).n, 0);
+  assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind='intervention'`).get(l.id).n, 2);
+  assert.match(s.db.prepare(`SELECT body FROM messages WHERE lead_id=? AND kind='intervention' AND channel='sms'`).get(l.id).body, /à 8h \(2 jours\)/);
+  r = await s.req('/app/agenda');
+  assert.match(r.text, /Chantier · Luc Martens/);
+  assert.match(r.text, /Jour 2\/2/);
+
+  // Pack chauffagiste
+  r = await s.req(`/app/demandes/${l.id}`);
+  assert.match(r.text, /Appareils et entretiens/);
+  await s.req(`/app/demandes/${l.id}/appareils`, { method: 'POST', form: { kind: 'Chaudière', fuel: 'Gaz naturel', brand: 'Vaillant', model: 'ecoTEC plus', power_kw: '24', installed_year: '2019' } });
+  const eq = s.db.prepare('SELECT * FROM equipments').get();
+  assert.equal(eq.brand, 'Vaillant');
+  r = await s.req(`/app/demandes/${l.id}/entretien?appareil=${eq.id}`);
+  assert.match(r.text, /Mesures de combustion/);
+  const next = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+  r = await s.req(`/app/demandes/${l.id}/entretien?appareil=${eq.id}`, { method: 'POST', form: { done_on: new Date().toISOString().slice(0, 10), technician: 'Marc', works: 'Nettoyage', co_ppm: '12', efficiency: '97,5', result: 'conforme', next_on: next, send: '1' } });
+  const m = s.db.prepare('SELECT * FROM maintenances').get();
+  assert.equal(m.efficiency, 97.5);
+  assert.match(m.ref, /^E\d{4}-001$/);
+  const rem = s.db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).all(l.id);
+  assert.ok(rem.length >= 1);
+  assert.equal(rem[0].scheduled_at.slice(0, 10), next);
+  const att = s.db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='attestation'`).get(l.id);
+  assert.ok(att.html.includes(`/attestation/${m.token}`));
+  s.resetCookie();
+  r = await s.req(`/attestation/${m.token}`);
+  assert.match(r.text, /Attestation d&#39;entretien|Attestation d'entretien/);
+  assert.match(r.text, /Vaillant ecoTEC plus/);
+  assert.match(r.text, /97,5 %/);
+
+  // Pas de pack chauffage pour un plombier
+  assert.equal(require('../src/routes/chauffage').enabled({ trade: 'plombier' }), false);
+});

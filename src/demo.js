@@ -84,6 +84,23 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
       db.prepare('UPDATE leads SET review_clicked_at=? WHERE id=?').run(ago(1), l.id);
     }
   }
+  // Agenda : le devis signé a sa date de chantier (dans 4 jours, sur 2 jours).
+  const signed = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='accepte' ORDER BY id LIMIT 1`).get(a.id);
+  if (signed) {
+    const p = U.parisParts(U.addDays(new Date(), U.parisParts(U.addDays(new Date(), 4)).wd.startsWith('dim') ? 5 : 4));
+    E.setJob(db, a, signed.id, U.iso(require('./visits').localToUtc(p.y, p.m, p.d, 8)), 2, { notifyClient: false });
+  }
+  // Pack chauffagiste : une chaudière suivie, entretenue l'an dernier, à revoir bientôt.
+  const nadia = tk === 'chauffagiste' && db.prepare(`SELECT * FROM leads WHERE account_id=? AND last_name='El Amrani'`).get(a.id);
+  if (nadia) {
+    const eq = db.prepare(`INSERT INTO equipments (account_id, lead_id, kind, brand, model, fuel, power_kw, installed_year, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(a.id, nadia.id, 'Chaudière', 'Vaillant', 'ecoTEC plus VC 25', 'Gaz naturel', 25, 2016, U.iso(new Date()));
+    const day = (n) => U.addDays(new Date(), n).toISOString().slice(0, 10);
+    db.prepare(`INSERT INTO maintenances (account_id, lead_id, equipment_id, done_on, technician, works, co_ppm, co2_pct, o2_pct, flue_temp, efficiency, result, remarks, next_on, ref, token, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(a.id, nadia.id, Number(eq.lastInsertRowid), day(-355), 'Marc Dupont', "Nettoyage du corps de chauffe et du brûleur\nContrôle des sécurités et de l'étanchéité\nRéglage de la combustion", 18, 9.1, 4.2, 62, 97.8, 'remarques',
+        "Vase d'expansion à surveiller (pression basse).", day(10), `E${day(-355).slice(0, 4)}-014`, U.token(), U.iso(new Date()));
+    E.scheduleMaintenance(db, a, nadia, new Date(), new Date(`${day(10)}T09:00:00Z`));
+  }
   // Un client qui a demandé à être rappelé, et un appel manqué ce matin.
   const marc = db.prepare(`SELECT * FROM leads WHERE account_id=? AND last_name='Vandenberghe'`).get(a.id);
   if (marc) E.clientChoice(db, marc, 'rappel');

@@ -11,7 +11,7 @@ const APP_NAME = () => process.env.APP_NAME || 'Bati+';
 
 function appLayout(req, title, body, active = '') {
   const a = req.account;
-  const nav = [['/app', 'Tableau de bord', 'home'], ['/app/demandes', 'Demandes & devis', 'demandes'], ['/app/messages', 'Messages programmés', 'messages'],
+  const nav = [['/app', 'Tableau de bord', 'home'], ['/app/demandes', 'Demandes & devis', 'demandes'], ['/app/agenda', 'Agenda', 'agenda'], ...(require('./trades').tradeKey(a.trade) === 'chauffagiste' ? [['/app/entretiens', '🔥 Entretiens', 'entretiens']] : []), ['/app/messages', 'Messages programmés', 'messages'],
     ['/app/rapport', 'Bilan mensuel', 'rapport'], ['/app/integration', 'Formulaire, site & appels', 'integration'], ...(require('./ai').enabled() ? [['/app/avis-google', '✨ Répondre aux avis', 'avis']] : []), ['/app/appli', 'Appli & notifications', 'appli'], ...(a.stripe_customer_id ? [['/app/abonnement', 'Abonnement', 'abonnement']] : []), ['/app/reglages', 'Réglages', 'reglages']];
   if (a.is_admin || req.adminId) nav.push(['/admin', 'Administration', 'admin']);
   const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à l'administration</button></form></div>` : '';

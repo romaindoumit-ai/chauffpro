@@ -53,3 +53,12 @@ td{overflow-wrap:anywhere}
 .pu-m{display:none;color:var(--mut);font-size:12px}@media (max-width:640px){.pu-m{display:inline}}
 .quote{margin-bottom:0}.qsum{margin:0 0 14px auto;max-width:320px;font-size:14px}.qsum div{display:flex;justify-content:space-between;gap:12px;padding:5px 10px}.qsum b{font-weight:600;white-space:nowrap}
 .qsum .big{border-top:2px solid var(--txt);font-size:17px;padding-top:9px;margin-top:3px}.qsum .big b{font-weight:800}
+/* Agenda */
+.agweek{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.agday{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:90px}
+.agday.today{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset}.agday.past{opacity:.6}.agl{font-weight:700;font-size:13px;margin-bottom:6px}.agl::first-letter{text-transform:uppercase}
+.ag{display:block;font-size:13px;text-decoration:none;color:var(--txt);border-left:4px solid;border-radius:6px;padding:5px 7px;margin:5px 0;background:#f8f9fa}.ag small{display:block;color:var(--mut)}
+.ag.visit,.ag-k.visit{border-color:#7048e8}.ag.job,.ag-k.job{border-color:#2f9e44}.ag.maint,.ag-k.maint{border-color:#f08c00}.ag-k{display:inline-block;width:10px;height:10px;border-left:10px solid;vertical-align:middle}
+/* Pack chauffagiste */
+.eq{border-top:1px solid var(--line);padding:10px 0}.eq:first-of-type{border-top:0}.kv{border:0}.kv th{width:45%;text-align:left;font-weight:600;padding:5px 8px;border-bottom:1px solid var(--line)}.kv td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.attest h3{margin-top:18px}.sign{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:28px 0 14px}.sign div{border-top:1px solid var(--txt);padding-top:6px;font-size:13px;height:70px}
+.kv th{text-transform:none;letter-spacing:0;font-size:14px;color:var(--mut);background:none;font-weight:500}
