@@ -20,8 +20,8 @@ module.exports = (db) => {
   // ---------- Tableau de bord ----------
   r.get('/', (req, res) => {
     const a = req.account;
-    const ym = E.currentMonth();
-    const [f, t] = E.monthRange(ym);
+    // Démo : on montre les 30 derniers jours, pour que les chiffres ne retombent pas à zéro le 1er du mois.
+    const [f, t] = a.is_demo ? [U.addDays(new Date(), -30), U.addHours(new Date(), 1)] : E.monthRange(E.currentMonth());
     const st = E.stats(db, a.id, f, t);
     const todo = db.prepare(`SELECT * FROM leads WHERE account_id=? AND (status='nouveau' OR client_response='rappel' AND status='devis_envoye') ORDER BY created_at DESC LIMIT 15`).all(a.id);
     const pipeline = db.prepare(`SELECT status, COUNT(*) n, COALESCE(SUM(quote_amount),0) s FROM leads WHERE account_id=? GROUP BY status`).all(a.id);
@@ -35,7 +35,7 @@ module.exports = (db) => {
     if (!a.phone) setup.push('<a href="/app/reglages">Ajoutez votre numéro</a> pour qu\'il apparaisse dans les messages.');
     res.send(appLayout(req, 'Tableau de bord', `<h1>Bonjour ${U.esc((a.owner_name || '').split(' ')[0])} 👋</h1>
 ${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
-<div class="grid g4">${kpi(st.demandes, 'demandes ce mois-ci')}${kpi(st.devis, 'devis envoyés')}${kpi(st.relances, 'relances envoyées')}${kpi(`${st.signes} <small style="font-size:15px">(${U.euros(st.ca)})</small>`, 'devis signés')}
+<div class="grid g4">${kpi(st.demandes, a.is_demo ? 'demandes sur 30 jours' : 'demandes ce mois-ci')}${kpi(st.devis, 'devis envoyés')}${kpi(st.relances, 'relances envoyées')}${kpi(`${st.signes} <small style="font-size:15px">(${U.euros(st.ca)})</small>`, 'devis signés')}
 ${kpi(st.signesApresRelance, 'signés après relance')}${kpi(st.appels, 'appels manqués traités')}${kpi(st.avisDemandes, 'avis demandés')}${kpi(st.avisClics, 'clics vers Google')}</div>
 <div class="grid g2" style="margin-top:14px">
 <div><h2>À traiter</h2>${todo.length ? `<table>${todo.map((l) => `<tr class="click" onclick="location='/app/demandes/${l.id}'"><td><b>${fullName(l)}</b><div class="small muted">${U.esc(l.work_type || SOURCES[l.source] || '')}</div></td><td>${l.client_response === 'rappel' ? '<span class="badge" style="background:#e8590c">À rappeler</span>' : badge(l.status)}<div class="small muted">${U.frDate(l.created_at)}</div></td></tr>`).join('')}</table>` : '<div class="card muted">Rien à traiter pour l\'instant.</div>'}
@@ -324,7 +324,9 @@ ${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><t
 
   // ---------- Bilan mensuel ----------
   r.get('/rapport', (req, res) => {
-    const ym = /^\d{4}-\d{2}$/.test(req.query.mois || '') ? req.query.mois : E.currentMonth();
+    // Démo : en début de mois, on ouvre le bilan du mois précédent, déjà bien rempli.
+    const demoDefault = req.account.is_demo && U.parisParts(new Date()).d < 15 ? E.prevMonth(E.currentMonth()) : E.currentMonth();
+    const ym = /^\d{4}-\d{2}$/.test(req.query.mois || '') ? req.query.mois : demoDefault;
     const [f, t] = E.monthRange(ym);
     const st = E.stats(db, req.account.id, f, t);
     const signed = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<? ORDER BY decided_at`).all(req.account.id, U.iso(f), U.iso(t));

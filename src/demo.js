@@ -17,22 +17,37 @@ const PEOPLE = [
   ['Pieter', 'Janssens', '0476 77 88 99', '', 'Woluwe-Saint-Lambert', '1200', 'Remplacement de chaudière', 'refuse', 6100, 20],
   ['Claire', 'Dubois', '0477 88 99 00', 'claire.dubois@exemple.be', 'Forest', '1190', 'Plancher chauffant / radiateurs', 'rdv', null, 1],
   ['Marc', 'Vandenberghe', '0478 99 00 11', 'marc.vdb@exemple.be', 'Jette', '1090', 'Remplacement de chaudière', 'devis_envoye', 7400, 6],
+  // Clients supplémentaires : un mois d'activité bien rempli.
+  ['Isabelle', 'Lambert', '0479 10 20 30', 'isabelle.lambert@exemple.be', 'Watermael-Boitsfort', '1170', 'Remplacement de chaudière', 'accepte', 6850, 12],
+  ['Youssef', 'Haddad', '0470 21 31 41', 'y.haddad@exemple.be', 'Molenbeek-Saint-Jean', '1080', 'Entretien ou dépannage chaudière', 'termine', 420, 18],
+  ['Anne', 'De Smet', '0471 32 42 52', 'anne.desmet@exemple.be', 'Auderghem', '1160', 'Installation pompe à chaleur', 'devis_envoye', 16900, 2],
+  ['Luca', 'Rossi', '0472 43 53 63', 'luca.rossi@exemple.be', 'Saint-Gilles', '1060', 'Chauffe-eau / ballon thermodynamique', 'accepte', 2950, 8],
+  ['Émilie', 'Claes', '0473 54 64 74', '', 'Evere', '1140', 'Plancher chauffant / radiateurs', 'rdv', null, 2],
+  ['Olivier', 'Mertens', '0474 65 75 85', 'o.mertens@exemple.be', 'Berchem-Sainte-Agathe', '1082', 'Remplacement de chaudière', 'termine', 5900, 28],
+  ['Fatima', 'Ouali', '0475 76 86 96', 'fatima.ouali@exemple.be', 'Koekelberg', '1081', 'Entretien ou dépannage pompe à chaleur', 'devis_envoye', 780, 11],
+  ['Jan', 'Wouters', '0476 87 97 07', 'jan.wouters@exemple.be', 'Ganshoren', '1083', 'Climatisation', 'devis_envoye', 4300, 15],
+  ['Camille', 'Renard', '0477 98 08 18', 'camille.renard@exemple.be', 'Woluwe-Saint-Pierre', '1150', 'Installation pompe à chaleur', 'termine', 15600, 34],
+  ['Mehdi', 'Bouzid', '0478 09 19 29', '', 'Saint-Josse-ten-Noode', '1210', 'Remplacement de chaudière', 'refuse', 4800, 30],
+  ['Sarah', 'Vermeulen', '0479 11 22 33', 'sarah.v@exemple.be', 'Bruxelles', '1000', 'Entretien ou dépannage chaudière', 'nouveau', null, 1],
+  ['Pierre', 'Lemaire', '0470 22 33 44', 'pierre.lemaire@exemple.be', 'Ixelles', '1050', 'Plancher chauffant / radiateurs', 'accepte', 8700, 21],
+  ['Hanna', 'Nowak', '0471 33 44 55', 'hanna.nowak@exemple.be', 'Etterbeek', '1040', 'Climatisation', 'rdv', null, 0],
+  ['Bruno', 'Charlier', '0472 44 55 66', 'bruno.charlier@exemple.be', 'Uccle', '1180', 'Installation pompe à chaleur', 'devis_envoye', 13900, 19],
 ];
 
 // Démo par métier : entreprise fictive, et pour chaque client ci-dessus [n° du type de travaux du métier, montant].
 const PROFILES = {
   chauffagiste: null, // les données ci-dessus
-  plombier: { company: 'Dupont Plomberie', about: 'Plombier à Bruxelles depuis 15 ans : fuites, débouchages, boilers et salles de bain. Devis gratuit sous 48 h.', msg: 'Logement : Appartement · Situation : Pas urgent · Délai : Dans le mois',
+  plombier: { prices: [380, 290, 2400, 9800, 4200, 650], company: 'Dupont Plomberie', about: 'Plombier à Bruxelles depuis 15 ans : fuites, débouchages, boilers et salles de bain. Devis gratuit sous 48 h.', msg: 'Logement : Appartement · Situation : Pas urgent · Délai : Dans le mois',
     jobs: [[3, 8900], [2, 1450], [0, null], [3, 11200], [2, 1650], [4, 3200], [1, null], [5, 680]] },
-  electricien: { company: 'Dupont Électricité', about: 'Électricien agréé à Bruxelles : mise en conformité RGIE, tableaux, dépannage et bornes de recharge. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Installation : Plus de 25 ans · Délai : Dans le mois',
+  electricien: { prices: [450, 320, 1900, 8900, 1100, 1650, 7800], company: 'Dupont Électricité', about: 'Électricien agréé à Bruxelles : mise en conformité RGIE, tableaux, dépannage et bornes de recharge. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Installation : Plus de 25 ans · Délai : Dans le mois',
     jobs: [[3, 7800], [2, 1900], [1, null], [3, 9400], [5, 1650], [0, 450], [4, null], [6, 8200]] },
-  couvreur: { company: 'Dupont Toitures', about: 'Couvreur à Bruxelles depuis 15 ans : réparations, toitures plates, isolation et zinguerie. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Toiture : Tuiles · Délai : Dans le mois',
+  couvreur: { prices: [950, 18500, 7200, 9400, 2300, 2100], company: 'Dupont Toitures', about: 'Couvreur à Bruxelles depuis 15 ans : réparations, toitures plates, isolation et zinguerie. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Toiture : Tuiles · Délai : Dans le mois',
     jobs: [[1, 18500], [2, 6400], [0, null], [3, 12800], [4, 2100], [5, 1900], [0, null], [2, 7300]] },
-  menuisier: { company: 'Dupont Menuiserie', about: 'Menuisier à Bruxelles : châssis, portes, cuisines et placards sur mesure. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Délai : Dans les 3 mois',
+  menuisier: { prices: [11800, 3400, 14500, 6800, 4200, 5600], company: 'Dupont Menuiserie', about: 'Menuisier à Bruxelles : châssis, portes, cuisines et placards sur mesure. Devis gratuit sous 48 h.', msg: 'Logement : Maison · Délai : Dans les 3 mois',
     jobs: [[0, 12400], [2, 9800], [1, null], [0, 15100], [4, 3600], [3, 5200], [5, null], [1, 2900]] },
-  peintre: { company: 'Dupont Peinture', about: 'Peintre à Bruxelles : intérieurs, façades, plafonnage et finitions soignées. Devis gratuit sous 48 h.', msg: 'Logement : Appartement, 85 m² · Délai : Dans le mois',
+  peintre: { prices: [3200, 8900, 2100, 4600, 2800], company: 'Dupont Peinture', about: 'Peintre à Bruxelles : intérieurs, façades, plafonnage et finitions soignées. Devis gratuit sous 48 h.', msg: 'Logement : Appartement, 85 m² · Délai : Dans le mois',
     jobs: [[1, 9600], [0, 3400], [3, null], [0, 5800], [2, 1900], [4, 2700], [0, null], [1, 7200]] },
-  renovation: { company: 'Dupont Rénovation', about: 'Rénovation de maisons et d\'appartements à Bruxelles : salles de bain, cuisines, maçonnerie, isolation. Devis gratuit sous 48 h.', msg: 'Logement : Maison, 140 m² · Délai : Dans les 3 mois',
+  renovation: { prices: [62000, 15800, 17500, 21000, 12400, 6900], company: 'Dupont Rénovation', about: 'Rénovation de maisons et d\'appartements à Bruxelles : salles de bain, cuisines, maçonnerie, isolation. Devis gratuit sous 48 h.', msg: 'Logement : Maison, 140 m² · Délai : Dans les 3 mois',
     jobs: [[0, 64000], [1, 14500], [5, null], [1, 16800], [2, 18900], [4, 9200], [3, null], [0, 42000]] },
 };
 
@@ -48,17 +63,23 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
       isDemo, U.iso(new Date()), tk);
   const a = db.prepare('SELECT * FROM accounts WHERE slug=?').get(slug);
   const ago = (d) => U.iso(U.addDays(new Date(), -d));
+  let rdvCount = 0;
   for (const [i, row] of PEOPLE.entries()) {
     const [fn, ln, ph, em, city, cp, , status, , daysAgo] = row;
-    const wt = prof ? T.work[prof.jobs[i][0]][0] : row[6], amount = prof ? prof.jobs[i][1] : row[8];
+    // Au-delà des 8 premiers clients, les autres métiers reprennent leurs propres travaux et une fourchette de prix réaliste.
+    // prices : prix typique TVAC de chaque type de travaux du métier, modulé de -15 % à +20 %.
+    const w = i % T.work.length;
+    const job = prof && (prof.jobs[i] || [w, row[8] == null ? null : Math.round(prof.prices[w] * (0.85 + ((i * 37) % 36) / 100) / 50) * 50]);
+    const wt = prof ? T.work[job[0]][0] : row[6], amount = prof ? job[1] : row[8];
     const l = E.createLead(db, a, { first_name: fn, last_name: ln, phone: ph, email: em, city, postal_code: cp, work_type: wt, consent: 1,
       message: prof ? prof.msg : 'Logement : Maison, 110 m² · Chauffage actuel : Gaz · Délai : Dans le mois' }, { notify: false, confirm: false, source: daysAgo % 2 ? 'formulaire' : 'site' });
     db.prepare('UPDATE leads SET created_at=?, updated_at=? WHERE id=?').run(ago(daysAgo + 2), ago(daysAgo), l.id);
-    if (status === 'nouveau') { db.prepare('UPDATE leads SET created_at=? WHERE id=?').run(U.iso(U.addHours(new Date(), -2)), l.id); continue; }
+    if (status === 'nouveau') { db.prepare('UPDATE leads SET created_at=? WHERE id=?').run(U.iso(U.addHours(new Date(), -2 - 24 * daysAgo)), l.id); continue; }
     if (status === 'rdv') {
       E.setStatus(db, a, l.id, 'rdv');
-      const day = require('./visits').available(db, a)[1];
-      if (day) E.setVisit(db, a, l.id, day.slots[Math.min(1, day.slots.length - 1)].iso, { notifyClient: false });
+      const days = require('./visits').available(db, a), day = days[1 + (rdvCount % 3) * 2] || days[1];
+      if (day) E.setVisit(db, a, l.id, day.slots[Math.min(rdvCount % 3, day.slots.length - 1)].iso, { notifyClient: false });
+      rdvCount++;
       continue;
     }
     // Devis détaillé fait dans l'appli (TVA 6 %), avec le montant TVAC du scénario.
@@ -80,15 +101,17 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
     db.prepare('UPDATE leads SET decided_at=? WHERE id=?').run(ago(Math.max(0, daysAgo - 5)), l.id);
     if (status === 'termine') {
       E.setStatus(db, a, l.id, 'termine');
-      db.prepare(`UPDATE messages SET status='simule', sent_at=? WHERE lead_id=? AND kind='avis'`).run(ago(1), l.id);
-      db.prepare('UPDATE leads SET review_clicked_at=? WHERE id=?').run(ago(1), l.id);
+      db.prepare(`UPDATE messages SET status='simule', sent_at=? WHERE lead_id=? AND kind='avis'`).run(ago(Math.max(1, daysAgo - 8)), l.id);
+      if (i % 3 !== 0) db.prepare('UPDATE leads SET review_clicked_at=? WHERE id=?').run(ago(Math.max(1, daysAgo - 9)), l.id); // 2 clients sur 3 cliquent
     }
   }
-  // Agenda : le devis signé a sa date de chantier (dans 4 jours, sur 2 jours).
-  const signed = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='accepte' ORDER BY id LIMIT 1`).get(a.id);
-  if (signed) {
-    const p = U.parisParts(U.addDays(new Date(), U.parisParts(U.addDays(new Date(), 4)).wd.startsWith('dim') ? 5 : 4));
-    E.setJob(db, a, signed.id, U.iso(require('./visits').localToUtc(p.y, p.m, p.d, 8)), 2, { notifyClient: false });
+  // Agenda : chaque devis signé a sa date de chantier, étalée sur les deux semaines (jamais un dimanche).
+  // La durée suit le montant : 1 jour pour un petit chantier, jusqu'à 3 jours pour un gros.
+  const starts = [4, 1, 7, 10];
+  for (const [k, signed] of db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='accepte' ORDER BY id`).all(a.id).entries()) {
+    const inDays = starts[k % starts.length], amt = signed.quote_amount || 0, len = amt > 12000 ? 3 : amt > 5000 ? 2 : 1;
+    const p = U.parisParts(U.addDays(new Date(), U.parisParts(U.addDays(new Date(), inDays)).wd.startsWith('dim') ? inDays + 1 : inDays));
+    E.setJob(db, a, signed.id, U.iso(require('./visits').localToUtc(p.y, p.m, p.d, 8)), len, { notifyClient: false });
   }
   // Pack chauffagiste : une chaudière suivie, entretenue l'an dernier, à revoir bientôt.
   const nadia = tk === 'chauffagiste' && db.prepare(`SELECT * FROM leads WHERE account_id=? AND last_name='El Amrani'`).get(a.id);
@@ -105,6 +128,13 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
   const marc = db.prepare(`SELECT * FROM leads WHERE account_id=? AND last_name='Vandenberghe'`).get(a.id);
   if (marc) E.clientChoice(db, marc, 'rappel');
   db.prepare(`UPDATE messages SET status='simule', sent_at=? WHERE account_id=? AND kind='notif'`).run(U.iso(new Date()), a.id);
+  // Deux appels manqués plus anciens de clients en attente de devis (SMS déjà parti), puis celui de ce matin.
+  for (const [num, d] of [['0476 87 97 07', 6], ['0472 44 55 66', 13]]) {
+    const r = E.missedCall(db, a, num);
+    if (!r.leadId) continue;
+    db.prepare(`UPDATE events SET created_at=? WHERE lead_id=? AND type='appel'`).run(ago(d), r.leadId);
+    db.prepare(`UPDATE messages SET status='simule', scheduled_at=?, sent_at=? WHERE lead_id=? AND kind='appel'`).run(ago(d), ago(d), r.leadId);
+  }
   E.missedCall(db, a, '0479 12 34 56');
   await E.processDue(db);
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
