@@ -1,18 +1,26 @@
 # Déploiement en 1 clic sur Render : New + > Blueprint > choisir ce dépôt.
+#
+# Phase de lancement (gratuit) :
+#   - « ouvrago-app » : l'appli et la démo (app.ouvrago.be), offre gratuite de Render.
+#     Sans disque, la base est remise à zéro à chaque redémarrage : parfait pour la démo
+#     (chaque visiteur reçoit un compte fictif neuf), PAS pour de vrais clients.
+#     L'appli se met en veille après 15 min sans visite (premier chargement ~1 min).
+#   - « ouvrago-site » : la page vitrine statique du dossier site/ (ouvrago.be), gratuite.
+#
+# Premier vrai client : passer « ouvrago-app » en plan « starter » (~7 $/mois) et remettre le disque :
+#     plan: starter
+#     disk: { name: donnees, mountPath: /var/data, sizeGB: 1 }
+#     DATABASE_FILE = /var/data/chauffapp.db
 services:
   - type: web
-    name: chauffpro
+    name: ouvrago-app
     runtime: docker
-    plan: starter            # ~7 $/mois : nécessaire pour garder la base de données (disque)
+    plan: free
     region: frankfurt        # serveurs en Europe (RGPD)
     healthCheckPath: /health
-    disk:
-      name: donnees
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: DATABASE_FILE
-        value: /var/data/chauffapp.db
+        value: /tmp/ouvrago.db
       - key: BASE_URL
         sync: false          # ex. https://app.votredomaine.fr
       - key: ADMIN_EMAIL
@@ -32,8 +40,19 @@ services:
       - key: CGV_URL
         sync: false          # facultatif : lien vers vos conditions générales de vente
       - key: CONTACT_URL
-        sync: false          # facultatif : lien « Je veux Ouvrago » affiché dans la démo (wa.me/…, mailto:…)
+        value: https://ouvrago.be/#contact   # lien « Je veux Ouvrago » affiché dans la démo
       - key: APP_NAME
         value: Ouvrago
       - key: INBOUND_KEY
         generateValue: true
+
+  - type: web
+    name: ouvrago-site
+    runtime: static
+    rootDir: site
+    buildCommand: echo "page statique"
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
