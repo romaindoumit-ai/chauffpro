@@ -107,16 +107,16 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     const trade = TR.tradeOf(a);
     const [siteTitle, siteAbout] = trade.site[lang === 'nl' ? 'nl' : 'fr'];
     const services = (a.services || trade.services).split('\n').map((s) => s.trim()).filter(Boolean);
-    const tel = a.phone ? `<a class="btn" href="tel:${U.esc(a.phone)}">📞 ${U.esc(U.displayPhone(a.phone))}</a>` : '';
+    const tel = a.phone ? `<a class="btn" href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a>` : '';
     const sw = langSwitch(a, lang, `/s/${a.slug}`);
     res.send(`${head(`${a.company_name} · ${lang === 'nl' ? trade.nl : trade.label} ${a.city || ''}`, a.primary_color, { lang })}<body>
 <div class="site-top"><div class="in"><span>${U.esc(a.company_name)}</span><span>${sw ? sw.replace('class="lang"', 'class="lang light"') : ''}${a.phone ? ` <a href="tel:${U.esc(a.phone)}" style="text-decoration:none">${U.esc(U.displayPhone(a.phone))}</a>` : ''}</span></div></div>
 <section class="site-hero"><div class="in"><h1>${U.esc(`${siteTitle} ${t('site_in', a.city)}`)}</h1>
 <p>${U.esc(lang === 'nl' || !a.about ? siteAbout : a.about)}</p>
 <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#devis">${t('site_cta')}</a> ${tel ? tel.replace('class="btn"', 'class="btn sec" style="background:transparent;color:#fff;border-color:#fff"') : ''}</p></div></section>
-<section class="site-sec"><div class="in"><h2>${t('services')}</h2><div class="svc">${services.map((s) => `<div>🔧 ${U.esc(s)}</div>`).join('')}</div>
+<section class="site-sec"><div class="in"><h2>${t('services')}</h2><div class="svc">${services.map((s) => `<div>${U.esc(s)}</div>`).join('')}</div>
 ${a.zone ? `<h2>${t('zone_title')}</h2><p>${U.esc(a.zone)}</p>` : ''}
-${a.google_review_url ? `<p><a href="${U.esc(a.google_review_url)}" target="_blank" rel="noopener">⭐ ${t('reviews')}</a></p>` : ''}</div></section>
+${a.google_review_url ? `<p><a href="${U.esc(a.google_review_url)}" target="_blank" rel="noopener">${t('reviews')}</a></p>` : ''}</div></section>
 <section class="site-sec alt" id="devis"><div class="in" style="max-width:640px"><h2>${t('quote_title')}</h2>${quoteForm(a, { action: `/f/${a.slug}?src=site`, lang })}</div></section>
 <footer class="site">${U.esc(a.company_name)}${a.address ? ' · ' + U.esc(a.address) : ''}${a.siret ? ` · ${U.C(a).bizShort} ` + U.esc(a.siret) : ''}<br><a href="${withLang(`/s/${a.slug}/confidentialite`, lang)}">${t('legal')}</a></footer></body></html>`);
   });
@@ -195,7 +195,7 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
 ${detailed ? quoteHead(a, lead, lang) + Q.table(a, lead, lang) : lead.quote_amount ? `<p>${t('amount')} : <b>${U.euros(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
 ${done ? `<div class="flash">${t('answered')}</div>` : `<p class="noprint">${t('where')}</p>`}
 <div class="noprint">${btn('ok', t('c_ok'), 'ok')}${detailed ? `<p class="small muted">${t('accept_note')}</p>` : ''}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
-${detailed ? `<p class="small"><a href="#" onclick="print();return false">🖨 ${t('print')}</a></p>` : ''}</div>
+${detailed ? `<p class="small"><a href="#" onclick="print();return false">${t('print')}</a></p>` : ''}</div>
 ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a></p>` : ''}</div>`, { color: a.primary_color, lang }));
   });
   r.post('/c/:token', (req, res) => {

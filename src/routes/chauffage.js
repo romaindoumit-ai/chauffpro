@@ -4,7 +4,7 @@ const express = require('express');
 const U = require('../util');
 const E = require('../engine');
 const TR = require('../trades');
-const { appLayout, publicLayout, fullName } = require('../views');
+const { appLayout, publicLayout, fullName, icon } = require('../views');
 
 const KINDS = ['Chaudière', 'Pompe à chaleur', 'Chauffe-eau / boiler', 'Poêle / insert', 'Climatisation'];
 const FUELS = ['Gaz naturel', 'Mazout', 'Propane', 'Électricité', 'Pellets / bois'];
@@ -37,7 +37,7 @@ function card(db, a, l) {
 <div class="small">${m ? `Dernier entretien le ${dateFr(m.done_on)} · ${U.esc(RESULTS[m.result] || '')} · <a href="/app/entretiens/${m.id}/attestation">attestation</a>${m.next_on ? ` · prochain : <b${late ? ' style="color:#e03131"' : ''}>${dateFr(m.next_on)}</b>` : ''}` : 'Aucun entretien enregistré'}</div>
 <p class="actions"><a class="btn sm" href="/app/demandes/${l.id}/entretien?appareil=${e.id}">Enregistrer un entretien</a></p></div>`;
   }).join('');
-  return `<div class="card" style="margin-top:14px"><h3>🔥 Appareils et entretiens</h3>${rows || '<p class="small muted">Notez la chaudière ou la pompe à chaleur du client : vous retrouverez la marque, le modèle et l\'historique à chaque passage, et vous ferez l\'attestation d\'entretien en 2 minutes.</p>'}
+  return `<div class="card" style="margin-top:14px"><h3>${icon('flame')}Appareils et entretiens</h3>${rows || '<p class="small muted">Notez la chaudière ou la pompe à chaleur du client : vous retrouverez la marque, le modèle et l\'historique à chaque passage, et vous ferez l\'attestation d\'entretien en 2 minutes.</p>'}
 <details${eqs.length ? '' : ' open'}><summary class="small"><b>+ Ajouter un appareil</b></summary><form method="post" action="/app/demandes/${l.id}/appareils">
 <div class="row"><div><label>Type</label>${sel('kind', KINDS, 'Chaudière')}</div><div><label>Énergie</label>${sel('fuel', FUELS)}</div></div>
 <div class="row"><div><label>Marque</label><input name="brand" placeholder="Vaillant, Viessmann, Bulex…"></div><div><label>Modèle</label><input name="model"></div></div>
@@ -86,7 +86,7 @@ module.exports = (db) => {
     const today = new Date().toISOString().slice(0, 10);
     const next = E.addMonths(new Date(), E.settingsOf(a).entretien.months || 12).toISOString().slice(0, 10);
     const n = (name, label, unit) => `<div><label>${label}${unit ? ` (${unit})` : ''}</label><input name="${name}" inputmode="decimal"></div>`;
-    res.send(appLayout(req, 'Entretien', `<p class="small"><a href="/app/demandes/${l.id}">← ${fullName(l)}</a></p><h1>Entretien · ${U.esc(eqName(e))}</h1>
+    res.send(appLayout(req, 'Entretien', `<a class="back" href="/app/demandes/${l.id}">${icon('left')}${fullName(l)}</a><h1>Entretien · ${U.esc(eqName(e))}</h1>
 ${prev ? `<p class="small muted">Dernier entretien le ${dateFr(prev.done_on)} : ${U.esc(RESULTS[prev.result] || '')}${prev.co_ppm != null ? ` · CO ${prev.co_ppm} ppm` : ''}${prev.efficiency != null ? ` · rendement ${prev.efficiency} %` : ''}</p>` : ''}
 <form method="post" action="/app/demandes/${l.id}/entretien?appareil=${e.id}"><div class="card">
 <div class="row"><div><label>Date de l'entretien</label><input type="date" name="done_on" value="${today}" required></div><div><label>Technicien</label><input name="technician" value="${U.esc(a.owner_name || '')}"></div></div>
@@ -124,7 +124,7 @@ ${prev ? `<p class="small muted">Dernier entretien le ${dateFr(prev.done_on)} : 
 
   r.get('/entretiens/:mid/attestation', (req, res) => {
     const m = db.prepare('SELECT * FROM maintenances WHERE id=? AND account_id=?').get(req.params.mid, req.account.id); if (!m) return res.redirect('/app');
-    res.send(appLayout(req, `Attestation ${m.ref}`, `<p class="small noprint"><a href="/app/demandes/${m.lead_id}">← Fiche client</a> · <a href="#" onclick="print();return false">🖨 Imprimer ou enregistrer en PDF</a> · lien pour le client : <a href="/attestation/${m.token}" target="_blank">${E.BASE()}/attestation/${m.token}</a></p><div class="card">${attestation(db, m)}</div>`, 'entretiens'));
+    res.send(appLayout(req, `Attestation ${m.ref}`, `<p class="small noprint"><a href="/app/demandes/${m.lead_id}">Fiche client</a> · <a href="#" onclick="print();return false">Imprimer ou enregistrer en PDF</a> · lien pour le client : <a href="/attestation/${m.token}" target="_blank">${E.BASE()}/attestation/${m.token}</a></p><div class="card">${attestation(db, m)}</div>`, 'entretiens'));
   });
 
   // Liste de tous les appareils suivis, avec la date du prochain entretien
@@ -133,7 +133,7 @@ ${prev ? `<p class="small muted">Dernier entretien le ${dateFr(prev.done_on)} : 
     const rows = db.prepare(`SELECT e.*, l.first_name, l.last_name, l.phone, l.email, l.city, m.done_on, m.next_on, m.result, m.id mid FROM equipments e JOIN leads l ON l.id=e.lead_id
       LEFT JOIN maintenances m ON m.id=(SELECT id FROM maintenances WHERE equipment_id=e.id ORDER BY done_on DESC, id DESC LIMIT 1) WHERE e.account_id=? ORDER BY COALESCE(m.next_on,'9999'), e.id`).all(a.id);
     const today = new Date().toISOString().slice(0, 10), soon = U.addDays(new Date(), 60).toISOString().slice(0, 10);
-    const tag = (r) => (!r.next_on ? '' : r.next_on < today ? '<span class="badge" style="background:#e03131">En retard</span>' : r.next_on <= soon ? '<span class="badge" style="background:#f08c00">Bientôt</span>' : '');
+    const tag = (r) => (!r.next_on ? '' : r.next_on < today ? '<span class="badge st-err">En retard</span>' : r.next_on <= soon ? '<span class="badge st-warn">Bientôt</span>' : '');
     res.send(appLayout(req, 'Entretiens', `<h1>Appareils et entretiens</h1><p class="muted">${rows.length} appareil(s) suivi(s). Ajoutez un appareil depuis la fiche d'un client.</p>
 ${rows.length ? `<table><tr><th>Client</th><th>Appareil</th><th>Dernier entretien</th><th>Prochain</th></tr>${rows.map((x) => `<tr><td><a href="/app/demandes/${x.lead_id}">${fullName(x)}</a><div class="small muted">${U.esc(x.city || '')}</div></td><td>${U.esc(eqName(x))}<div class="small muted">${U.esc(x.fuel || '')}</div></td>
 <td>${x.done_on ? `${dateFr(x.done_on)} · <a href="/app/entretiens/${x.mid}/attestation">attestation</a>` : '<span class="muted">–</span>'}</td><td>${x.next_on ? dateFr(x.next_on) : '–'} ${tag(x)}</td></tr>`).join('')}</table>` : ''}`, 'entretiens'));
@@ -148,7 +148,7 @@ module.exports.publicRoutes = (db) => {
     const m = db.prepare('SELECT * FROM maintenances WHERE token=?').get(req.params.token);
     if (!m) return res.status(404).send(publicLayout('Page introuvable', '<div class="card"><h1>Page introuvable</h1></div>'));
     const a = db.prepare('SELECT * FROM accounts WHERE id=?').get(m.account_id);
-    res.send(publicLayout(`Attestation d'entretien · ${a.company_name}`, `<div class="card">${attestation(db, m)}<p class="noprint"><a href="#" onclick="print();return false">🖨 Imprimer ou enregistrer en PDF</a></p></div>`, { color: a.primary_color }));
+    res.send(publicLayout(`Attestation d'entretien · ${a.company_name}`, `<div class="card">${attestation(db, m)}<p class="noprint"><a href="#" onclick="print();return false">Imprimer ou enregistrer en PDF</a></p></div>`, { color: a.primary_color }));
   });
   return r;
 };

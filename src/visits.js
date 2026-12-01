@@ -71,7 +71,7 @@ function picker(db, account, { selected = '', required = false, lang = 'fr' } = 
   if (!days.length) return '';
   const max = 3; // jours affichés d'emblée, le reste derrière « Plus de dates »
   const day = (d) => `<div class="vday"><div class="vday-l">${U.esc(d.label)}</div><div class="vslots">${d.slots.map((s) => `<label class="vslot"><input type="radio" name="visit" value="${s.iso}" ${s.iso === selected ? 'checked' : ''} ${required ? 'required' : ''}><span>${s.text}</span></label>`).join('')}</div></div>`;
-  return `<fieldset class="visit"><legend>📅 ${t('visit_legend')}${required ? ' *' : ` (${t('optional')})`}</legend>
+  return `<fieldset class="visit"><legend>${t('visit_legend')}${required ? ' *' : ` (${t('optional')})`}</legend>
 <p class="small muted">${t('visit_help')}</p>
 ${days.slice(0, max).map(day).join('')}${days.length > max ? `<details><summary class="small">${t('more_dates')}</summary>${days.slice(max).map(day).join('')}</details>` : ''}
 ${required ? '' : `<label class="vslot none"><input type="radio" name="visit" value="" ${selected ? '' : 'checked'}><span>${t('no_pref')}</span></label>`}</fieldset>`;

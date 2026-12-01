@@ -3,7 +3,7 @@ const express = require('express');
 const U = require('../util');
 const E = require('../engine');
 const V = require('../visits');
-const { appLayout, fullName } = require('../views');
+const { appLayout, fullName, icon, pageHead } = require('../views');
 
 const ymdOf = (d) => { const p = U.parisParts(d); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; };
 const hourOf = (iso) => { const p = U.parisParts(new Date(iso)); return `${p.h}h${p.min ? String(p.min).padStart(2, '0') : ''}`; };
@@ -29,34 +29,64 @@ module.exports = (db) => {
     const monday = U.addDays(base, -((wd + 6) % 7));
     const days = Array.from({ length: 14 }, (_, i) => U.addDays(monday, i));
     const from = U.addDays(monday, -60), to = U.addDays(monday, 15);
-    const items = new Map(days.map((d) => [ymdOf(d), []]));
-    const push = (ymd, sort, html) => { if (items.has(ymd)) items.get(ymd).push([sort, html]); };
+    // timed : visites positionnées sur la grille horaire ; allday : chantiers et entretiens (bandeau du haut)
+    const timed = new Map(days.map((d) => [ymdOf(d), []])), allday = new Map(days.map((d) => [ymdOf(d), []]));
+    const slots = V.config(a).slotList;
+    const where = (l) => U.esc([l.work_type, l.city].filter(Boolean).join(' · '));
 
     for (const l of db.prepare(`SELECT * FROM leads WHERE account_id=? AND visit_at>=? AND visit_at<? AND status NOT IN ('refuse','perdu')`).all(a.id, U.iso(U.addDays(monday, -1)), U.iso(to))) {
-      push(ymdOf(new Date(l.visit_at)), l.visit_at, `<a class="ag visit" href="/app/demandes/${l.id}"><b>${V.label(l.visit_at, a).split(', ').pop()}</b> · Visite · ${fullName(l)}<small>${U.esc([l.work_type, l.city].filter(Boolean).join(' · '))}</small></a>`);
+      const ymd = ymdOf(new Date(l.visit_at)); if (!timed.has(ymd)) continue;
+      const p = U.parisParts(new Date(l.visit_at)), start = p.h + p.min / 60;
+      const slot = slots.find(([x]) => Math.abs(x - start) < 0.01);
+      timed.get(ymd).push({ start, end: slot ? slot[1] : start + 1, id: l.id, title: fullName(l), sub: `Visite ${V.label(l.visit_at, a).split(', ').pop()} · ${where(l)}`, hour: V.label(l.visit_at, a).split(', ').pop() });
     }
     for (const l of db.prepare(`SELECT * FROM leads WHERE account_id=? AND job_at>=? AND job_at<? AND status NOT IN ('refuse','perdu')`).all(a.id, U.iso(from), U.iso(to))) {
       const ds = jobDays(l);
-      ds.forEach((ymd, i) => push(ymd, i ? '0' : l.job_at, `<a class="ag job" href="/app/demandes/${l.id}"><b>${i ? `Jour ${i + 1}/${ds.length}` : hourOf(l.job_at)}</b> · Chantier · ${fullName(l)}<small>${U.esc([l.work_type, l.city].filter(Boolean).join(' · '))}${l.quote_amount ? ' · ' + U.euros(l.quote_amount) : ''}</small></a>`));
+      ds.forEach((ymd, i) => allday.has(ymd) && allday.get(ymd).push({ k: 'job', sort: i ? '0' : l.job_at, id: l.id, title: fullName(l), lead: `${i ? `Jour ${i + 1}/${ds.length}` : hourOf(l.job_at)} · Chantier`, sub: `${where(l)}${l.quote_amount ? ' · ' + U.euros(l.quote_amount) : ''}` }));
     }
     for (const m of db.prepare(`SELECT m.*, l.first_name, l.last_name, l.phone, l.email, l.city, e.brand, e.model FROM maintenances m JOIN leads l ON l.id=m.lead_id LEFT JOIN equipments e ON e.id=m.equipment_id
       WHERE m.account_id=? AND m.next_on>=? AND m.next_on<? AND m.id=(SELECT MAX(id) FROM maintenances WHERE equipment_id=m.equipment_id)`).all(a.id, ymdOf(monday), ymdOf(to))) {
-      push(m.next_on, 'z', `<a class="ag maint" href="/app/demandes/${m.lead_id}"><b>À prévoir</b> · Entretien · ${fullName(m)}<small>${U.esc([[m.brand, m.model].filter(Boolean).join(' '), m.city].filter(Boolean).join(' · '))}</small></a>`);
+      if (allday.has(m.next_on)) allday.get(m.next_on).push({ k: 'maint', sort: 'z', id: m.lead_id, title: fullName(m), lead: 'Entretien à prévoir', sub: U.esc([[m.brand, m.model].filter(Boolean).join(' '), m.city].filter(Boolean).join(' · ')) });
     }
 
     const today = ymdOf(new Date());
     const nav = (n) => `/app/agenda?debut=${ymdOf(U.addDays(monday, n))}`;
-    const dayHtml = (d) => {
-      const ymd = ymdOf(d), list = items.get(ymd).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
-      const label = d.toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' });
-      return `<div class="agday${ymd === today ? ' today' : ''}${ymd < today ? ' past' : ''}"><div class="agl">${U.esc(label)}</div>${list.length ? list.map((x) => x[1]).join('') : '<div class="small muted">Libre</div>'}</div>`;
+    const H0 = 7, H1 = 19, PX = 46;
+    const nowP = U.parisParts(new Date()), nowH = nowP.h + nowP.min / 60;
+    const dayLbl = (d, o) => d.toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', ...o });
+    const isSun = (d) => U.parisParts(d).wd.slice(0, 3) === 'dim';
+
+    const grid = (i) => {
+      const ds = days.slice(i, i + 7).filter((d) => !isSun(d) || timed.get(ymdOf(d)).length || allday.get(ymdOf(d)).length);
+      const hd = ds.map((d) => { const y = ymdOf(d); return `<div class="hd${y === today ? ' today' : ''}${y < today ? ' past' : ''}">${U.esc(dayLbl(d, { weekday: 'short' }))}<b>${U.esc(dayLbl(d, { day: 'numeric', month: 'short' }).replace('.', ''))}</b></div>`; }).join('');
+      const ad = ds.map((d) => `<div class="ad">${allday.get(ymdOf(d)).sort((x, y) => String(x.sort).localeCompare(String(y.sort))).map((e) => `<a class="chip-ev ${e.k}" href="/app/demandes/${e.id}" title="${U.esc(e.lead)} · ${e.title} · ${e.sub}"><b>${e.title}</b>${U.esc(e.lead)}</a>`).join('')}</div>`).join('');
+      const hrs = Array.from({ length: H1 - H0 }, (_, h) => `<div class="hr">${H0 + h} h</div>`).join('');
+      const cols = ds.map((d) => {
+        const y = ymdOf(d);
+        const evs = timed.get(y).map((e) => { const top = (Math.max(e.start, H0) - H0) * PX + 1, h = Math.max((Math.min(e.end, H1) - Math.max(e.start, H0)) * PX - 3, 26);
+          return `<a class="ev" href="/app/demandes/${e.id}" style="top:${top}px;height:${h}px"><b>${e.title}</b><small>Visite pour devis · ${U.esc(e.hour)}</small></a>`; }).join('');
+        const now = y === today && nowH > H0 && nowH < H1 ? `<div class="now" style="top:${Math.round((nowH - H0) * PX)}px"></div>` : '';
+        return `<div class="day${y === today ? ' today' : ''}${y < today ? ' past' : ''}" style="height:${(H1 - H0) * PX}px">${evs}${now}</div>`;
+      }).join('');
+      return `<div class="calwrap"><div class="cal" style="--days:${ds.length}"><div class="hd"></div>${hd}<div class="ad-l">Journée</div>${ad}<div class="hrs">${hrs}</div>${cols}</div></div>`;
     };
-    const week = (i) => `<div class="agweek">${days.slice(i, i + 7).filter((d) => U.parisParts(d).wd.slice(0, 3) !== 'dim' || items.get(ymdOf(d)).length).map(dayHtml).join('')}</div>`;
-    res.send(appLayout(req, 'Agenda', `<div class="row" style="align-items:center"><h1 style="flex:3;margin:0">Agenda</h1>
-<div class="actions" style="flex:0 0 auto"><a class="btn sm sec" href="${nav(-7)}">← Semaine précédente</a><a class="btn sm sec" href="/app/agenda">Aujourd'hui</a><a class="btn sm sec" href="${nav(7)}">Semaine suivante →</a></div></div>
-<p class="small muted"><span class="ag-k visit"></span> Visites pour devis (réservées par le client ou fixées par vous) · <span class="ag-k job"></span> Chantiers (date fixée sur la fiche) · <span class="ag-k maint"></span> Entretiens à prévoir</p>
-<h2>Semaine du ${U.esc(monday.toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'long' }))}</h2>${week(0)}
-<h2>Semaine suivante</h2>${week(7)}`, 'agenda'));
+
+    // Vue téléphone : liste jour par jour
+    const list = days.filter((d) => ymdOf(d) >= today || timed.get(ymdOf(d)).length || allday.get(ymdOf(d)).length).map((d) => {
+      const y = ymdOf(d), t = timed.get(y).sort((x, z) => x.start - z.start), ad = allday.get(y);
+      if (!t.length && !ad.length && y !== today) return '';
+      const items = [...t.map((e) => `<li class="click" data-href="/app/demandes/${e.id}"><span class="bar" style="background:var(--vio)"></span><div class="who"><b>${e.title}</b><small>${U.esc(e.hour)} · Visite pour devis</small></div></li>`),
+        ...ad.map((e) => `<li class="click" data-href="/app/demandes/${e.id}"><span class="bar" style="background:var(--${e.k === 'job' ? 'ok' : 'warn'})"></span><div class="who"><b>${e.title}</b><small>${U.esc(e.lead)} · ${e.sub}</small></div></li>`)];
+      return `<div class="dayh${y === today ? ' today' : ''}">${U.esc(dayLbl(d, { weekday: 'long', day: 'numeric', month: 'long' }))}${y === today ? " · aujourd'hui" : ''}</div>${items.length ? `<ul class="rows">${items.join('')}</ul>` : '<div class="free">Rien de prévu.</div>'}`;
+    }).join('');
+
+    const range = `${dayLbl(monday, { day: 'numeric', month: 'long' })} au ${dayLbl(U.addDays(monday, 13), { day: 'numeric', month: 'long' })}`;
+    res.send(appLayout(req, 'Agenda', `${pageHead('Agenda', `Du ${U.esc(range)}. Vos clients réservent eux-mêmes leur visite dans vos créneaux libres ; les chantiers se placent depuis la fiche du client.`,
+      `<a class="btn sec" href="${nav(-7)}" aria-label="Semaine précédente">${icon('left')}</a><a class="btn sec" href="/app/agenda">Aujourd'hui</a><a class="btn sec" href="${nav(7)}" aria-label="Semaine suivante">${icon('right')}</a><a class="btn" href="/app/reglages#visites">${icon('clock')}Mes créneaux</a>`)}
+<div class="legend"><span><i class="lg-visit"></i>Visites pour devis</span><span><i class="lg-job"></i>Chantiers</span><span><i class="lg-maint"></i>Entretiens à prévoir</span></div>
+<div class="ag-head"><h2>Semaine du ${U.esc(dayLbl(monday, { day: 'numeric', month: 'long' }))}</h2></div>${grid(0)}
+<div class="ag-head calwrap-title"><h2>Semaine suivante</h2></div>${grid(7)}
+<div class="aglist">${list}</div>`, 'agenda'));
   });
   return r;
 };

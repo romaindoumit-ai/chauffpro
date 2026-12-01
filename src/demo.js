@@ -82,9 +82,13 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
       rdvCount++;
       continue;
     }
-    // Devis détaillé fait dans l'appli (TVA 6 %), avec le montant TVAC du scénario.
-    const r2 = (n) => Math.round(n * 100) / 100, ht = amount / 1.06, hours = 8;
-    const lines = [{ desc: `${wt} : fourniture et pose`, qty: 1, unit: 'forfait', price: r2(ht * 0.8) }, { desc: "Main-d'œuvre", qty: hours, unit: 'h', price: r2((ht - r2(ht * 0.8)) / hours) }];
+    // Devis détaillé fait dans l'appli (TVA 6 %) : le montant du scénario est le total HTVA, arrondi comme sur un vrai devis.
+    // Lignes « comme un vrai devis » : matériel arrondi, main-d'œuvre à 55 €/h, déplacement forfaitaire.
+    const ht = amount, rate = 55, travel = 35, hours = Math.max(1, Math.round((ht * 0.35) / rate));
+    const supply = Math.round((ht - travel - hours * rate) / 5) * 5;
+    const lines = supply >= 15
+      ? [{ desc: `${wt} : matériel et fournitures`, qty: 1, unit: 'forfait', price: supply }, { desc: "Main-d'œuvre", qty: hours, unit: 'h', price: rate }, { desc: 'Déplacement Bruxelles', qty: 1, unit: 'forfait', price: travel }]
+      : [{ desc: `${wt} : intervention`, qty: 1, unit: 'forfait', price: Math.round((ht - travel) / 5) * 5 }, { desc: 'Déplacement Bruxelles', qty: 1, unit: 'forfait', price: travel }];
     const ttc = require('./quotes').totals(lines, 6).ttc;
     E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: ttc, quote_ref: `2026-${String(100 + l.id).slice(-3)}`, quote_lines: JSON.stringify(lines), quote_vat: 6, quote_valid_days: 30,
       quote_views: daysAgo % 3, quote_viewed_at: daysAgo % 3 ? ago(Math.max(0, daysAgo - 1)) : null });
