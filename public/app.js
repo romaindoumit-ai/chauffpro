@@ -69,3 +69,22 @@
   }
   form.addEventListener('input', update); form.addEventListener('change', update); update();
 })();
+
+// Menu « Plus » sur mobile : se ferme en touchant ailleurs.
+document.addEventListener('click', (e) => {
+  if (document.body.classList.contains('menu-open') && !e.target.closest('.more-menu,.tabbar')) document.body.classList.remove('menu-open');
+});
+// Lignes cliquables (tableaux et listes).
+document.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-href]');
+  if (row && !e.target.closest('a,button,form,input,select,textarea')) location.href = row.getAttribute('data-href');
+});
+// Devis : « Ajouter une ligne » copie une ligne vide.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-addline]'); if (!b) return;
+  const body = document.querySelector('form[data-quote] tbody'); if (!body) return;
+  const tr = body.lastElementChild.cloneNode(true);
+  tr.querySelectorAll('input').forEach((i) => { i.value = ''; });
+  const lt = tr.querySelector('.lt'); if (lt) lt.textContent = '';
+  body.appendChild(tr); tr.querySelector('input').focus();
+});

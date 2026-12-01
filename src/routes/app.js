@@ -2,15 +2,15 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
-const { appLayout, badge, fullName, APP_NAME } = require('../views');
+const { appLayout, badge, fullName, APP_NAME, icon, initials, pageHead, when } = require('../views');
 const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS } = require('../defaults');
 const TR = require('../trades');
 const V = require('../visits');
 const Q = require('../quotes');
 const CH = require('./chauffage');
 
-const MSG_STATUS = { en_attente: ['Programmé', '#1c7ed6'], envoye: ['Envoyé', '#2f9e44'], simule: ['Simulé', '#7048e8'], echec: ['Échec', '#e03131'], annule: ['Annulé', '#adb5bd'] };
-const mbadge = (s) => { const [l, c] = MSG_STATUS[s] || [s, '#868e96']; return `<span class="badge" style="background:${c}">${l}</span>`; };
+const MSG_STATUS = { en_attente: ['Programmé', 'info'], envoye: ['Envoyé', 'ok'], simule: ['Simulé', 'rdv'], echec: ['Échec', 'err'], annule: ['Annulé', 'mut'] };
+const mbadge = (s) => { const [l, c] = MSG_STATUS[s] || [s, 'mut']; return `<span class="badge st-${c}">${l}</span>`; };
 const back = (res, url, ok) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}ok=${encodeURIComponent(ok)}`);
 
 module.exports = (db) => {
@@ -20,29 +20,70 @@ module.exports = (db) => {
   // ---------- Tableau de bord ----------
   r.get('/', (req, res) => {
     const a = req.account;
-    const ym = E.currentMonth();
-    const [f, t] = E.monthRange(ym);
+    // Démo : on montre les 30 derniers jours, pour que les chiffres ne retombent pas à zéro le 1er du mois.
+    const [f, t] = a.is_demo ? [U.addDays(new Date(), -30), U.addHours(new Date(), 1)] : E.monthRange(E.currentMonth());
+    const period = a.is_demo ? 'sur 30 jours' : 'ce mois-ci';
     const st = E.stats(db, a.id, f, t);
-    const todo = db.prepare(`SELECT * FROM leads WHERE account_id=? AND (status='nouveau' OR client_response='rappel' AND status='devis_envoye') ORDER BY created_at DESC LIMIT 15`).all(a.id);
+    const todo = db.prepare(`SELECT * FROM leads WHERE account_id=? AND (status='nouveau' OR client_response='rappel' AND status='devis_envoye') ORDER BY created_at DESC LIMIT 8`).all(a.id);
+    const hot = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='devis_envoye' AND client_response IS NULL AND quote_views>=2 ORDER BY quote_viewed_at DESC LIMIT 2`).all(a.id);
     const pipeline = db.prepare(`SELECT status, COUNT(*) n, COALESCE(SUM(quote_amount),0) s FROM leads WHERE account_id=? GROUP BY status`).all(a.id);
     const pipe = Object.fromEntries(pipeline.map((p) => [p.status, p]));
-    const next = db.prepare(`SELECT m.*, l.first_name, l.last_name, l.phone, l.email FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE m.account_id=? AND m.status='en_attente' AND m.kind<>'notif' ORDER BY m.scheduled_at LIMIT 8`).all(a.id);
-    const visits = db.prepare(`SELECT * FROM leads WHERE account_id=? AND visit_at>=? AND status NOT IN ('refuse','perdu') ORDER BY visit_at LIMIT 6`).all(a.id, U.iso(U.addHours(new Date(), -2)));
-    const kpi = (v, l) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+    const next = db.prepare(`SELECT m.*, l.first_name, l.last_name, l.phone, l.email, l.quote_amount FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE m.account_id=? AND m.status='en_attente' AND m.kind<>'notif' AND (m.channel='sms' OR NOT EXISTS (SELECT 1 FROM messages m2 WHERE m2.lead_id=m.lead_id AND m2.kind=m.kind AND m2.channel='sms' AND m2.status='en_attente')) ORDER BY m.scheduled_at LIMIT 6`).all(a.id);
+    const nowIso = U.iso(U.addHours(new Date(), -2));
+    const visits = db.prepare(`SELECT * FROM leads WHERE account_id=? AND visit_at>=? AND status NOT IN ('refuse','perdu') ORDER BY visit_at LIMIT 6`).all(a.id, nowIso);
+    const jobs = db.prepare(`SELECT * FROM leads WHERE account_id=? AND job_at>=? AND status NOT IN ('refuse','perdu') ORDER BY job_at LIMIT 6`).all(a.id, nowIso);
+    const rdv = [...visits.map((l) => ({ l, at: l.visit_at, k: 'visit' })), ...jobs.map((l) => ({ l, at: l.job_at, k: 'job' }))].sort((x, y) => x.at.localeCompare(y.at)).slice(0, 5);
+    const done = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='termine' AND completed_at>=? AND completed_at<?`).get(a.id, U.iso(f), U.iso(t)).n;
+    const enRelance = pipe.devis_envoye?.n || 0;
+    const nNew = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'`).get(a.id).n;
+
     const setup = [];
-    if (!require('../push').count(db, a.id)) setup.push('📲 <a href="/app/appli">Installez l\'appli sur votre téléphone</a> pour être prévenu à chaque nouvelle demande.');
-    if (!a.google_review_url) setup.push('<a href="/app/reglages">Ajoutez votre lien d\'avis Google</a> pour activer les demandes d\'avis.');
-    if (!a.phone) setup.push('<a href="/app/reglages">Ajoutez votre numéro</a> pour qu\'il apparaisse dans les messages.');
-    res.send(appLayout(req, 'Tableau de bord', `<h1>Bonjour ${U.esc((a.owner_name || '').split(' ')[0])} 👋</h1>
+    if (!a.is_demo && !require('../push').count(db, a.id)) setup.push(`${icon('bell')} <span><a href="/app/appli">Installez l'appli sur votre téléphone</a> pour être prévenu à chaque nouvelle demande.</span>`);
+    if (!a.google_review_url) setup.push(`${icon('star')} <span><a href="/app/reglages">Ajoutez votre lien d'avis Google</a> pour activer les demandes d'avis.</span>`);
+    if (!a.phone) setup.push(`${icon('phone')} <span><a href="/app/reglages">Ajoutez votre numéro</a> pour qu'il apparaisse dans les messages.</span>`);
+
+    const today = new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' });
+    const sub = `${today.charAt(0).toUpperCase()}${today.slice(1)} · ${nNew ? `${nNew} nouvelle${nNew > 1 ? 's' : ''} demande${nNew > 1 ? 's' : ''}` : 'aucune nouvelle demande'}, ${enRelance} devis en relance automatique`;
+    const k = (lab, val, foot) => `<div class="k"><div class="lab">${lab}</div><div class="val">${val}</div><div class="foot">${foot}</div></div>`;
+    const fmax = Math.max(st.demandes, st.devis, st.signes, done, 1);
+    const fstep = (l, n) => `<div class="fstep"><span>${l}</span><span class="tr"><i style="width:${Math.round((n / fmax) * 100)}%"></i></span><b>${n}</b></div>`;
+    const where = (l) => [l.city, l.work_type].filter(Boolean).map(U.esc).join(' · ');
+
+    const todoRow = (l) => {
+      const rappel = l.client_response === 'rappel';
+      const [ic, cls] = rappel ? ['phone', 'warn'] : l.source === 'appel' ? ['missed', 'err'] : ['inbox', 'info'];
+      const what = l.source === 'appel' ? 'Appel manqué, SMS envoyé au client' : rappel ? `A demandé à être rappelé · devis ${U.euros(l.quote_amount)}` : l.work_type || (l.message || '').slice(0, 90);
+      return `<li class="click" data-href="/app/demandes/${l.id}"><span class="sic ${cls}">${icon(ic)}</span><div class="who"><b>${fullName(l)}${l.city ? ` <span class="muted" style="font-weight:400">· ${U.esc(l.city)}</span>` : ''}</b><small>${U.esc(what)}</small></div>
+${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source === 'appel' ? '<span class="badge st-err hide-s">Appel manqué</span>' : '<span class="badge st-nouveau hide-s">Nouvelle</span>'}<time>${when(l.created_at)}</time><a class="btn sm sec hide-s" href="/app/demandes/${l.id}">Ouvrir</a></li>`;
+    };
+    const hotRow = (l) => `<li class="click" data-href="/app/demandes/${l.id}"><span class="sic warn">${icon('eye')}</span><div class="who"><b>${fullName(l)} a ouvert le devis ${l.quote_views} fois</b><small>${U.esc(l.quote_ref || 'Devis')} · ${U.euros(l.quote_amount)} · bon moment pour appeler</small></div><span class="badge st-warn hide-s">À appeler</span><time>${when(l.quote_viewed_at)}</time>${l.phone ? `<a class="btn sm sec hide-s" href="tel:${U.esc(l.phone)}">Appeler</a>` : ''}</li>`;
+    const rdvRow = ({ l, at, k: kind }) => {
+      const p = U.parisParts(new Date(at));
+      const mon = new Date(at).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', month: 'short' }).replace('.', '');
+      const hour = kind === 'visit' ? V.label(at, a).split(', ').pop() : `${p.h}h${p.min ? String(p.min).padStart(2, '0') : ''}`;
+      return `<li class="click" data-href="/app/demandes/${l.id}"><span class="date-box"><small>${U.esc(mon)}</small><b>${p.d}</b></span><div class="who"><b>${fullName(l)}</b><small>${U.esc(new Date(at).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long' }))} ${U.esc(hour)} · ${where(l)}</small></div>${kind === 'visit' ? '<span class="badge st-rdv">Visite</span>' : `<span class="badge st-accepte">Chantier${l.job_days > 1 ? ` · ${l.job_days} j` : ''}</span>`}</li>`;
+    };
+    const sendRow = (m) => {
+      const who = [m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr;
+      const ic = /avis/.test(m.kind) ? 'star' : /entretien/.test(m.kind) ? 'repeat' : /visite|chantier|rappel/.test(m.kind) ? 'cal' : 'send';
+      return `<li${m.lead_id ? ` class="click" data-href="/app/demandes/${m.lead_id}"` : ''}><span class="sic">${icon(ic)}</span><div class="who"><b>${U.esc(KINDS[m.kind] || m.kind)}</b><small>${m.channel === 'sms' ? 'SMS' : 'E-mail'} à ${U.esc(who)}${/^relance/.test(m.kind) && m.quote_amount ? ` · devis ${U.euros(m.quote_amount)}` : ''}</small></div><time>${when(m.scheduled_at)}</time></li>`;
+    };
+    const card = (title, link, inner) => `<div class="card flush"><div class="ch"><h3>${title}</h3>${link || ''}</div>${inner}</div>`;
+
+    res.send(appLayout(req, 'Tableau de bord', `${pageHead(`Bonjour ${U.esc((a.owner_name || '').split(' ')[0])}`, U.esc(sub), `<a class="btn sec" target="_blank" href="/f/${U.esc(a.slug)}">${icon('eye')}Voir le formulaire client</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
 ${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
-<div class="grid g4">${kpi(st.demandes, 'demandes ce mois-ci')}${kpi(st.devis, 'devis envoyés')}${kpi(st.relances, 'relances envoyées')}${kpi(`${st.signes} <small style="font-size:15px">(${U.euros(st.ca)})</small>`, 'devis signés')}
-${kpi(st.signesApresRelance, 'signés après relance')}${kpi(st.appels, 'appels manqués traités')}${kpi(st.avisDemandes, 'avis demandés')}${kpi(st.avisClics, 'clics vers Google')}</div>
-<div class="grid g2" style="margin-top:14px">
-<div><h2>À traiter</h2>${todo.length ? `<table>${todo.map((l) => `<tr class="click" onclick="location='/app/demandes/${l.id}'"><td><b>${fullName(l)}</b><div class="small muted">${U.esc(l.work_type || SOURCES[l.source] || '')}</div></td><td>${l.client_response === 'rappel' ? '<span class="badge" style="background:#e8590c">À rappeler</span>' : badge(l.status)}<div class="small muted">${U.frDate(l.created_at)}</div></td></tr>`).join('')}</table>` : '<div class="card muted">Rien à traiter pour l\'instant.</div>'}
-${visits.length ? `<h2>Prochaines visites</h2><table>${visits.map((l) => `<tr class="click" onclick="location='/app/demandes/${l.id}'"><td><b>${U.esc(V.label(l.visit_at, a))}</b><div class="small muted">${fullName(l)} · ${U.esc([l.address, l.postal_code, l.city].filter(Boolean).join(' '))}</div></td></tr>`).join('')}</table>` : ''}</div>
-<div><h2>Devis en cours</h2><div class="card">${['devis_envoye', 'accepte', 'termine'].map((s) => `<div class="row" style="padding:6px 0"><div>${badge(s)}</div><div class="right"><b>${pipe[s]?.n || 0}</b> · ${U.euros(pipe[s]?.s || 0)}</div></div>`).join('')}</div>
-<h2>Prochains envois automatiques</h2>${next.length ? `<table>${next.map((m) => `<tr><td>${U.esc(KINDS[m.kind] || m.kind)} <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span><div class="small muted">${U.esc([m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr)}</div></td><td class="small">${U.frDate(m.scheduled_at)}</td></tr>`).join('')}</table>` : '<div class="card muted">Aucun envoi programmé.</div>'}</div></div>
-<p style="margin-top:18px"><a class="btn" href="/app/demandes/nouvelle">+ Ajouter un devis / une demande</a></p>`, 'home'));
+<div class="strip">${k(`Demandes reçues`, `${st.demandes}<small>${period}</small>`, st.appels ? `dont ${st.appels} appel${st.appels > 1 ? 's' : ''} manqué${st.appels > 1 ? 's' : ''} rattrapé${st.appels > 1 ? 's' : ''}` : 'formulaire, site et appels manqués')}
+${k('Devis envoyés', `${st.devis}<small>${enRelance} en relance</small>`, `${st.relances} relances parties toutes seules`)}
+${k('Chiffre signé', U.euros(st.ca) || '0 €', st.signesApresRelance ? `<b>${st.signesApresRelance}</b> devis signé${st.signesApresRelance > 1 ? 's' : ''} après relance (${U.euros(st.caApresRelance)})` : `${st.signes} devis signé${st.signes > 1 ? 's' : ''}`)}
+${k('Avis Google', `${st.avisDemandes}<small>demandés</small>`, `${st.avisClics} client${st.avisClics > 1 ? 's' : ''} ${st.avisClics > 1 ? 'sont allés' : 'est allé'} sur Google`)}</div>
+<div class="grid g-dash" style="align-items:start"><div class="grid">
+${card('À traiter maintenant', '<a class="lnk" href="/app/demandes">Toutes les demandes</a>', todo.length || hot.length ? `<ul class="rows">${todo.map(todoRow).join('')}${hot.map(hotRow).join('')}</ul>` : '<div class="cb muted">Rien à traiter pour l\'instant. Les nouvelles demandes arriveront ici.</div>')}
+${card('Prochaines visites et chantiers', '<a class="lnk" href="/app/agenda">Agenda</a>', rdv.length ? `<ul class="rows">${rdv.map(rdvRow).join('')}</ul>` : '<div class="cb muted">Aucun rendez-vous prévu. Vos clients peuvent réserver une visite depuis le formulaire.</div>')}
+</div><div class="grid">
+${card('Parcours des demandes', `<span class="lnk">${period}</span>`, `<div class="cb"><div class="funnel">${fstep('Demandes', st.demandes)}${fstep('Devis envoyés', st.devis)}${fstep('Devis signés', st.signes)}${fstep('Chantiers finis', done)}</div>
+<div class="fnote">${st.devis ? `${st.signes} devis signé${st.signes > 1 ? 's' : ''} sur ${st.devis} envoyé${st.devis > 1 ? 's' : ''} (${st.taux} %). ` : ''}En cours : <b>${pipe.devis_envoye?.n || 0}</b> devis en attente de réponse pour ${U.euros(pipe.devis_envoye?.s || 0)}, <b>${pipe.accepte?.n || 0}</b> chantier${(pipe.accepte?.n || 0) > 1 ? 's' : ''} signé${(pipe.accepte?.n || 0) > 1 ? 's' : ''} à réaliser pour ${U.euros(pipe.accepte?.s || 0)}.</div></div>`)}
+${card('Prochains envois automatiques', '<a class="lnk" href="/app/messages">Voir tout</a>', next.length ? `<ul class="rows">${next.map(sendRow).join('')}</ul>` : '<div class="cb muted">Aucun envoi programmé.</div>')}
+</div></div>`, 'home'));
   });
 
   // ---------- Liste des demandes ----------
@@ -56,11 +97,18 @@ ${visits.length ? `<h2>Prochaines visites</h2><table>${visits.map((l) => `<tr cl
     if (q) { sql += ' AND (first_name LIKE ? OR last_name LIKE ? OR phone LIKE ? OR email LIKE ? OR city LIKE ? OR quote_ref LIKE ?)'; const like = `%${q}%`; args.push(like, like, `%${q.replace(/^0/, '')}%`, like, like, like); }
     const rows = db.prepare(sql + ' ORDER BY updated_at DESC LIMIT 300').all(...args);
     const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM leads WHERE account_id=? GROUP BY status').all(a.id).map((x) => [x.status, x.n]));
-    const tab = (v, l) => `<a class="${s === v ? 'on' : ''}" href="/app/demandes${v ? '?statut=' + v : ''}">${l}${v && counts[v] ? ` (${counts[v]})` : ''}</a>`;
-    res.send(appLayout(req, 'Demandes', `<div class="row"><h1 style="flex:3">Demandes & devis</h1><div class="right"><a class="btn" href="/app/demandes/nouvelle">+ Nouvelle</a> <a class="btn sec" href="/app/export.csv">Export CSV</a></div></div>
+    const tab = (v, l) => `<a class="${s === v ? 'on' : ''}" href="/app/demandes${v ? '?statut=' + v : ''}">${l}${v && counts[v] ? `<span class="c">${counts[v]}</span>` : ''}</a>`;
+    const relBar = (l) => {
+      if (l.status !== 'devis_envoye') return '';
+      const n = db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND channel='sms' AND status IN ('envoye','simule')`).get(l.id).n;
+      return `<div class="small muted" style="margin-top:3px"><span class="relance">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span> ${n ? `${n} relance${n > 1 ? 's' : ''}` : 'relances prévues'}${l.quote_views ? ` · ouvert ${l.quote_views}×` : ''}</div>`;
+    };
+    const total = rows.reduce((x, l) => x + (Number(l.quote_amount) || 0), 0);
+    res.send(appLayout(req, 'Demandes', `${pageHead('Demandes & devis', `${rows.length} ${s || q ? 'résultat' : 'client'}${rows.length > 1 ? 's' : ''}${total ? ` · ${U.euros(total)} de devis` : ''}`, `<a class="btn sec" href="/app/export.csv">Export CSV</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
 <div class="tabs">${tab('', 'Toutes')}${Object.entries(STATUSES).map(([k, v]) => tab(k, v.label.replace(' (relances actives)', ''))).join('')}${tab('rappel', 'À rappeler')}</div>
-<form class="row noprint" style="margin-bottom:12px"><input name="q" value="${U.esc(q)}" placeholder="Rechercher un nom, téléphone, ville, n° de devis…">${s ? `<input type="hidden" name="statut" value="${U.esc(s)}">` : ''}<div style="flex:0"><button class="btn sec">Rechercher</button></div></form>
-${rows.length ? `<table><tr><th>Client</th><th>Projet</th><th>Statut</th><th>Montant</th><th>Mise à jour</th></tr>${rows.map((l) => `<tr class="click" onclick="location='/app/demandes/${l.id}'"><td><b>${fullName(l)}</b><div class="small muted">${U.esc(U.displayPhone(l.phone))} ${U.esc(l.city || l.postal_code || '')}</div></td><td>${U.esc(l.work_type || '')}<div class="small muted">${U.esc(SOURCES[l.source] || l.source)}</div></td><td>${badge(l.status)}${l.client_response === 'rappel' ? ' <span class="badge" style="background:#e8590c">À rappeler</span>' : ''}</td><td>${U.euros(l.quote_amount)}</td><td class="small">${U.frDate(l.updated_at)}</td></tr>`).join('')}</table>` : '<div class="card muted">Aucune demande.</div>'}`, 'demandes'));
+<form class="row noprint" style="margin-bottom:14px;max-width:560px"><input name="q" value="${U.esc(q)}" placeholder="Rechercher un nom, téléphone, ville, n° de devis…">${s ? `<input type="hidden" name="statut" value="${U.esc(s)}">` : ''}<div style="flex:0"><button class="btn sec">Rechercher</button></div></form>
+${rows.length ? `<div class="tbl-wrap"><table class="t-resp"><thead><tr><th>Client</th><th class="hide-s">Projet</th><th>Statut</th><th class="right">Montant</th><th class="hide-s">Reçue</th></tr></thead><tbody>${rows.map((l) => `<tr class="click" data-href="/app/demandes/${l.id}"><td><div class="cell-who"><span class="ava">${l.first_name || l.last_name ? U.esc(initials([l.first_name, l.last_name].filter(Boolean).join(' '))) : icon('phone')}</span><div><b>${fullName(l)}</b><div class="small muted">${U.esc([U.displayPhone(l.phone), l.city || l.postal_code].filter(Boolean).join(' · '))}</div></div></div></td>
+<td class="hide-s">${U.esc(l.work_type || '')}<div class="small muted">${U.esc(SOURCES[l.source] || l.source)}</div></td><td>${badge(l.status, true)}${l.client_response === 'rappel' ? ' <span class="badge st-rappel">À rappeler</span>' : ''}${relBar(l)}</td><td class="right"><b>${U.euros(l.quote_amount)}</b></td><td class="small muted hide-s">${when(l.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">Aucune demande pour ce filtre.</div>'}`, 'demandes'));
   });
 
   // ---------- Nouvelle demande (saisie manuelle, ex. devis fait sur place) ----------
@@ -101,9 +149,10 @@ ${rows.length ? `<table><tr><th>Client</th><th>Projet</th><th>Statut</th><th>Mon
     const evs = db.prepare('SELECT * FROM events WHERE lead_id=? ORDER BY id DESC').all(l.id);
     const act = (status, label, cls = 'sec') => `<form method="post" action="/app/demandes/${l.id}/statut"><input type="hidden" name="status" value="${status}"><button class="btn sm ${cls}">${label}</button></form>`;
     const f = (k, label, type = 'text') => `<div><label>${label}</label><input name="${k}" type="${type}" value="${U.esc(k === 'phone' ? U.displayPhone(l[k]) : l[k] ?? '')}"></div>`;
-    res.send(appLayout(req, fullName(l), `<p class="small"><a href="/app/demandes">← Toutes les demandes</a></p>
-<div class="row"><h1 style="flex:3">${fullName(l)} ${badge(l.status)}${l.lang === 'nl' ? ' <span class="badge" style="background:#495057" title="Ce client a écrit en néerlandais : ses messages automatiques partent en néerlandais">NL</span>' : ''}</h1></div>
-${l.client_response === 'rappel' && l.status === 'devis_envoye' ? '<div class="banner">📞 Ce client a demandé à être rappelé. Les relances sont en pause.</div>' : ''}
+    res.send(appLayout(req, fullName(l), `<a class="back" href="/app/demandes">${icon('left')}Toutes les demandes</a>
+<div class="vhead"><div><h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${fullName(l)} ${badge(l.status)}${l.lang === 'nl' ? ' <span class="badge st-mut" title="Ce client a écrit en néerlandais : ses messages automatiques partent en néerlandais">NL</span>' : ''}</h1><p>${U.esc([l.work_type, [l.address, l.postal_code, l.city].filter(Boolean).join(' '), SOURCES[l.source]].filter(Boolean).join(' · '))}</p></div>
+<div class="acts">${l.phone ? `<a class="btn sec" href="tel:${U.esc(l.phone)}">${icon('phone')}Appeler</a>` : ''}${l.email ? `<a class="btn sec" href="mailto:${U.esc(l.email)}">${icon('mail')}Écrire</a>` : ''}</div></div>
+${l.client_response === 'rappel' && l.status === 'devis_envoye' ? '<div class="banner">Ce client a demandé à être rappelé. Les relances sont en pause.</div>' : ''}
 ${l.opt_out_sms || l.opt_out_email ? `<div class="banner">Ce client s'est désinscrit (${[l.opt_out_sms && 'SMS', l.opt_out_email && 'e-mail'].filter(Boolean).join(', ')}). Aucun message automatique ne lui sera envoyé sur ce canal.</div>` : ''}
 <div class="grid g2"><div>
 ${quoteCard(req.account, l)}
@@ -112,25 +161,28 @@ ${quoteCard(req.account, l)}
 <div><label>Montant du devis ${U.C(req.account).tax} (€)</label><input name="quote_amount" inputmode="decimal" value="${l.quote_amount ?? ''}"></div><div><label>N° de devis</label><input name="quote_ref" value="${U.esc(l.quote_ref || '')}"></div>
 <div style="flex:0 0 auto"><button class="btn">${l.status === 'devis_envoye' ? 'Relancer à nouveau' : "J'ai envoyé le devis"}</button></div></form>
 <p class="small muted">Relances automatiques à J+${E.settingsOf(req.account).relances.days.join(', J+')} tant que le client n'a pas répondu.</p>
-<div class="actions">${act('rdv', '📅 Visite prévue')}${act('accepte', '✔ Devis signé', 'ok')}${act('termine', '🏁 Chantier terminé → demander un avis')}${act('refuse', 'Refusé')}${act('perdu', 'Sans suite')}${l.status !== 'nouveau' ? act('nouveau', 'Remettre en « nouvelle »') : ''}</div></div>
+<div class="actions">${act('rdv', 'Visite prévue')}${act('accepte', 'Devis signé', 'ok')}${act('termine', 'Chantier terminé, demander un avis')}${act('refuse', 'Refusé')}${act('perdu', 'Sans suite')}${l.status !== 'nouveau' ? act('nouveau', 'Remettre en « nouvelle »') : ''}</div></div>
 ${aiCard(req, l)}
 ${visitCard(req.account, l)}
 ${jobCard(req.account, l)}
 ${CH.card(db, req.account, l)}
-<div class="card" style="margin-top:14px"><h3>Coordonnées</h3><form method="post" action="/app/demandes/${l.id}/modifier">
+<form method="post" action="/app/demandes/${l.id}/supprimer" onsubmit="return confirm('Supprimer définitivement ce client et tout son historique ? (droit à l\\'effacement RGPD)')" style="margin-top:12px"><button class="btn sm danger">Supprimer ce client (RGPD)</button></form>
+</div><div>
+<div class="card"><h3>${icon('pin')}Client</h3>
+<table class="kv">${[['Mobile', l.phone ? `<a href="tel:${U.esc(l.phone)}">${U.esc(U.displayPhone(l.phone))}</a>` : ''], ['E-mail', l.email ? `<a href="mailto:${U.esc(l.email)}">${U.esc(l.email)}</a>` : ''], ['Adresse', U.esc([l.address, [l.postal_code, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))], ['Projet', U.esc(l.work_type || '')], ['Disponibilités', U.esc(l.preferred_slot || '')]].filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
+${l.message ? `<p class="small muted" style="margin:14px 0 4px">Demande du client</p><div class="ai-out">${U.esc(l.message)}</div>` : ''}
+${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p><div class="ai-out">${U.esc(l.notes)}</div>` : ''}
+<p class="small muted" style="margin-top:12px">Source : ${U.esc(SOURCES[l.source] || l.source)} · reçue ${when(l.created_at)} · consentement : ${l.consent ? 'oui' : 'non renseigné'}</p>
+<details class="edit"><summary>Modifier les coordonnées et les notes</summary><form method="post" action="/app/demandes/${l.id}/modifier">
 <div class="row">${f('first_name', 'Prénom')}${f('last_name', 'Nom')}</div><div class="row">${f('phone', 'Mobile')}${f('email', 'E-mail', 'email')}</div>
 <div class="row">${f('address', 'Adresse')}${f('postal_code', 'CP')}${f('city', 'Ville')}</div>
 <div class="row"><div><label>Projet</label><input name="work_type" value="${U.esc(l.work_type || '')}" list="wt"><datalist id="wt">${TR.workTypes(req.account).map(([w]) => `<option>${U.esc(w)}</option>`).join('')}</datalist></div>${f('preferred_slot', 'Disponibilités')}</div>
 <label>Demande du client</label><textarea name="message">${U.esc(l.message || '')}</textarea>
 <label>Notes internes</label><textarea name="notes">${U.esc(l.notes || '')}</textarea>
-<p class="row"><button class="btn sec" style="flex:0 0 auto">Enregistrer</button></p></form>
-<div class="row">${l.phone ? `<a class="btn sm" style="flex:0 0 auto" href="tel:${U.esc(l.phone)}">Appeler</a>` : ''}${l.email ? `<a class="btn sm sec" style="flex:0 0 auto" href="mailto:${U.esc(l.email)}">Écrire</a>` : ''}</div>
-<p class="small muted">Source : ${U.esc(SOURCES[l.source] || l.source)} · créée le ${U.frDate(l.created_at)} · consentement : ${l.consent ? 'oui' : 'non renseigné'}</p></div>
-<form method="post" action="/app/demandes/${l.id}/supprimer" onsubmit="return confirm('Supprimer définitivement ce client et tout son historique ? (droit à l\\'effacement RGPD)')" style="margin-top:12px"><button class="btn sm danger">Supprimer ce client (RGPD)</button></form>
-</div><div>
-<div class="card"><h3>Messages automatiques</h3>${msgs.length ? `<table style="border:0">${msgs.map((m) => `<tr><td><b>${U.esc(KINDS[m.kind] || m.kind)}</b> <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span><div class="small muted" style="white-space:pre-wrap">${U.esc(m.body.slice(0, 220))}${m.body.length > 220 ? '…' : ''}</div>${m.error ? `<div class="small" style="color:#e03131">${U.esc(m.error)}</div>` : ''}</td>
-<td class="small" style="white-space:nowrap">${mbadge(m.status)}<div>${U.frDate(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec" style="margin-top:4px">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun message.</p>'}</div>
-<div class="card" style="margin-top:14px"><h3>Historique</h3><ul class="timeline">${evs.map((e) => `<li><span class="small muted">${U.frDate(e.created_at)}</span> · ${U.esc(e.detail || e.type)}</li>`).join('')}</ul></div>
+<p class="row" style="margin-top:12px"><button class="btn sec" style="flex:0 0 auto">Enregistrer</button></p></form></details></div>
+<div class="card" style="margin-top:14px"><h3>${icon('send')}Messages automatiques</h3>${msgs.length ? `<table style="border:0">${msgs.map((m) => `<tr><td><b>${U.esc(KINDS[m.kind] || m.kind)}</b> <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span><div class="small muted msgb">${U.esc(m.body.slice(0, 400))}</div>${m.error ? `<div class="small" style="color:#e03131">${U.esc(m.error)}</div>` : ''}</td>
+<td class="small" style="white-space:nowrap">${mbadge(m.status)}<div class="muted" style="margin-top:3px">${when(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec" style="margin-top:4px">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun message.</p>'}</div>
+<div class="card" style="margin-top:14px"><h3>${icon('clock')}Historique</h3><ul class="timeline">${evs.map((e) => `<li>${U.esc(e.detail || e.type)}<div class="small muted">${when(e.created_at)}</div></li>`).join('')}</ul></div>
 </div></div>`, 'demandes'));
   });
   r.post('/demandes/:id/statut', (req, res) => {
@@ -151,26 +203,26 @@ ${CH.card(db, req.account, l)}
   // ---------- Devis fait dans l'appli ----------
   function quoteCard(a, l) {
     const lines = Q.parse(l);
-    if (!lines.length) return `<div class="card"><h3>📄 Devis</h3><p class="small muted">Préparez le devis ici : le client le reçoit par SMS et par e-mail, voit le détail et la TVA, et l'accepte en un clic. Les relances partent toutes seules.</p>
+    if (!lines.length) return `<div class="card"><h3>${icon('file')}Devis</h3><p class="small muted">Préparez le devis ici : le client le reçoit par SMS et par e-mail, voit le détail et la TVA, et l'accepte en un clic. Les relances partent toutes seules.</p>
 <p><a class="btn" href="/app/demandes/${l.id}/devis">Préparer le devis</a></p></div>`;
     const tot = Q.totals(lines, l.quote_vat);
-    const seen = l.quote_views ? `👀 Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : 'Brouillon : pas encore envoyé';
-    return `<div class="card"><h3>📄 Devis ${U.esc(l.quote_ref || '')}</h3><p><b>${Q.eur2(tot.ttc)}</b> TVAC <span class="small muted">(${Q.eur2(tot.ht)} HTVA · ${U.esc(Q.rateInfo(a, l.quote_vat)[1])})</span></p>
-<p class="small">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
+    const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : 'Brouillon : pas encore envoyé';
+    return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')}</h3><div class="qbig">${Q.eur2(tot.ttc)} <span class="small muted" style="font-weight:400;letter-spacing:0">TVAC</span></div><div class="small muted">${Q.eur2(tot.ht)} HTVA · ${U.esc(Q.rateInfo(a, l.quote_vat)[1])}</div>
+<p class="seen-line">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
 <div class="actions"><a class="btn sm sec" href="/app/demandes/${l.id}/devis">Modifier</a><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${l.quote_sent_at ? '' : `<form method="post" action="/app/demandes/${l.id}/devis/envoyer"><button class="btn sm">Envoyer au client</button></form>`}</div></div>`;
   }
   r.get('/demandes/:id/devis', (req, res) => {
     const a = req.account, l = lead(req); if (!l) return res.redirect('/app/demandes');
     const lines = Q.parse(l);
-    const rows = [...lines, ...Array.from({ length: Math.max(3, 8 - lines.length) }, () => ({ desc: '', qty: '', unit: '', price: '' }))];
+    const rows = [...lines, ...Array.from({ length: lines.length ? 2 : 4 }, () => ({ desc: '', qty: '', unit: '', price: '' }))];
     const rate = l.quote_vat ?? Q.defaultRate(a);
     const row = (x) => `<tr><td><input name="desc" value="${U.esc(x.desc)}" placeholder="Ex. ${U.esc(TR.workTypes(a)[0][0])}, fourniture et pose"></td><td><input name="qty" inputmode="decimal" value="${U.esc(String(x.qty).replace('.', ','))}" placeholder="1"></td>
 <td><input name="unit" value="${U.esc(x.unit)}" placeholder="pc, h, m²"></td><td><input name="price" inputmode="decimal" value="${x.price === '' ? '' : U.esc(String(x.price).replace('.', ','))}" placeholder="0,00"></td><td class="n lt"></td></tr>`;
-    res.send(appLayout(req, `Devis · ${fullName(l)}`, `<p class="small"><a href="/app/demandes/${l.id}">← ${fullName(l)}</a></p>
+    res.send(appLayout(req, `Devis · ${fullName(l)}`, `<a class="back" href="/app/demandes/${l.id}">${icon('left')}${fullName(l)}</a>
 <h1>Devis pour ${fullName(l)}${l.work_type ? ` <span class="muted" style="font-weight:400">· ${U.esc(l.work_type)}</span>` : ''}</h1>
 <form method="post" action="/app/demandes/${l.id}/devis" data-quote><div class="card">
 <table class="qedit"><thead><tr><th>Description</th><th style="width:80px">Qté</th><th style="width:90px">Unité</th><th style="width:130px">Prix unit. HTVA (€)</th><th style="width:110px" class="n">Total</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>
-<p class="small muted">Les lignes vides sont ignorées. Besoin de plus de lignes ? Enregistrez : 3 lignes vides réapparaissent.</p>
+<p class="small muted"><button type="button" class="btn sm sec" data-addline>${icon('plus')}Ajouter une ligne</button> <span style="margin-left:6px">Les lignes vides sont ignorées.</span></p>
 <div class="row"><div><label>TVA</label><select name="vat">${Q.ratesFor(a).map(([v, lab, note]) => `<option value="${v}" ${Number(rate) === v ? 'selected' : ''} data-rate="${v}">${lab}${note ? ' · ' + U.esc(note.split(' : ')[0]) : ''}</option>`).join('')}</select></div>
 <div style="flex:0 0 160px"><label>Validité (jours)</label><input name="valid" type="number" min="1" max="365" value="${l.quote_valid_days || 30}"></div>
 <div style="flex:0 0 160px"><label>N° de devis</label><input name="ref" value="${U.esc(l.quote_ref || Q.nextRef(db, a))}"></div></div>
@@ -215,7 +267,7 @@ ${CH.card(db, req.account, l)}
     const opts = V.available(db, a, { keep: l.visit_at });
     const sel = `<select name="visit"><option value="">Choisir un créneau…</option>${opts.map((d) => `<optgroup label="${U.esc(d.label)}">${d.slots.map((s) => `<option value="${s.iso}" ${s.iso === l.visit_at ? 'selected' : ''}>${U.esc(d.label)}, ${s.text}</option>`).join('')}</optgroup>`).join('')}</select>`;
     const past = l.visit_at && new Date(l.visit_at) < new Date();
-    return `<div class="card" style="margin-top:14px"><h3>📅 Visite</h3>${l.visit_at ? `<p><b>${U.esc(V.label(l.visit_at, a))}</b>${past ? ' <span class="small muted">(passée)</span>' : ''}</p><p class="small"><a href="${U.esc(gcal(a, l))}" target="_blank" rel="noopener">Ajouter à mon agenda Google</a></p>` : '<p class="muted small">Aucune visite prévue.</p>'}
+    return `<div class="card" style="margin-top:14px"><h3>${icon('cal')}Visite</h3>${l.visit_at ? `<p><b>${U.esc(V.label(l.visit_at, a))}</b>${past ? ' <span class="small muted">(passée)</span>' : ''}</p><p class="small"><a href="${U.esc(gcal(a, l))}" target="_blank" rel="noopener">Ajouter à mon agenda Google</a></p>` : '<p class="muted small">Aucune visite prévue.</p>'}
 ${opts.length ? `<form method="post" action="/app/demandes/${l.id}/visite" class="row" style="align-items:flex-end"><div>${sel}</div><div style="flex:0 0 auto"><button class="btn sm">${l.visit_at ? 'Déplacer' : 'Fixer la visite'}</button></div></form>
 <p class="small muted">Le client reçoit une confirmation avec la date, puis un rappel par SMS la veille.</p>` : '<p class="small muted">Aucun créneau libre : vérifiez vos créneaux de visite dans Réglages.</p>'}
 ${l.visit_at && !past ? `<form method="post" action="/app/demandes/${l.id}/visite"><input type="hidden" name="visit" value=""><button class="btn sm sec">Annuler la visite</button></form>` : ''}</div>`;
@@ -226,7 +278,7 @@ ${l.visit_at && !past ? `<form method="post" action="/app/demandes/${l.id}/visit
     const p = l.job_at ? U.parisParts(new Date(l.job_at)) : null;
     const d = p ? `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` : '';
     const h = p ? p.h : 8;
-    return `<div class="card" style="margin-top:14px"><h3>🛠 Chantier</h3>${l.job_at ? `<p><b>${U.esc(E.jobLabel(l, a))}</b></p>` : '<p class="small muted">Fixez la date d\'intervention : elle apparaît dans l\'agenda, le client reçoit une confirmation puis un rappel la veille.</p>'}
+    return `<div class="card" style="margin-top:14px"><h3>${icon('tool')}Chantier</h3>${l.job_at ? `<p><b>${U.esc(E.jobLabel(l, a))}</b></p>` : '<p class="small muted">Fixez la date d\'intervention : elle apparaît dans l\'agenda, le client reçoit une confirmation puis un rappel la veille.</p>'}
 <form method="post" action="/app/demandes/${l.id}/chantier" class="row" style="align-items:flex-end"><div><label>Date</label><input type="date" name="date" value="${d}" required></div>
 <div style="flex:0 0 100px"><label>Heure</label><select name="hour">${Array.from({ length: 13 }, (_, i) => i + 7).map((x) => `<option value="${x}" ${x === h ? 'selected' : ''}>${x}h</option>`).join('')}</select></div>
 <div style="flex:0 0 100px"><label>Durée (jours)</label><input name="days" type="number" min="1" max="60" value="${l.job_days || 1}"></div><div style="flex:0 0 auto"><button class="btn sm">${l.job_at ? 'Déplacer' : 'Planifier'}</button></div></form>
@@ -246,8 +298,8 @@ ${l.job_at ? `<form method="post" action="/app/demandes/${l.id}/chantier"><input
   function aiCard(req, l) {
     if (!AI.enabled()) return '';
     const sms = l.phone ? `sms:${l.phone}?&body=` : '';
-    return `<div class="card ai" style="margin-top:14px"><h3>✨ Assistant IA</h3>
-${l.ai_summary ? `<div class="ai-out">${U.esc(l.ai_summary)}</div>` : ''}<form method="post" action="/app/demandes/${l.id}/ia/resume" style="margin-top:6px"><button class="btn sm sec">${l.ai_summary ? '↻ Refaire le résumé' : 'Résumer cette demande'}</button></form>
+    return `<div class="card ai" style="margin-top:14px"><h3>Assistant IA</h3>
+${l.ai_summary ? `<div class="ai-out">${U.esc(l.ai_summary)}</div>` : ''}<form method="post" action="/app/demandes/${l.id}/ia/resume" style="margin-top:6px"><button class="btn sm sec">${l.ai_summary ? 'Refaire le résumé' : 'Résumer cette demande'}</button></form>
 <form method="post" action="/app/demandes/${l.id}/ia/reponse" style="margin-top:10px"><label>Rédiger un message au client</label>
 <input name="instruction" placeholder="Facultatif : ce que vous voulez dire (ex. proposer jeudi matin, le devis est prêt…)">
 <div class="row" style="margin-top:6px">${l.phone ? '<button class="btn sm" name="channel" value="sms" style="flex:0 0 auto">Brouillon de SMS</button>' : ''}${l.email ? '<button class="btn sm sec" name="channel" value="email" style="flex:0 0 auto">Brouillon d\'e-mail</button>' : ''}</div></form>
@@ -265,7 +317,7 @@ ${l.ai_draft ? `<label>Brouillon (modifiable)</label><textarea id="draft" rows="
   r.post('/demandes/:id/ia/resume', aiRun(async (req, l) => E.updateLead(db, l.id, { ai_summary: await AI.summarize(db, req.account, l) })));
   r.post('/demandes/:id/ia/reponse', aiRun(async (req, l) => E.updateLead(db, l.id, { ai_draft: await AI.draftReply(db, req.account, l, { channel: req.body.channel === 'email' ? 'email' : 'sms', instruction: req.body.instruction || '' }) })));
 
-  const avisPage = (req, { values = {}, reply = '', error = '' } = {}) => appLayout(req, 'Répondre aux avis', `<h1>✨ Répondre à un avis Google</h1>
+  const avisPage = (req, { values = {}, reply = '', error = '' } = {}) => appLayout(req, 'Répondre aux avis', `<h1>Répondre à un avis Google</h1>
 <p class="muted">Répondre à chaque avis, même court, améliore votre place sur Google Maps. Collez l'avis, l'assistant vous propose une réponse.</p>
 ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <div class="grid g2"><div class="card"><form method="post" action="/app/avis-google">
@@ -314,7 +366,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
     const rows = db.prepare(`SELECT m.*, l.first_name, l.last_name FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE m.account_id=? AND m.status=? ORDER BY ${s === 'en_attente' ? 'm.scheduled_at ASC' : 'COALESCE(m.sent_at,m.scheduled_at) DESC'} LIMIT 300`).all(req.account.id, s);
     res.send(appLayout(req, 'Messages', `<h1>Messages</h1><div class="tabs">${Object.entries(MSG_STATUS).map(([k, [l]]) => `<a class="${k === s ? 'on' : ''}" href="?statut=${k}">${l}</a>`).join('')}</div>
 <p class="small muted">Les SMS et e-mails clients partent uniquement du lundi au samedi, de ${E.settingsOf(req.account).window.start}h à ${E.settingsOf(req.account).window.end}h, hors jours fériés.</p>
-${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><th>Date</th></tr>${rows.map((m) => `<tr><td>${U.esc(KINDS[m.kind] || m.kind)} <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span></td><td>${m.lead_id ? `<a href="/app/demandes/${m.lead_id}">${U.esc([m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr)}</a>` : U.esc(m.to_addr)}</td><td class="small" style="max-width:420px">${m.subject ? `<b>${U.esc(m.subject)}</b><br>` : ''}${U.esc(m.body.slice(0, 160))}${m.error ? `<div style="color:#e03131">${U.esc(m.error)}</div>` : ''}</td><td class="small">${mbadge(m.status)}<div>${U.frDate(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<div class="card muted">Aucun message.</div>'}`, 'messages'));
+${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><th>Date</th></tr>${rows.map((m) => `<tr><td>${U.esc(KINDS[m.kind] || m.kind)} <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span></td><td>${m.lead_id ? `<a href="/app/demandes/${m.lead_id}">${U.esc([m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr)}</a>` : U.esc(m.to_addr)}</td><td class="small" style="max-width:420px">${m.subject ? `<b>${U.esc(m.subject)}</b><br>` : ''}${U.esc(m.body.slice(0, 160))}${m.error ? `<div style="color:#e03131">${U.esc(m.error)}</div>` : ''}</td><td class="small">${mbadge(m.status)}<div class="muted" style="margin-top:3px">${when(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<div class="card muted">Aucun message.</div>'}`, 'messages'));
   });
   r.post('/messages/:mid/annuler', (req, res) => {
     const m = db.prepare('SELECT * FROM messages WHERE id=? AND account_id=?').get(req.params.mid, req.account.id);
@@ -324,7 +376,9 @@ ${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><t
 
   // ---------- Bilan mensuel ----------
   r.get('/rapport', (req, res) => {
-    const ym = /^\d{4}-\d{2}$/.test(req.query.mois || '') ? req.query.mois : E.currentMonth();
+    // Démo : en début de mois, on ouvre le bilan du mois précédent, déjà bien rempli.
+    const demoDefault = req.account.is_demo && U.parisParts(new Date()).d < 15 ? E.prevMonth(E.currentMonth()) : E.currentMonth();
+    const ym = /^\d{4}-\d{2}$/.test(req.query.mois || '') ? req.query.mois : demoDefault;
     const [f, t] = E.monthRange(ym);
     const st = E.stats(db, req.account.id, f, t);
     const signed = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<? ORDER BY decided_at`).all(req.account.id, U.iso(f), U.iso(t));
@@ -332,10 +386,10 @@ ${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><t
     const line = (l, v) => `<tr><td>${l}</td><td class="right"><b>${v}</b></td></tr>`;
     res.send(appLayout(req, 'Bilan', `<div class="row"><h1 style="flex:3">Bilan de ${E.monthLabel(ym)}</h1><form class="noprint row" style="flex:2"><select name="mois" onchange="this.form.submit()">${months.map((x) => `<option value="${x}" ${x === ym ? 'selected' : ''}>${E.monthLabel(x)}</option>`).join('')}</select><button type="button" class="btn sec" onclick="print()" style="flex:0 0 auto">Imprimer / PDF</button></form></div>
 <p class="muted">${U.esc(req.account.company_name)}</p>
-<div class="grid g4"><div class="card kpi"><div class="v">${st.signes}</div><div class="l">devis signés</div></div><div class="card kpi"><div class="v">${U.euros(st.ca)}</div><div class="l">chiffre d'affaires signé</div></div>
-<div class="card kpi"><div class="v">${U.euros(st.caApresRelance)}</div><div class="l">signé après relance automatique</div></div><div class="card kpi"><div class="v">${st.taux} %</div><div class="l">taux de signature</div></div></div>
+<div class="strip"><div class="k"><div class="lab">Devis signés</div><div class="val">${st.signes}</div></div><div class="k"><div class="lab">Chiffre d'affaires signé</div><div class="val">${U.euros(st.ca) || '0 €'}</div></div>
+<div class="k"><div class="lab">Signé après une relance automatique</div><div class="val">${U.euros(st.caApresRelance) || '0 €'}</div></div><div class="k"><div class="lab">Taux de signature</div><div class="val">${st.taux} %</div></div></div>
 <h2>Détail</h2><table style="max-width:640px">${line('Nouvelles demandes reçues', st.demandes)}${line('Appels manqués traités par SMS', st.appels)}${line('Devis envoyés', st.devis)}${line('Devis relancés automatiquement', st.devisRelances)}${line('Messages de relance envoyés', st.relances)}${line('Devis signés', st.signes)}${line('… dont signés après une relance', st.signesApresRelance)}${line("Demandes d'avis Google envoyées", st.avisDemandes)}${line('Clients ayant ouvert le lien Google', st.avisClics)}</table>
-${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Projet</th><th>Montant</th><th>Date</th></tr>${signed.map((l) => `<tr><td>${fullName(l)}</td><td>${U.esc(l.work_type || '')}</td><td>${U.euros(l.quote_amount)}</td><td>${U.frDate(l.decided_at, false)}</td></tr>`).join('')}</table>` : ''}
+${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Projet</th><th class="right">Montant</th><th>Date</th></tr>${signed.map((l) => `<tr><td>${fullName(l)}</td><td>${U.esc(l.work_type || '')}</td><td class="right">${U.euros(l.quote_amount)}</td><td>${U.frDate(l.decided_at, false)}</td></tr>`).join('')}</table>` : ''}
 <p class="small muted noprint">Ce bilan est envoyé automatiquement par e-mail le 1er de chaque mois.</p>`, 'rapport'));
   });
 
@@ -368,12 +422,12 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
   r.get('/appli', (req, res) => {
     const n = push.count(db, req.account.id);
     res.send(appLayout(req, 'Appli & notifications', `<h1>Appli & notifications</h1>
-<div class="grid g2"><div class="card" id="pwa"><h3>🔔 Être prévenu tout de suite</h3>
+<div class="grid g2"><div class="card" id="pwa"><h3>${icon('bell')}Être prévenu tout de suite</h3>
 <p>Recevez une notification sur ce téléphone à chaque nouvelle demande, appel manqué, devis accepté ou client à rappeler.</p>
 <p id="pwa-status" class="small muted">Vérification…</p>
 <p class="row"><button class="btn" id="pwa-on" style="flex:0 0 auto">Activer les notifications</button><button class="btn sec" id="pwa-test" style="display:none;flex:0 0 auto">Envoyer un test</button><button class="btn sm grey" id="pwa-off" style="display:none;flex:0 0 auto">Désactiver sur cet appareil</button></p>
 <p class="small muted">${n ? `${n} appareil(s) reçoivent déjà vos notifications.` : 'Aucun appareil ne reçoit encore vos notifications.'} À faire sur chaque téléphone ou ordinateur où vous voulez être prévenu.</p></div>
-<div class="card"><h3>📲 Installer ${U.esc(APP_NAME())} sur l'écran d'accueil</h3>
+<div class="card"><h3>${icon('phone')}Installer ${U.esc(APP_NAME())} sur l'écran d'accueil</h3>
 <p><button class="btn" id="pwa-install" style="display:none">Installer l'appli</button></p>
 <p><b>Android (Chrome) :</b> menu ⋮ en haut à droite, puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »).</p>
 <p><b>iPhone (Safari) :</b> bouton Partager <span aria-hidden="true">⬆️</span> en bas, puis « Sur l'écran d'accueil ». Ouvrez ensuite ${U.esc(APP_NAME())} depuis l'icône et activez les notifications ici.</p>
@@ -433,7 +487,7 @@ ${chk('avis_enabled', s.avis.enabled, "<b>Demandes d'avis Google</b> après « C
 ${chk('ent_enabled', s.entretien.enabled, "<b>Rappel d'entretien</b> après « Chantier terminé », puis chaque année")}
 <div class="row"><div><label>Envoyer après (mois)</label><input name="ent_months" type="number" min="1" max="60" value="${s.entretien.months}"></div><div></div></div>
 <div class="row">${chk('ent_sms', s.entretien.sms, 'par SMS')}${chk('ent_email', s.entretien.email, 'par e-mail')}</div><hr>
-${chk('vis_enabled', s.visites.enabled, '<b>Réservation de visite</b> : le client choisit un créneau libre dans le formulaire')}
+<span id="visites"></span>${chk('vis_enabled', s.visites.enabled, '<b>Réservation de visite</b> : le client choisit un créneau libre dans le formulaire')}
 <label>Jours de visite</label><div class="row">${['lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].map((d) => chk(`vis_day_${d}`, s.visites.days.includes(d), V.DAY_LABELS[d])).join('')}</div>
 <div class="row"><div><label>Créneaux</label><input name="vis_slots" value="${U.esc(s.visites.slots)}" placeholder="8h-10h, 10h-12h, 13h-15h, 15h-17h"></div><div style="flex:0 0 140px"><label>Visites par créneau</label><input name="vis_per" type="number" min="1" max="5" value="${s.visites.per_slot}"></div></div>
 <div class="row"><div><label>Délai minimum (heures)</label><input name="vis_min" type="number" min="0" max="168" value="${s.visites.min_hours}"></div><div><label>Réservable sur (jours)</label><input name="vis_horizon" type="number" min="1" max="60" value="${s.visites.horizon_days}"></div></div>

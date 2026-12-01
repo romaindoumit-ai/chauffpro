@@ -47,11 +47,22 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   });
   // ---- Démo en ligne : chaque visiteur reçoit son propre compte fictif (effacé après 24 h) ----
   const demoHits = new Map();
-  app.get('/demo', (req, res) => res.send(publicLayout(`Démo · ${APP_NAME()}`, `<div class="card" style="max-width:560px;margin:40px auto"><h1>Essayez ${U.esc(APP_NAME())}</h1>
-<p>Découvrez l'espace d'un artisan bruxellois fictif, <b>Marc Dupont</b> : demandes reçues, devis relancés automatiquement, avis Google, appels manqués et bilan du mois.</p>
-<form method="post" action="/demo"><label>Votre métier</label><select name="metier">${require('./trades').tradeOptions(req.query.metier)}</select>
-<p><button class="btn" style="width:100%">Ouvrir la démo</button></p></form>
-<p class="muted small">Les clients sont fictifs, aucun SMS ni e-mail n'est envoyé. Votre compte de démonstration s'efface tout seul après 24 heures.</p></div>`)));
+  app.get('/demo', (req, res) => {
+    const { head, icon, MARK, TRADE_ICON } = require('./views');
+    const TRS = require('./trades');
+    const sel = TRS.tradeKey(req.query.metier);
+    const metiers = Object.entries(TRS.TRADES).map(([k, t]) => `<label class="metier"><input type="radio" name="metier" value="${k}" ${k === sel ? 'checked' : ''}><span class="sic">${icon(TRADE_ICON[k] || 'tool')}</span>${U.esc(t.label === 'Entreprise de rénovation' ? 'Rénovation' : t.label)}</label>`).join('');
+    const seen = ['Les demandes du mois : formulaire, site et appels manqués rattrapés par SMS', 'Des devis détaillés avec TVA 6 % ou 21 %, acceptés en ligne par le client', 'Les relances J+2, J+7, J+14 qui partent toutes seules', "L'agenda des visites et des chantiers, les avis Google et le bilan du mois"];
+    res.send(`${head(`Démo · ${APP_NAME()}`)}<body><div class="demo-page"><div class="demo-l">
+<a class="brand" href="https://ouvrago.be"><span class="mark">${MARK}</span>${U.esc(APP_NAME())}</a>
+<div><h1>Essayez ${U.esc(APP_NAME())} avec un vrai compte d'artisan</h1></div>
+<p class="lead">Vous entrez dans l'espace d'une entreprise bruxelloise fictive, avec un mois d'activité : 22 clients, des devis en cours, un agenda rempli. Cliquez partout, rien n'est envoyé.</p>
+<form method="post" action="/demo" style="display:grid;gap:18px"><fieldset class="metiers"><legend>Votre métier</legend>${metiers}</fieldset>
+<button class="btn">Ouvrir la démo ${icon('right')}</button></form>
+<ul class="seen">${seen.map((x) => `<li>${icon('check')}<span>${U.esc(x)}</span></li>`).join('')}</ul>
+<p class="demo-note">Clients et montants fictifs. Aucun SMS ni e-mail n'est envoyé. Votre compte de démonstration s'efface tout seul après 24 heures. Sans inscription.</p>
+</div><div class="demo-r" aria-hidden="true"><img src="/demo-apercu.webp" alt="" width="960" loading="eager"></div></div></body></html>`);
+  });
   app.post('/demo', async (req, res, next) => {
     try {
       const t = Date.now(), arr = (demoHits.get(req.ip) || []).filter((x) => t - x < 3600000);
@@ -64,7 +75,8 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   });
   app.post('/deconnexion', (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
-  app.use('/app', A.requireLogin, A.sameOrigin, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/app')(db));
+  const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
+  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/app')(db));
   app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/admin')(db));
   app.use('/', require('./routes/signup')(db));
   app.use('/', require('./routes/chauffage').publicRoutes(db));
