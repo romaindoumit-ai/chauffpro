@@ -164,6 +164,7 @@ ${quoteCard(req.account, l)}
 <div style="flex:0 0 auto"><button class="btn">${l.status === 'devis_envoye' ? 'Relancer à nouveau' : "J'ai envoyé le devis"}</button></div></form>
 <p class="small muted">Relances automatiques à J+${E.settingsOf(req.account).relances.days.join(', J+')} tant que le client n'a pas répondu.</p>
 <div class="actions">${act('rdv', 'Visite prévue')}${act('accepte', 'Devis signé', 'ok')}${act('termine', 'Chantier terminé, demander un avis')}${act('refuse', 'Refusé')}${act('perdu', 'Sans suite')}${l.status !== 'nouveau' ? act('nouveau', 'Remettre en « nouvelle »') : ''}</div></div>
+${reviewCard(req.account, l)}
 ${aiCard(req, l)}
 ${visitCard(req.account, l)}
 ${jobCard(req.account, l)}
@@ -199,9 +200,41 @@ ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p>
     }
     E.setStatus(db, req.account, l.id, status, extra);
     E.processDue(db).catch(() => {});
-    const msg = { devis_envoye: 'Relances programmées. Elles s\'arrêtent dès que le client répond ou que vous changez le statut.', termine: "Chantier terminé : la demande d'avis Google est programmée.", accepte: 'Bravo ! Les relances sont arrêtées.' }[status] || 'Statut mis à jour.';
+    const msg = { devis_envoye: 'Relances programmées. Elles s\'arrêtent dès que le client répond ou que vous changez le statut.', termine: reviewFlash(req.account, l.id), accepte: 'Bravo ! Les relances sont arrêtées.' }[status] || 'Statut mis à jour.';
     back(res, `/app/demandes/${l.id}`, msg);
   });
+  // ---------- Avis Google ----------
+  /** Message affiché après « Chantier terminé » : ce qui part, et quand, ou pourquoi rien ne part. */
+  function reviewFlash(a, leadId) {
+    const s = E.settingsOf(a).avis;
+    const first = db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind='avis' AND status='en_attente' ORDER BY scheduled_at`).all(leadId);
+    if (first.length) return `Chantier terminé : la demande d'avis Google part ${first.map((m) => (m.channel === 'sms' ? 'par SMS' : 'par e-mail')).join(' et ')} ${when(first[0].scheduled_at)}.`;
+    if (!s.enabled) return "Chantier terminé. Les demandes d'avis automatiques sont désactivées (Réglages) : vous pouvez en envoyer une depuis la fiche.";
+    const why = db.prepare(`SELECT detail FROM events WHERE lead_id=? AND type='alerte' ORDER BY id DESC LIMIT 1`).get(leadId);
+    return `Chantier terminé. ${why ? why.detail : "Aucune demande d'avis programmée."}`;
+  }
+  function reviewCard(a, l) {
+    if (!['termine', 'accepte'].includes(l.status) && !l.review_requested_at) return '';
+    const pending = db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind LIKE 'avis%' AND status='en_attente' ORDER BY scheduled_at LIMIT 1`).get(l.id);
+    const sent = db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind LIKE 'avis%' AND status IN ('envoye','simule') ORDER BY sent_at DESC LIMIT 1`).get(l.id);
+    let state;
+    if (l.review_clicked_at) state = `<b style="color:#2f9e44">Le client a ouvert votre page d'avis Google</b> le ${U.frDate(l.review_clicked_at)}.`;
+    else if (sent) state = `Demande envoyée le ${U.frDate(sent.sent_at)}. Le client n'a pas encore ouvert le lien.${pending ? ` Rappel prévu ${when(pending.scheduled_at)}.` : ''}`;
+    else if (pending) state = `Demande programmée ${when(pending.scheduled_at)}.`;
+    else state = l.status === 'termine' ? "Aucune demande d'avis envoyée pour l'instant." : "Le chantier n'est pas encore terminé.";
+    const can = a.google_review_url && (l.email || U.isMobile(l.phone || ''));
+    const btn = can ? `<form method="post" action="/app/demandes/${l.id}/avis"><button class="btn sm ${sent || pending ? 'sec' : ''}">${sent || pending ? 'Renvoyer maintenant' : 'Demander un avis maintenant'}</button></form>`
+      : `<p class="small muted">${a.google_review_url ? "Ajoutez l'e-mail ou le mobile du client pour lui demander un avis." : '<a href="/app/reglages#avis">Ajoutez votre lien d\'avis Google</a> pour pouvoir demander des avis.'}</p>`;
+    return `<div class="card" style="margin-top:14px"><h3>${icon('star')}Avis Google</h3><p class="small">${state}</p>${l.review_clicked_at ? '' : btn}</div>`;
+  }
+  r.post('/demandes/:id/avis', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    const n = E.scheduleReview(db, req.account, l, new Date(), { manual: true });
+    if (n) { E.logEvent(db, req.account.id, l.id, 'avis', "Demande d'avis Google envoyée à la main"); E.processDue(db).catch(() => {}); }
+    const why = !n && db.prepare(`SELECT detail FROM events WHERE lead_id=? AND type='alerte' ORDER BY id DESC LIMIT 1`).get(l.id);
+    back(res, `/app/demandes/${l.id}`, n ? "Demande d'avis Google envoyée." : (why ? why.detail : "Demande d'avis non envoyée."));
+  });
+
   // ---------- Devis fait dans l'appli ----------
   function quoteCard(a, l) {
     const lines = Q.parse(l);
@@ -487,8 +520,8 @@ ${canStart ? `<form method="post" action="/app/abonnement/activer"><button class
 <p class="small muted">Laissez vide pour garder ceux de vos métiers (liste en gris). Remplissez seulement pour utiliser vos propres mots.</p>
 ${CH.enabled(a) ? `<label>N° d'agrément technicien (imprimé sur les attestations d'entretien)</label><input name="agrement" value="${v('agrement')}">` : ''}
 <div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
-<label>Lien pour laisser un avis Google</label><input name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
-<p class="small muted">Dans Google Business Profile : « Demander des avis » → copiez le lien.</p>
+<span id="avis"></span><label>Lien pour laisser un avis Google</label><input name="google_review_url" type="url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
+<p class="small muted">Pour le trouver : cherchez le nom de votre entreprise sur Google (connecté à votre compte), cliquez sur « Demander des avis » puis copiez le lien. Il ressemble à https://g.page/r/…/review.${a.google_review_url ? ` <a href="${v('google_review_url')}" target="_blank" rel="noopener">Tester mon lien</a>` : ''}</p>
 <label>Agenda en ligne (facultatif : Calendly, Google Agenda…)</label><input name="booking_url" value="${v('booking_url')}" placeholder="Laisser vide pour utiliser la page de RDV intégrée">
 </div><div class="card"><h3>Mini-site</h3>
 <label>Adresse de votre mini-site et de votre formulaire</label><div class="row" style="align-items:center;gap:6px"><span class="small muted" style="flex:0 0 auto">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/</span><div><input name="slug" value="${U.esc(a.slug)}" maxlength="40" pattern="[a-z0-9-]{3,40}" data-slugcheck autocomplete="off" ${a.is_demo ? 'disabled' : ''}></div></div>
@@ -503,7 +536,8 @@ ${chk('rel_enabled', s.relances.enabled, '<b>Relances de devis</b>')}
 <div class="row">${chk('rel_sms', s.relances.sms, 'par SMS')}${chk('rel_email', s.relances.email, 'par e-mail')}</div><hr>
 ${chk('avis_enabled', s.avis.enabled, "<b>Demandes d'avis Google</b> après « Chantier terminé »")}
 <div class="row"><div><label>Envoyer après (heures)</label><input name="avis_delay" type="number" min="0" value="${s.avis.delay_hours}"></div><div><label>Rappel après (jours, 0 = aucun)</label><input name="avis_rem" type="number" min="0" value="${s.avis.reminder_days}"></div></div>
-<div class="row">${chk('avis_sms', s.avis.sms, 'par SMS')}${chk('avis_email', s.avis.email, 'par e-mail')}</div><hr>
+<div class="row">${chk('avis_email', s.avis.email, 'par e-mail')}${chk('avis_sms', s.avis.sms, 'par SMS aussi')}</div>
+<p class="small muted">Une seule demande par client et par an. Si un SMS ne peut pas partir, la demande part par e-mail. Le rappel part par e-mail quand le client en a un.${a.google_review_url && a.email ? ' <button class="btn sm sec" type="submit" form="avis-test" style="margin-left:4px">M\'envoyer un exemple</button>' : ''}</p><hr>
 ${chk('ent_enabled', s.entretien.enabled, "<b>Rappel d'entretien</b> après « Chantier terminé », puis chaque année")}
 <div class="row"><div><label>Envoyer après (mois)</label><input name="ent_months" type="number" min="1" max="60" value="${s.entretien.months}"></div><div></div></div>
 <div class="row">${chk('ent_sms', s.entretien.sms, 'par SMS')}${chk('ent_email', s.entretien.email, 'par e-mail')}</div><hr>
@@ -522,6 +556,7 @@ ${Object.keys(T).filter((k) => k !== 'appel_vocal').map((k) => tpl(k, k.replace(
 <details style="margin-top:12px"><summary><b>🇧🇪 Textes en néerlandais</b> (clients qui remplissent le formulaire en NL)</summary>
 ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g, ' ')} (NL)</label>${k.endsWith('_subject') ? `<input name="tplnl_${k}" value="${U.esc(s.templates_nl[k])}">` : `<textarea name="tplnl_${k}" rows="${k.endsWith('_sms') ? 3 : 6}">${U.esc(s.templates_nl[k])}</textarea>`}`).join('')}</details></div></div>
 <p><button class="btn">Enregistrer les réglages</button></p></form>
+<form id="avis-test" method="post" action="/app/reglages/avis-test"></form>
 <div class="card" style="max-width:480px;margin-top:14px"><h3>Mot de passe</h3><form method="post" action="/app/mot-de-passe"><label>Nouveau mot de passe</label><input type="password" name="password" minlength="8" required><p><button class="btn sec">Changer</button></p></form></div>`, 'reglages'));
   });
   r.post('/reglages', (req, res) => {
@@ -550,11 +585,13 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
       if (!chk.ok) return res.redirect('/app/reglages?err=' + encodeURIComponent(chk.msg));
       slug = chk.slug;
     }
+    const reviewUrl = (b.google_review_url || '').trim();
+    if (reviewUrl && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(reviewUrl)) return res.redirect('/app/reglages?err=' + encodeURIComponent("Le lien d'avis Google doit commencer par https:// (copiez-le depuis « Demander des avis » sur Google)."));
     const country = U.COUNTRIES[b.country] ? b.country : U.countryOf(a);
     if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Cet e-mail est déjà utilisé par un autre compte.'));
     db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=?, agrement=? WHERE id=?`)
       .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
-        (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
+        reviewUrl, (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
     if (b.trades_extra_sent) db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra(b.trades_extra, TR.tradeKey(b.trade || a.trade)), a.id);
     if (slug !== a.slug) { db.prepare('UPDATE accounts SET slug=? WHERE id=?').run(slug, a.id); E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`); }
     back(res, '/app/reglages', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
@@ -569,6 +606,15 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     return { ok: true, slug, msg: `« ${slug} » est disponible.` };
   }
   r.get('/adresse-dispo', (req, res) => { const c = slugCheck(req.query.v, req.account.id); res.json(c.slug === req.account.slug ? { ok: true, slug: c.slug, msg: "C'est votre adresse actuelle." } : c); });
+  // Exemple de demande d'avis envoyé à l'artisan lui-même (pour voir ce que reçoit le client).
+  r.post('/reglages/avis-test', (req, res) => {
+    const a = req.account;
+    if (!a.google_review_url || !a.email) return res.redirect('/app/reglages?err=' + encodeURIComponent("Ajoutez d'abord votre lien d'avis Google et votre e-mail."));
+    const sample = { first_name: (a.owner_name || '').split(' ')[0], email: a.email, work_type: '', token: null };
+    const id = E.schedule(db, a, sample, 'avis', 'email', new Date(), { respectWindow: false });
+    if (id) E.processDue(db).catch(() => {});
+    back(res, '/app/reglages', id ? `Exemple envoyé à ${a.email} (le bouton mène à votre page d'avis Google).` : "Impossible d'envoyer l'exemple à cette adresse.");
+  });
   r.post('/mot-de-passe', (req, res) => {
     if (req.account.is_demo) return res.redirect('/app/reglages?err=' + encodeURIComponent('Pas de mot de passe sur un compte de démonstration.'));
     if (String(req.body.password || '').length < 8) return res.redirect('/app/reglages?err=' + encodeURIComponent('8 caractères minimum.'));

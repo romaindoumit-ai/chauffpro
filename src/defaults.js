@@ -2,7 +2,7 @@
 const DEFAULT_SETTINGS = {
   window: { start: 9, end: 19 },
   relances: { enabled: true, days: [2, 7, 14], sms: true, email: true },
-  avis: { enabled: true, delay_hours: 3, reminder_days: 4, sms: true, email: true },
+  avis: { enabled: true, delay_hours: 3, reminder_days: 4, sms: false, email: true }, // SMS : seulement si l'artisan l'active
   appel: { enabled: true },
   // Créneaux de visite proposés dans le formulaire (jours : lun mar mer jeu ven sam dim)
   visites: { enabled: true, days: ['lun', 'mar', 'mer', 'jeu', 'ven'], slots: '8h-10h, 10h-12h, 13h-15h, 15h-17h', per_slot: 1, min_hours: 18, horizon_days: 14, closed_from: '', closed_to: '' },
@@ -34,7 +34,7 @@ const DEFAULT_SETTINGS = {
 
     avis_sms: "Bonjour {prenom}, merci pour votre confiance ! Si vous êtes satisfait de l'intervention, un avis Google nous aiderait beaucoup (1 minute) : {lien_avis} {artisan}, {entreprise}",
     avis_email_subject: "Merci ! Votre avis compte pour nous",
-    avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} pour votre {travaux}.\nSi vous êtes satisfait de notre travail, pourriez-vous prendre une minute pour laisser un avis Google ? Cela aide énormément une entreprise locale comme la nôtre.\n\nMerci beaucoup,\n{artisan}",
+    avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} ({travaux}).\nSi vous êtes satisfait de notre travail, pourriez-vous prendre une minute pour laisser un avis Google ? Cela aide énormément une entreprise locale comme la nôtre.\n\nMerci beaucoup,\n{artisan}",
     avis_relance_sms: "Bonjour {prenom}, petit rappel : si vous avez une minute, votre avis Google nous aiderait vraiment : {lien_avis} Merci ! {entreprise}",
 
     visite_sms: "Bonjour {prenom}, c'est noté : {entreprise} passera chez vous {visite} ({travaux}). Un empêchement ? Appelez le {tel}.",
