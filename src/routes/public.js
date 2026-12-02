@@ -40,6 +40,14 @@ module.exports = (db) => {
   // Lien FR | NL (Belgique uniquement, ou si la page est déjà en néerlandais)
   const langSwitch = (a, lang, path) => (U.countryOf(a) === 'BE' || lang === 'nl' ? `<div class="lang">${['fr', 'nl'].map((l) => (l === lang ? `<b>${l.toUpperCase()}</b>` : `<a href="${path}${path.includes('?') ? '&' : '?'}lang=${l}">${l.toUpperCase()}</a>`)).join(' · ')}</div>` : '');
   const withLang = (url, lang) => (lang === 'nl' ? `${url}${url.includes('?') ? '&' : '?'}lang=nl` : url);
+  // Lien « Propulsé par Ouvrago » en bas des mini-sites et formulaires : fait connaître Ouvrago.
+  const SITE = () => (process.env.SITE_URL || 'https://ouvrago.be').replace(/\/$/, '');
+  const powered = (t, key, medium) => `<p class="powered">${t(key)} <a href="${SITE()}/?utm_source=${medium}&amp;utm_medium=referral&amp;utm_campaign=propulse" target="_blank" rel="noopener">${U.esc(require('../views').APP_NAME())}</a></p>`;
+  // Les comptes de démo (fictifs, effacés après 24 h) ne doivent jamais apparaître dans Google.
+  const noindex = '<meta name="robots" content="noindex">';
+  // JSON dans une balise <script> : on neutralise « </ » pour qu'aucun texte saisi ne ferme la balise.
+  const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
+  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : s; };
 
   function quoteForm(a, { embed, action, values = {}, error, lang = 'fr' } = {}) {
     const t = I.t(lang);
@@ -87,7 +95,7 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     const t = I.t(lang);
     const embed = !!req.query.embed;
     res.send(publicLayout(`${t('quote_title')} · ${a.company_name}`, `<div class="card">${langSwitch(a, lang, `/f/${a.slug}${embed ? '?embed=1' : ''}`)}${embed ? '' : `<div class="muted small">${U.esc(a.company_name)}</div>`}<h1>${t('quote_title')}</h1>
-<p class="muted small">${t('quick')}${a.zone ? ` · ${t('zone')} : ${U.esc(a.zone)}` : ''}</p>${quoteForm(a, { embed, lang })}</div>`, { color: a.primary_color, embed, lang }));
+<p class="muted small">${t('quick')}${a.zone ? ` · ${t('zone')} : ${U.esc(a.zone)}` : ''}</p>${quoteForm(a, { embed, lang })}</div>${powered(t, 'powered_form', 'formulaire')}`, { color: a.primary_color, embed, lang, meta: noindex }));
   });
   r.post('/f/:slug', (req, res) => { const a = bySlug(req.params.slug); if (!a) return notFound(res); handleQuote(req, res, a, req.query.src === 'site' ? 'site' : 'formulaire'); });
   r.get('/f/:slug/merci', (req, res) => {
@@ -109,7 +117,20 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     const services = TR.servicesOf(a).split('\n').map((s) => s.trim()).filter(Boolean);
     const tel = a.phone ? `<a class="btn" href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a>` : '';
     const sw = langSwitch(a, lang, `/s/${a.slug}`);
-    res.send(`${head(`${a.company_name} · ${TR.tradeLabel(a, lang)} ${a.city || ''}`, a.primary_color, { lang })}<body>
+    const base = E.BASE();
+    const url = `${base}${withLang(`/s/${a.slug}`, lang)}`;
+    const about = lang === 'nl' || !a.about ? siteAbout : a.about;
+    const desc = clip(`${a.company_name} : ${TR.tradeLabel(a, lang)}${a.city ? ` ${t('site_in', a.city)}` : ''}. ${about}`, 158);
+    const biz = { '@context': 'https://schema.org', '@type': 'HomeAndConstructionBusiness', name: a.company_name, url, description: clip(about, 300) };
+    if (a.phone) biz.telephone = a.phone;
+    if (a.address) biz.address = a.address;
+    else if (a.city) biz.address = { '@type': 'PostalAddress', addressLocality: a.city, addressCountry: U.countryOf(a) };
+    if (a.zone) biz.areaServed = a.zone;
+    if (services.length) biz.knowsAbout = services.slice(0, 12);
+    if (/^https:\/\//.test(a.google_review_url || '')) biz.sameAs = [a.google_review_url];
+    const alt = sw ? ['fr', 'nl'].map((l) => `<link rel="alternate" hreflang="${l}" href="${U.esc(`${base}${withLang(`/s/${a.slug}`, l)}`)}">`).join('') : '';
+    const meta = a.is_demo ? noindex : `<meta name="description" content="${U.esc(desc)}"><link rel="canonical" href="${U.esc(url)}">${alt}<meta property="og:title" content="${U.esc(a.company_name)}"><meta property="og:description" content="${U.esc(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="${U.esc(url)}">${jsonLd(biz)}`;
+    res.send(`${head(`${a.company_name} · ${TR.tradeLabel(a, lang)} ${a.city || ''}`, a.primary_color, { lang, meta })}<body>
 <div class="site-top"><div class="in"><span>${U.esc(a.company_name)}</span><span>${sw ? sw.replace('class="lang"', 'class="lang light"') : ''}${a.phone ? ` <a href="tel:${U.esc(a.phone)}" style="text-decoration:none">${U.esc(U.displayPhone(a.phone))}</a>` : ''}</span></div></div>
 <section class="site-hero"><div class="in"><h1>${U.esc(`${siteTitle} ${t('site_in', a.city)}`)}</h1>${TR.extraKeys(a).length ? `<p style="font-weight:600;margin:0 0 6px">${U.esc(TR.tradeLabel(a, lang))}</p>` : ''}
 <p>${U.esc(lang === 'nl' || !a.about ? siteAbout : a.about)}</p>
@@ -118,7 +139,7 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
 ${a.zone ? `<h2>${t('zone_title')}</h2><p>${U.esc(a.zone)}</p>` : ''}
 ${a.google_review_url ? `<p><a href="${U.esc(a.google_review_url)}" target="_blank" rel="noopener">${t('reviews')}</a></p>` : ''}</div></section>
 <section class="site-sec alt" id="devis"><div class="in" style="max-width:640px"><h2>${t('quote_title')}</h2>${quoteForm(a, { action: `/f/${a.slug}?src=site`, lang })}</div></section>
-<footer class="site">${U.esc(a.company_name)}${a.address ? ' · ' + U.esc(a.address) : ''}${a.siret ? ` · ${U.C(a).bizShort} ` + U.esc(a.siret) : ''}<br><a href="${withLang(`/s/${a.slug}/confidentialite`, lang)}">${t('legal')}</a></footer></body></html>`);
+<footer class="site">${U.esc(a.company_name)}${a.address ? ' · ' + U.esc(a.address) : ''}${a.siret ? ` · ${U.C(a).bizShort} ` + U.esc(a.siret) : ''}<br><a href="${withLang(`/s/${a.slug}/confidentialite`, lang)}">${t('legal')}</a>${powered(t, 'powered', 'minisite')}</footer></body></html>`);
   });
   r.get('/s/:slug/confidentialite', (req, res) => {
     const lang = I.pickLang(req);
