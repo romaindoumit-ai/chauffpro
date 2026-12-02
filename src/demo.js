@@ -55,10 +55,16 @@ const PROFILES = {
     jobs: [[0, 1650], [1, 520], [2, null], [0, 1980], [3, 420], [4, 560], [1, null], [0, 1350]] },
 };
 
+const DEMO_NAMES = { carreleur: 'Dupont Carrelage', macon: 'Dupont Maçonnerie', plafonneur: 'Dupont Plafonnage', sols: 'Dupont Parquets & Sols', facade: 'Dupont Façades', isolation: 'Dupont Isolation',
+  vitrier: 'Dupont Vitrerie', serrurier: 'Dupont Serrurerie', cuisiniste: 'Dupont Cuisines', clim: 'Dupont Clim', ramoneur: 'Dupont Ramonage', stores: 'Dupont Stores & Volets',
+  terrassement: 'Dupont Égouttage', multiservice: 'Dupont Multiservices', jardinier: 'Dupont Jardins', nettoyage: 'Dupont Nettoyage' };
+
 /** Crée un compte rempli d'exemples. Renvoie le compte. */
 // isDemo : 1 = démo jetable (effacée après 24 h), 2 = démo permanente. Dans les deux cas, rien n'est vraiment envoyé.
 async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
-  const tk = TR.tradeKey(trade), prof = PROFILES[tk], T = TR.tradeOf({ trade: tk });
+  const tk = TR.tradeKey(trade), T = TR.tradeOf({ trade: tk });
+  // Métiers sans profil écrit à la main : profil construit à partir des prix types du métier.
+  const prof = PROFILES[tk] || (tk === 'chauffagiste' ? null : { prices: T.demo || T.work.map(() => 500), company: DEMO_NAMES[tk] || `Dupont ${T.label}`, about: `${T.site.fr[1]} Basé à Bruxelles depuis 15 ans.`, msg: 'Logement : Maison · Délai : Dans le mois', jobs: [] });
   db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, zone, google_review_url, address, siret, webhook_token, about, services, country, is_demo, monthly_price, created_at, trade)
     VALUES (?,?,'Marc Dupont',?,?,'+32470123456','Bruxelles','Bruxelles et les 19 communes','https://g.page/r/exemple/review','Rue des Artisans 12, 1050 Ixelles','0123.456.789',?,?,?,'BE',?,0,?,?)`)
     .run(slug, prof ? prof.company : 'Dupont Chauffage', email, U.hashPassword(password || U.token(12)), U.token(),

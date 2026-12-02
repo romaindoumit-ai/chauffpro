@@ -38,14 +38,25 @@ app.ouvrago.be n'a pas pu être ouvert depuis l'environnement de test : les poin
 
 ## 3. Premier client (offre « mise en place offerte »)
 
-1. Administration › Ajouter un artisan (métier « Technicien électroménager » ou « Déménageur »).
+1. Administration › Ajouter un artisan (25 métiers, dont « Technicien électroménager » et « Déménageur »).
 2. Sur sa ligne : prix mensuel et **mise en place à 0 €** › OK.
 3. Transmettre les identifiants ; il change son mot de passe dans Réglages.
-4. Dans Réglages : lien d'avis Google, nom d'expéditeur SMS, adresse et BCE (imprimés sur les devis), et s'il fait les deux
+4. Dans Réglages : adresse du mini-site (vérifiée pendant la saisie : libre ou déjà prise), lien d'avis Google, nom d'expéditeur SMS, adresse et BCE (imprimés sur les devis), et s'il fait les deux
    métiers, la liste « Choix proposés au client dans le formulaire » (ex. Réparation lave-linge, Déménagement…).
 5. Quand Stripe est branché : il clique « Activer le paiement mensuel par carte » dans Abonnement.
 
-## 4. Pas encore là (à savoir avant de le promettre)
+## 4. Coût et temps (ordres de grandeur, à confirmer sur les sites)
+
+| Étape | Coût | Temps |
+|---|---|---|
+| Render Starter + disque 1 Go | ~7,25 $/mois | 10 min |
+| Brevo : compte, domaine ouvrago.be chez OVH, clé | gratuit jusqu'à 300 e-mails/jour | 30 min + jusqu'à 24 h de propagation |
+| Crédits SMS Brevo (Belgique) | quelques centimes par SMS, achat par pack | 5 min |
+| Stripe : compte réel, clés, webhook, portail | pas d'abonnement, commission par paiement | 30 min, après le BCE |
+| Billit (Peppol) | ~7,50 €/mois | 20 min, après le BCE |
+| Twilio (SMS après appel manqué, facultatif) | numéro belge + appels, quelques €/mois | 1 h + justificatif d'adresse, quelques jours |
+
+## 5. Pas encore là (à savoir avant de le promettre)
 
 - SMS après un appel manqué : demande un numéro Twilio belge et un renvoi d'appel sur le mobile de l'artisan.
 - Mot de passe oublié : pas de lien automatique, c'est vous qui en générez un nouveau dans l'administration.

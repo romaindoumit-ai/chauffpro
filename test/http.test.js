@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/server');
 const { ensureAdmin } = require('../src/auth');
+const U = require('../src/util');
 
 async function boot() {
   process.env.ADMIN_EMAIL = 'admin@test.be';
@@ -628,4 +629,53 @@ test('Stripe : mise en place offerte (0 €), compte validé à la main qui pass
   assert.equal(after.billing_status, 'actif'); assert.equal(after.stripe_subscription_id, 'sub_9');
   r = await s.req('/app/abonnement');
   assert.doesNotMatch(r.text, /Activer le paiement/);
+});
+
+test('tous les métiers : formulaire, mini-site et démo fonctionnent ; adresse du mini-site modifiable avec vérification', async (t) => {
+  const TR = require('../src/trades');
+  const s = await boot();
+  t.after(() => s.server.close());
+  const keys = Object.keys(TR.TRADES);
+  assert.ok(keys.length >= 25);
+  for (const k of keys) {
+    const T = TR.TRADES[k];
+    assert.ok(T.work.length >= 5 && T.site.fr && T.site.nl && T.services, k);
+    assert.ok(T.work.every(([fr, nl]) => fr && nl), k);
+    const a = await require('../src/demo').createDemoAccount(s.db, k);
+    assert.equal(a.trade, k);
+    s.db.prepare('UPDATE accounts SET is_demo=0 WHERE id=?').run(a.id); // le mini-site d'une démo est aussi public, on vérifie comme un vrai compte
+    s.resetCookie();
+    let r = await s.req('/f/' + a.slug);
+    assert.equal(r.status, 200, k); assert.ok(r.text.includes(U.esc(T.work[0][0])), k);
+    r = await s.req('/s/' + a.slug);
+    assert.equal(r.status, 200, k); assert.ok(r.text.includes(U.esc(T.site.fr[0])), k);
+    r = await s.req('/s/' + a.slug + '?lang=nl');
+    assert.equal(r.status, 200, k);
+    assert.ok(s.db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND quote_lines IS NOT NULL").get(a.id).n > 5, k);
+  }
+  // Adresse du mini-site
+  s.resetCookie();
+  await s.login('admin@test.be', 'admin-secret');
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Karim Services', email: 'karim@test.be', country: 'BE', trade: 'electromenager' } });
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Pris Déjà', email: 'pris@test.be', country: 'BE', trade: 'plombier' } });
+  const a = s.db.prepare("SELECT * FROM accounts WHERE email='karim@test.be'").get();
+  const pw = new URL('http://x' + (await s.req('/admin/comptes/' + a.id + '/mot-de-passe', { method: 'POST', form: {} })).location).searchParams.get('pw');
+  s.resetCookie();
+  await s.login('karim@test.be', pw);
+  // Électroménager : le créneau proposé est l'intervention elle-même
+  assert.match((await s.req('/f/karim-services')).text, /créneau pour l(&#39;|')intervention/);
+  let r = await s.req('/app/reglages');
+  assert.match(r.text, /name="slug" value="karim-services"/);
+  assert.match((await s.req('/app')).text, /Votre mini-site est en ligne/);
+  assert.deepEqual(JSON.parse((await s.req('/app/adresse-dispo?v=Pris%20D%C3%A9j%C3%A0')).text).ok, false);
+  assert.deepEqual(JSON.parse((await s.req('/app/adresse-dispo?v=admin')).text).ok, false);
+  const ok = JSON.parse((await s.req('/app/adresse-dispo?v=Karim%20D%C3%A9pannage')).text);
+  assert.equal(ok.ok, true); assert.equal(ok.slug, 'karim-depannage');
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Services', email: 'karim@test.be', trade: 'electromenager', slug: 'pris-deja' } });
+  assert.match(decodeURIComponent(r.location), /déjà prise/);
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Services', email: 'karim@test.be', trade: 'electromenager', slug: 'Karim Dépannage' } });
+  assert.match(decodeURIComponent(r.location), /karim-depannage/);
+  s.resetCookie();
+  assert.equal((await s.req('/s/karim-depannage')).status, 200);
+  assert.equal((await s.req('/f/karim-services')).status, 404);
 });

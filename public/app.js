@@ -88,3 +88,21 @@ document.addEventListener('click', (e) => {
   const lt = tr.querySelector('.lt'); if (lt) lt.textContent = '';
   body.appendChild(tr); tr.querySelector('input').focus();
 });
+
+// Réglages : disponibilité de l'adresse du mini-site pendant la saisie.
+(function () {
+  const input = document.querySelector('[data-slugcheck]'), msg = document.getElementById('slug-msg');
+  if (!input || !msg) return;
+  let t = null;
+  input.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      try {
+        const r = await fetch('/app/adresse-dispo?v=' + encodeURIComponent(input.value), { credentials: 'same-origin' });
+        const j = await r.json();
+        msg.textContent = j.msg;
+        msg.style.color = j.ok ? '#15803d' : '#b91c1c';
+      } catch (e) { /* hors ligne : la vérification se fait à l'enregistrement */ }
+    }, 300);
+  });
+})();

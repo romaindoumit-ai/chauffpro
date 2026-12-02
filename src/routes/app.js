@@ -40,6 +40,8 @@ module.exports = (db) => {
     const setup = [];
     if (!a.is_demo && !require('../push').count(db, a.id)) setup.push(`${icon('bell')} <span><a href="/app/appli">Installez l'appli sur votre téléphone</a> pour être prévenu à chaque nouvelle demande.</span>`);
     if (!a.google_review_url) setup.push(`${icon('star')} <span><a href="/app/reglages">Ajoutez votre lien d'avis Google</a> pour activer les demandes d'avis.</span>`);
+    if (!a.is_demo && (!a.address || !a.siret)) setup.push(`${icon('file')} <span><a href="/app/reglages">Ajoutez votre adresse et votre numéro d'entreprise</a> : ils sont imprimés sur vos devis et votre mini-site.</span>`);
+    if (!a.is_demo && !db.prepare('SELECT 1 FROM leads WHERE account_id=? LIMIT 1').get(a.id)) setup.push(`${icon('globe')} <span>Votre mini-site est en ligne : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/${U.esc(a.slug)}</a>. Faites une demande test pour voir ce que reçoit votre client.</span>`);
     if (!a.phone) setup.push(`${icon('phone')} <span><a href="/app/reglages">Ajoutez votre numéro</a> pour qu'il apparaisse dans les messages.</span>`);
 
     const today = new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' });
@@ -486,6 +488,8 @@ ${CH.enabled(a) ? `<label>N° d'agrément technicien (imprimé sur les attestati
 <p class="small muted">Dans Google Business Profile : « Demander des avis » → copiez le lien.</p>
 <label>Agenda en ligne (facultatif : Calendly, Google Agenda…)</label><input name="booking_url" value="${v('booking_url')}" placeholder="Laisser vide pour utiliser la page de RDV intégrée">
 </div><div class="card"><h3>Mini-site</h3>
+<label>Adresse de votre mini-site et de votre formulaire</label><div class="row" style="align-items:center;gap:6px"><span class="small muted" style="flex:0 0 auto">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/</span><div><input name="slug" value="${U.esc(a.slug)}" maxlength="40" pattern="[a-z0-9-]{3,40}" data-slugcheck autocomplete="off" ${a.is_demo ? 'disabled' : ''}></div></div>
+<p class="small muted" id="slug-msg">Lettres minuscules, chiffres et tirets. <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">Voir mon mini-site</a>. Si vous la changez, l'ancienne adresse ne marchera plus.</p>
 <div class="row"><div><label>Ville principale</label><input name="city" value="${v('city')}"></div><div><label>${U.C(a).bizLabel}</label><input name="siret" value="${v('siret')}"></div></div>
 <label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${U.countryOf(a) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select>
 <label>Adresse</label><input name="address" value="${v('address')}"><label>Zone d'intervention</label><input name="zone" value="${v('zone')}" placeholder="Bruxelles et les 19 communes">
@@ -537,13 +541,30 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     for (const k of Object.keys(DEFAULT_SETTINGS.templates)) if (b[`tpl_${k}`] !== undefined) s.templates[k] = String(b[`tpl_${k}`]);
     for (const k of Object.keys(DEFAULT_SETTINGS.templates_nl)) if (b[`tplnl_${k}`] !== undefined) s.templates_nl[k] = String(b[`tplnl_${k}`]);
     const email = String(b.email || a.email).trim().toLowerCase();
+    let slug = a.slug;
+    if (b.slug !== undefined && !a.is_demo && String(b.slug).trim() !== a.slug) {
+      const chk = slugCheck(b.slug, a.id);
+      if (!chk.ok) return res.redirect('/app/reglages?err=' + encodeURIComponent(chk.msg));
+      slug = chk.slug;
+    }
     const country = U.COUNTRIES[b.country] ? b.country : U.countryOf(a);
     if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Cet e-mail est déjà utilisé par un autre compte.'));
     db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=?, agrement=? WHERE id=?`)
       .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
         (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
-    back(res, '/app/reglages', 'Réglages enregistrés.');
+    if (slug !== a.slug) { db.prepare('UPDATE accounts SET slug=? WHERE id=?').run(slug, a.id); E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`); }
+    back(res, '/app/reglages', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
   });
+  // Adresse du mini-site : libre ou déjà prise ? (vérifiée pendant la saisie dans Réglages)
+  const RESERVED = new Set(['admin', 'app', 'demo', 'api', 'www', 'ouvrago', 'inscription', 'connexion', 'aide', 'support', 'contact', 'test']);
+  function slugCheck(raw, accountId) {
+    const slug = U.slugify(raw);
+    if (slug.length < 3 || slug === 'artisan') return { ok: false, slug, msg: 'Adresse trop courte : 3 caractères minimum.' };
+    if (RESERVED.has(slug)) return { ok: false, slug, msg: `« ${slug} » est réservé, choisissez-en une autre.` };
+    if (db.prepare('SELECT 1 FROM accounts WHERE slug=? AND id<>?').get(slug, accountId)) return { ok: false, slug, msg: `« ${slug} » est déjà prise. Essayez par exemple ${slug}-bruxelles.` };
+    return { ok: true, slug, msg: `« ${slug} » est disponible.` };
+  }
+  r.get('/adresse-dispo', (req, res) => { const c = slugCheck(req.query.v, req.account.id); res.json(c.slug === req.account.slug ? { ok: true, slug: c.slug, msg: "C'est votre adresse actuelle." } : c); });
   r.post('/mot-de-passe', (req, res) => {
     if (req.account.is_demo) return res.redirect('/app/reglages?err=' + encodeURIComponent('Pas de mot de passe sur un compte de démonstration.'));
     if (String(req.body.password || '').length < 8) return res.redirect('/app/reglages?err=' + encodeURIComponent('8 caractères minimum.'));
