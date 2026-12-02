@@ -151,6 +151,70 @@ test('appli installable + notification envoyée au téléphone à chaque nouvell
   assert.match(sent[0].payload.url, /^\/app\/demandes\/\d+$/);
 });
 
+test('appli mobile : manifeste complet, service worker sans cache HTTP, page hors connexion, encart, session glissante, devis ouvert', async (t) => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const webpush = require('web-push');
+  const sent = [];
+  const orig = webpush.sendNotification;
+  webpush.sendNotification = async (sub, payload) => { sent.push(JSON.parse(payload)); return {}; };
+  t.after(() => { webpush.sendNotification = orig; });
+  const s = await boot();
+  t.after(() => s.server.close());
+  // Manifeste : tout ce qu'Android et iPhone demandent pour proposer l'installation.
+  let r = await s.req('/manifest.webmanifest');
+  assert.match(r.headers.get('content-type'), /manifest\+json/);
+  const m = JSON.parse(r.text);
+  assert.equal(m.display, 'standalone');
+  assert.ok(m.id && m.start_url.startsWith('/app'));
+  assert.ok(m.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+  assert.ok(m.icons.some((i) => i.sizes === '192x192'));
+  for (const f of [...m.icons, ...m.screenshots]) {
+    const file = path.join(__dirname, '..', 'public', f.src);
+    assert.ok(fs.existsSync(file), f.src);
+    if (f.type === 'image/png') {
+      const b = fs.readFileSync(file);
+      assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, f.sizes, f.src);
+    }
+  }
+  assert.ok(m.screenshots.some((x) => x.form_factor === 'narrow') && m.screenshots.some((x) => x.form_factor === 'wide'));
+  r = await s.req('/sw.js');
+  assert.equal(r.headers.get('cache-control'), 'no-cache');
+  for (const f of r.text.match(/SHELL = (\[.*\])/)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1))) assert.equal((await s.req(f)).status, 200, f);
+  r = await s.req('/offline.html');
+  assert.match(r.text, /Pas de connexion/);
+  assert.match((await s.req('/connexion')).text, /serviceWorker\.register/);
+
+  await s.login('admin@test.be', 'admin-secret');
+  r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Peeters', email: 'peeters@test.be', country: 'BE' } });
+  await s.login('peeters@test.be', new URL(r.location, s.base).searchParams.get('pw'));
+  r = await s.req('/app');
+  assert.match(r.text, /id="pwa-nudge"/);
+  assert.match(r.text, /viewport-fit=cover/);
+  assert.match((await s.req('/app/appli')).text, /Sur l'écran d'accueil/);
+
+  // Session glissante : proche de l'expiration, elle est prolongée de 30 jours.
+  const acc = s.db.prepare("SELECT * FROM accounts WHERE email='peeters@test.be'").get();
+  const sess = s.db.prepare('SELECT * FROM sessions WHERE account_id=?').get(acc.id);
+  s.db.prepare('UPDATE sessions SET expires_at=? WHERE id=?').run(U.iso(U.addDays(new Date(), 5)), sess.id);
+  r = await s.req('/app');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('set-cookie') || '', /Max-Age=2592000/);
+  assert.ok(s.db.prepare('SELECT expires_at FROM sessions WHERE id=?').get(sess.id).expires_at > U.iso(U.addDays(new Date(), 29)));
+
+  // Le client ouvre le devis pour la première fois : notification sur le téléphone (une seule fois).
+  await s.req('/app/push/abonner', { method: 'POST', json: { endpoint: 'https://push.exemple/xyz', keys: { p256dh: 'cle', auth: 'auth' } }, headers: { origin: s.base } });
+  const E = require('../src/engine');
+  const leadId = E.createLead(s.db, acc, { first_name: 'Sofie', last_name: 'Janssens', phone: '0478 22 33 44', work_type: 'Fuite' }, { notify: false, confirm: false }).id ?? s.db.prepare('SELECT id FROM leads WHERE account_id=?').get(acc.id).id;
+  s.db.prepare("UPDATE leads SET quote_ref='D-2026-001', quote_amount=850, quote_sent_at=? WHERE id=?").run(U.iso(new Date()), leadId);
+  sent.length = 0;
+  E.quoteViewed(s.db, E.getLead(s.db, leadId));
+  E.quoteViewed(s.db, E.getLead(s.db, leadId));
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].title, /Sofie Janssens vient d'ouvrir votre devis/);
+  assert.equal(sent[0].url, `/app/demandes/${leadId}`);
+});
+
 test('le client réserve un créneau de visite dans le formulaire ; le créneau disparaît ; rappel la veille', async (t) => {
   const s = await boot();
   t.after(() => s.server.close());

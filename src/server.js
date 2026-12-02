@@ -22,7 +22,11 @@ function createApp(db) {
   });
   app.use(express.urlencoded({ extended: false, limit: '200kb' }));
   app.use(express.json({ limit: '200kb' }));
-  app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  app.use(express.static(path.join(__dirname, '..', 'public'), {
+    maxAge: '1h',
+    // Le service worker et le manifeste doivent être relus à chaque visite pour que les mises à jour arrivent vite.
+    setHeaders: (res, file) => { if (/(sw\.js|manifest\.webmanifest|offline\.html)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
+  }));
   app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); next(); });
   app.use(A.loadSession(db));
 

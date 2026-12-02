@@ -1,20 +1,33 @@
 {
+  "id": "/app",
   "name": "Ouvrago",
   "short_name": "Ouvrago",
-  "description": "Vos demandes, devis et relances, dans votre poche.",
+  "description": "Vos demandes, devis, relances et rendez-vous, dans votre poche. Une notification à chaque nouvelle demande.",
   "lang": "fr",
-  "start_url": "/app",
+  "dir": "ltr",
+  "start_url": "/app?source=appli",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f7f9",
-  "theme_color": "#2b54d4",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "categories": ["business", "productivity"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/mobile-accueil.png", "sizes": "780x1328", "type": "image/png", "form_factor": "narrow", "label": "Tableau de bord : les demandes à traiter et les prochaines visites" },
+    { "src": "/screenshots/mobile-demandes.png", "sizes": "780x1328", "type": "image/png", "form_factor": "narrow", "label": "Demandes et devis, avec les relances automatiques" },
+    { "src": "/screenshots/mobile-agenda.png", "sizes": "780x1328", "type": "image/png", "form_factor": "narrow", "label": "Agenda des visites et des chantiers" },
+    { "src": "/screenshots/ordinateur-accueil.png", "sizes": "1440x900", "type": "image/png", "form_factor": "wide", "label": "Tableau de bord Ouvrago sur ordinateur" }
   ],
   "shortcuts": [
-    { "name": "Demandes & devis", "url": "/app/demandes" },
-    { "name": "Ajouter un devis", "url": "/app/demandes/nouvelle" }
+    { "name": "Nouvelle demande", "short_name": "Nouvelle", "url": "/app/demandes/nouvelle", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Demandes & devis", "short_name": "Demandes", "url": "/app/demandes", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Agenda", "url": "/app/agenda", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
