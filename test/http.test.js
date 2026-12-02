@@ -275,9 +275,13 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.match(r.text, /Essentiel/);
   assert.match(r.text, /79 €/);
   assert.match(r.text, /490 €/);
-  const form = { plan: 'essentiel', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE' };
+  const form = { plan: 'essentiel', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123.456.789' };
+  r = await s.req('/inscription', { method: 'POST', form });
+  assert.match(r.text, /\(BCE\) semble incorrect/); // 0123.456.789 : clé de contrôle fausse
+  form.siret = 'BE 0123.456.749';
   r = await s.req('/inscription', { method: 'POST', form });
   assert.match(r.text, /Merci, c'est noté/);
+  assert.equal(s.db.prepare("SELECT siret FROM accounts WHERE email='ali@thermo.be'").get().siret, '0123.456.749');
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'essentiel'); assert.equal(a.monthly_price, 79); assert.equal(a.setup_fee, 290);
   assert.ok(s.db.prepare("SELECT 1 FROM messages WHERE subject LIKE 'Nouvelle inscription%'").get());
@@ -295,8 +299,16 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   const Stripe = require('stripe');
   const B = require('../src/billing');
   const real = new Stripe('sk_test_fake');
-  const created = [];
+  const created = [], customers = [], listed = [];
+  const invoices = [
+    { id: 'in_2', number: 'OUV-0002', amount_paid: 12900, created: 1767500000, status_transitions: { paid_at: 1767500000 }, customer_name: 'Thermo Plus', customer_email: 'ali@thermo.be', customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456749' }], invoice_pdf: 'https://pay.stripe.test/in_2/pdf' },
+    { id: 'in_1', number: 'OUV-0001', amount_paid: 61900, created: 1767400000, status_transitions: { paid_at: 1767400000 }, customer_name: 'Thermo Plus', customer_email: 'ali@thermo.be', customer_tax_ids: [{ type: 'eu_vat', value: 'BE0123456749' }], invoice_pdf: 'https://pay.stripe.test/in_1/pdf' },
+    { id: 'in_0', number: 'OUV-0000', amount_paid: 0, created: 1767300000, customer_name: 'Essai gratuit' },
+  ];
+  B._fetchPdf = async (inv) => Buffer.from(`%PDF-1.4 ${inv.number}`);
   B._stripe = {
+    customers: { create: async (p) => { customers.push(p); return { id: 'cus_123' }; } },
+    invoices: { list: async (p) => { listed.push(p); return { data: invoices, has_more: false }; } },
     checkout: { sessions: {
       create: async (p) => { created.push(p); return { url: 'https://checkout.stripe.test/c/pay/cs_test_123' }; },
       retrieve: async (id) => ({ id, status: 'complete', payment_status: 'paid', client_reference_id: String(created[0].client_reference_id), customer: 'cus_123', subscription: 'sub_123' }),
@@ -306,18 +318,27 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   };
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
   const s = await boot();
-  t.after(() => { s.server.close(); B._stripe = null; delete process.env.STRIPE_WEBHOOK_SECRET; });
-  let r = await s.req('/inscription', { method: 'POST', form: { plan: 'complet', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1' } });
+  process.env.INVOICE_ISSUER_BCE = '1012.345.678';
+  t.after(() => { s.server.close(); B._stripe = null; B._fetchPdf = null; delete process.env.STRIPE_WEBHOOK_SECRET; delete process.env.INVOICE_ISSUER_BCE; });
+  let r = await s.req('/inscription', { method: 'POST', form: { plan: 'complet', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123456749' } });
   assert.equal(r.status, 303);
   assert.match(r.location, /checkout\.stripe\.test/);
+  // Client Stripe créé avant le paiement : n° de TVA (pour Peppol), mention de franchise et BCE d'Ouvrago sur chaque facture
+  assert.equal(customers.length, 1);
+  assert.deepEqual(customers[0].tax_id_data, [{ type: 'eu_vat', value: 'BE0123456749' }]);
+  assert.match(customers[0].invoice_settings.footer, /Régime particulier de franchise des petites entreprises/);
+  assert.deepEqual(customers[0].invoice_settings.custom_fields, [{ name: "N° d'entreprise Ouvrago", value: '1012.345.678' }]);
   const p = created[0];
   assert.equal(p.mode, 'subscription');
+  assert.equal(p.customer, 'cus_123'); assert.equal(p.customer_email, undefined); assert.equal(p.billing_address_collection, 'required');
   assert.deepEqual(p.line_items.map((l) => [l.price_data.unit_amount, !!l.price_data.recurring]), [[12900, true], [49000, false]]);
   let a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.equal(a.active, 0);
   // Connexion avant d'avoir payé -> renvoyé vers le paiement
   r = await s.login('ali@thermo.be', 'motdepasse1');
   assert.match(r.location, /checkout\.stripe\.test/);
+  assert.equal(customers.length, 1); // pas de second client Stripe en reprenant le paiement
+  assert.equal(created[1].customer, 'cus_123');
   // Retour de Stripe
   r = await s.req('/inscription/merci?session_id=cs_test_123');
   assert.match(r.location, /^\/app\?ok=/);
@@ -334,9 +355,43 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   assert.equal(await post({ type: 'invoice.payment_failed', data: { object: { subscription: 'sub_123', customer: 'cus_123' } } }, 't=1,v1=faux'), 400); // fausse signature
   assert.equal(await post({ type: 'invoice.payment_failed', data: { object: { subscription: 'sub_123', customer: 'cus_123' } } }), 200);
   assert.equal(s.db.prepare('SELECT billing_status FROM accounts WHERE id=?').get(a.id).billing_status, 'impaye');
+  // Facture payée : copie envoyée à l'administrateur
+  assert.equal(await post({ type: 'invoice.paid', data: { object: { subscription: 'sub_123', customer: 'cus_123', number: 'OUV-0002', amount_paid: 12900, invoice_pdf: 'https://pay.stripe.test/in_2/pdf' } } }), 200);
+  const copy = s.db.prepare("SELECT * FROM messages WHERE subject LIKE 'Facture Ouvrago%' AND channel='email'").get();
+  assert.ok(copy); assert.match(copy.subject, /OUV-0002 : Thermo Plus/); assert.match(copy.body, /129,00 €/); assert.match(copy.body, /in_2\/pdf/);
+  assert.equal(s.db.prepare('SELECT billing_status FROM accounts WHERE id=?').get(a.id).billing_status, 'actif');
   await post({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_123', customer: 'cus_123', status: 'canceled' } } });
   a = s.db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'resilie');
+  // Dossier des factures (administration)
+  s.resetCookie();
+  assert.equal((await s.req('/admin/factures')).status, 302); // non connecté
+  await s.login('admin@test.be', 'admin-secret');
+  r = await s.req('/admin/factures?mois=2026-01');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /OUV-0001/); assert.match(r.text, /OUV-0002/); assert.doesNotMatch(r.text, /OUV-0000/); // facture à 0 € ignorée
+  assert.match(r.text, /748,00 €/);
+  assert.equal(listed[0].status, 'paid'); assert.ok(listed[0].created.lt > listed[0].created.gte);
+  r = await s.req('/admin/factures/csv?mois=2026-01');
+  assert.match(r.headers.get('content-type'), /text\/csv/);
+  assert.match(r.text, /"OUV-0001";"2026-01-03";"Thermo Plus";"ali@thermo.be";"BE0123456749";"619,00";"Franchise \(0 %\)"/);
+  r = await s.req('/admin/factures/zip?mois=2026-01');
+  assert.equal(r.headers.get('content-type'), 'application/zip');
+  assert.match(r.headers.get('content-disposition'), /factures-ouvrago-2026-01\.zip/);
+  assert.ok(r.text.startsWith('PK')); assert.match(r.text, /OUV-0001_thermo-plus\.pdf/); assert.match(r.text, /%PDF-1\.4 OUV-0002/);
+});
+
+test('numéro d\'entreprise belge (BCE) et fichier ZIP', () => {
+  const B = require('../src/billing');
+  assert.equal(B.normalizeBce('BE 0123.456.749'), 'BE0123456749');
+  assert.equal(B.normalizeBce('123456749'), 'BE0123456749'); // ancien format à 9 chiffres
+  assert.equal(B.normalizeBce('0123.456.789'), null);
+  assert.equal(B.normalizeBce('abc'), null);
+  assert.equal(B.displayBce('BE0123456749'), '0123.456.749');
+  const { zip, crc32 } = require('../src/zip');
+  assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926); // valeur de référence
+  const z = zip([{ name: 'a.pdf', data: Buffer.from('bonjour') }]);
+  assert.equal(z.readUInt32LE(0), 0x04034b50); assert.equal(z.readUInt32LE(z.length - 22), 0x06054b50);
 });
 
 test('Ouvrago multi-métiers : un plombier a son propre formulaire, son mini-site et son délai d\'entretien', async (t) => {
@@ -387,7 +442,7 @@ test('démo par métier et inscription avec choix du métier', async (t) => {
   s.resetCookie();
   r = await s.req('/inscription?metier=couvreur');
   assert.match(r.text, /<option value="couvreur" selected>/);
-  r = await s.req('/inscription', { method: 'POST', form: { plan: 'essentiel', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', password: 'motdepasse1', cgv: '1' } });
+  r = await s.req('/inscription', { method: 'POST', form: { plan: 'essentiel', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', siret: '0456789034', password: 'motdepasse1', cgv: '1' } });
   assert.equal(s.db.prepare("SELECT trade FROM accounts WHERE email='leroy@test.be'").get().trade, 'couvreur');
 });
 

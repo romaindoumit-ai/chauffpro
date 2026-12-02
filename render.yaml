@@ -37,6 +37,8 @@ services:
         sync: false          # facultatif : sk_test_… en mode test ; vide = inscriptions « à valider »
       - key: STRIPE_WEBHOOK_SECRET
         sync: false          # whsec_… (Stripe › Développeurs › Webhooks)
+      - key: INVOICE_ISSUER_BCE
+        sync: false          # n° d'entreprise d'Ouvrago, imprimé sur chaque facture (ex. 1012.345.678)
       - key: CGV_URL
         sync: false          # facultatif : lien vers vos conditions générales de vente
       - key: CONTACT_URL

@@ -39,7 +39,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     if (arr.length >= 10) return res.status(429).send(loginPage('Trop de tentatives, réessayez dans 15 minutes.'));
     const a = db.prepare('SELECT * FROM accounts WHERE email=?').get(String(req.body.email || '').trim().toLowerCase());
     if (!a || !U.checkPassword(req.body.password, a.password_hash)) { arr.push(t); attempts.set(key, arr); return res.status(401).send(loginPage('E-mail ou mot de passe incorrect.')); }
-    if (!a.active && a.billing_status === 'en_attente_paiement' && require('./billing').enabled()) return require('./billing').checkoutUrl(a).then((u) => res.redirect(303, u)).catch(() => res.status(503).send(loginPage('Paiement indisponible pour le moment, réessayez dans un instant.')));
+    if (!a.active && a.billing_status === 'en_attente_paiement' && require('./billing').enabled()) return require('./billing').checkoutUrl(db, a).then((u) => res.redirect(303, u)).catch(() => res.status(503).send(loginPage('Paiement indisponible pour le moment, réessayez dans un instant.')));
     if (!a.active && a.billing_status === 'a_valider') return res.status(403).send(loginPage('Votre inscription est bien reçue : nous vous appelons très vite pour activer votre compte.'));
     if (!a.active) return res.status(403).send(loginPage('Compte suspendu. Contactez votre prestataire.'));
     A.createSession(db, res, a.id);

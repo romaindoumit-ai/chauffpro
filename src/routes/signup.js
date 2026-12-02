@@ -28,13 +28,14 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <h2>Votre entreprise</h2>
 <div class="row"><div><label>Nom de l'entreprise *</label><input name="company_name" required value="${v('company_name')}"></div><div><label>Votre nom *</label><input name="owner_name" required autocomplete="name" value="${v('owner_name')}"></div></div>
 <div class="row"><div><label>E-mail *</label><input name="email" type="email" required autocomplete="email" value="${v('email')}"></div><div><label>Mobile *</label><input name="phone" type="tel" required autocomplete="tel" placeholder="${U.C(null).mobileExample}" value="${v('phone')}"></div></div>
+<label>Numéro d'entreprise (BCE / TVA) *</label><input name="siret" inputmode="text" placeholder="BE 0123.456.789" value="${v('siret')}"><div class="small muted" style="margin-top:-6px;margin-bottom:10px">Il figure sur vos factures. Il nous sert à vous envoyer les factures Ouvrago par Peppol (facturation électronique obligatoire entre entreprises).</div>
 <label>Votre métier *</label><select name="trade" required>${TR.tradeOptions(values.trade)}</select>
 <div class="row"><div><label>Commune</label><input name="city" value="${v('city')}"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${(values.country || U.DEFAULT_COUNTRY()) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div></div>
 <label>Mot de passe * (8 caractères minimum)</label><input name="password" type="password" minlength="8" required autocomplete="new-password">
 <input class="hp" name="website" tabindex="-1" autocomplete="off">
 <label class="chk"><input type="checkbox" name="cgv" value="1" required> J'accepte les ${process.env.CGV_URL ? `<a href="${U.esc(process.env.CGV_URL)}" target="_blank" rel="noopener">conditions générales de vente</a>` : 'conditions générales de vente'} et le traitement de mes données pour la gestion de mon compte.</label>
 <p><button class="btn" style="width:100%">${B.enabled() ? 'Continuer vers le paiement' : 'Créer mon compte'}</button></p>${noPay}
-<p class="small muted">Prix hors TVA.</p></form></div>`);
+<p class="small muted">Prix hors TVA. Ouvrago est soumis au régime de la franchise TVA : aucune TVA n'est ajoutée. Une facture vous est envoyée automatiquement après chaque paiement.</p></form></div>`);
   }
 
   r.get('/inscription', (req, res) => res.send(page({ plan: req.query.formule, trade: req.query.metier })));
@@ -47,13 +48,15 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
       const country = U.COUNTRIES[b.country] ? b.country : U.DEFAULT_COUNTRY();
       let error = '';
       if (!b.company_name || !b.owner_name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) error = 'Merci de remplir tous les champs obligatoires.';
+      else if (country === 'BE' && !B.normalizeBce(b.siret)) error = "Le numéro d'entreprise (BCE) semble incorrect. Il compte 10 chiffres, par exemple 0123.456.789.";
+      else if (country !== 'BE' && !String(b.siret || '').trim()) error = "Merci d'indiquer votre numéro d'entreprise.";
       else if (!U.normalizePhone(b.phone, country)) error = 'Le numéro de mobile semble incorrect.';
       else if (String(b.password || '').length < 8) error = 'Le mot de passe doit faire au moins 8 caractères.';
       else if (!b.cgv) error = 'Merci d\'accepter les conditions générales.';
       else if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) error = 'Un compte existe déjà avec cet e-mail. Connectez-vous ou contactez-nous.';
       if (error) return res.status(400).send(page(b, error));
       const a = B.createAccount(db, { ...b, email, country, active: 0, billing_status: B.enabled() ? 'en_attente_paiement' : 'a_valider' });
-      if (B.enabled()) return res.redirect(303, await B.checkoutUrl(a));
+      if (B.enabled()) return res.redirect(303, await B.checkoutUrl(db, a));
       B.notifyAdmin(db, `Nouvelle inscription à valider : ${a.company_name}`, `${a.company_name} (${a.owner_name}, ${a.email}, ${U.displayPhone(a.phone)}) s'est inscrit en formule ${B.PLANS[a.plan].name}. Validez le compte dans l'administration.`);
       res.send(publicLayout('Inscription reçue', `<div class="card" style="max-width:560px;margin:40px auto"><h1>✅ Merci, c'est noté !</h1><p>Nous vous appelons très vite pour mettre votre compte en place ensemble (environ 20 minutes). Vous recevrez ensuite l'accès à votre espace.</p><p><a href="/demo">En attendant, découvrez la démo</a></p></div>`));
     } catch (e) { next(e); }

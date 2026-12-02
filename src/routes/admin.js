@@ -38,6 +38,50 @@ ${fails ? `<div class="banner" style="margin-top:12px">⚠ ${fails} envoi(s) en 
 <label>Lien avis Google</label><input name="google_review_url">
 <p><button class="btn">Créer le compte</button></p></form></div>`, 'admin'));
   });
+  // ---------- Factures Ouvrago (celles que Stripe crée à chaque paiement) ----------
+  const monthOf = (q) => (/^\d{4}-\d{2}$/.test(q || '') ? q : E.currentMonth());
+  const shift = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const secs = (ym) => E.monthRange(ym).map((d) => Math.floor(d.getTime() / 1000));
+  const fileName = (inv) => `${String(inv.number || inv.id).replace(/[^\w.-]+/g, '-')}_${U.slugify(inv.customer_name || 'client')}.pdf`;
+  r.get('/factures', async (req, res, next) => {
+    try {
+      const ym = monthOf(req.query.mois);
+      const nav = `<p><a class="btn sm sec" href="/admin/factures?mois=${shift(ym, -1)}">← Mois précédent</a> <b style="margin:0 10px">${U.esc(ym)}</b> <a class="btn sm sec" href="/admin/factures?mois=${shift(ym, 1)}">Mois suivant →</a></p>`;
+      if (!B.enabled()) return res.send(appLayout(req, 'Factures', `<h1>Factures Ouvrago</h1><div class="card muted">Stripe n'est pas encore branché (STRIPE_SECRET_KEY vide). Dès qu'il l'est, chaque paiement d'un artisan crée sa facture et elle apparaît ici.</div>`, 'factures'));
+      const [from, to] = secs(ym);
+      const list = await B.paidInvoices(from, to);
+      const total = list.reduce((s, x) => s + x.amount_paid, 0);
+      const rows = list.map((x) => `<tr><td>${U.esc(x.number || x.id)}</td><td>${U.esc(new Date(((x.status_transitions && x.status_transitions.paid_at) || x.created) * 1000).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels' }))}</td><td>${U.esc(x.customer_name || x.customer_email || '')}</td><td style="text-align:right">${B.euros(x.amount_paid)}</td><td>${x.invoice_pdf ? `<a href="${U.esc(x.invoice_pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</td></tr>`).join('');
+      res.send(appLayout(req, 'Factures', `<h1>Factures Ouvrago</h1>
+<p class="muted">Une facture est créée automatiquement par Stripe à chaque paiement (mise en place et abonnement), avec la mention de franchise TVA. ${B.testMode() ? '<b>Mode test : ce ne sont pas de vraies factures.</b>' : ''}</p>${nav}
+<div class="grid g4"><div class="card kpi"><div class="v">${list.length}</div><div class="l">factures payées</div></div><div class="card kpi"><div class="v">${B.euros(total)}</div><div class="l">encaissé ce mois</div></div></div>
+${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Télécharger les ${list.length} PDF (ZIP)</a> <a class="btn sec" href="/admin/factures/csv?mois=${ym}">Liste pour le comptable (CSV)</a></p>
+<table><tr><th>N°</th><th>Payée le</th><th>Client</th><th style="text-align:right">Montant</th><th></th></tr>${rows}</table>` : '<div class="card muted">Aucune facture payée ce mois-ci.</div>'}`, 'factures'));
+    } catch (e) { next(e); }
+  });
+  r.get('/factures/zip', async (req, res, next) => {
+    try {
+      if (!B.enabled()) return res.redirect('/admin/factures');
+      const ym = monthOf(req.query.mois), [from, to] = secs(ym);
+      const list = (await B.paidInvoices(from, to)).filter((x) => x.invoice_pdf);
+      const files = [];
+      for (const inv of list) files.push({ name: fileName(inv), data: await B.invoicePdf(inv) });
+      res.set('content-type', 'application/zip').set('content-disposition', `attachment; filename="factures-ouvrago-${ym}.zip"`).send(require('../zip').zip(files));
+    } catch (e) { next(e); }
+  });
+  r.get('/factures/csv', async (req, res, next) => {
+    try {
+      if (!B.enabled()) return res.redirect('/admin/factures');
+      const ym = monthOf(req.query.mois), [from, to] = secs(ym);
+      const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const lines = [['Numéro', 'Date de paiement', 'Client', 'E-mail', 'N° TVA client', 'Montant (€)', 'TVA', 'PDF'].map(q).join(';')];
+      for (const x of await B.paidInvoices(from, to)) {
+        const vat = (x.customer_tax_ids || []).map((t) => t.value).join(' ');
+        lines.push([x.number || x.id, new Date(((x.status_transitions && x.status_transitions.paid_at) || x.created) * 1000).toISOString().slice(0, 10), x.customer_name || '', x.customer_email || '', vat, (x.amount_paid / 100).toFixed(2).replace('.', ','), 'Franchise (0 %)', x.invoice_pdf || ''].map(q).join(';'));
+      }
+      res.set('content-type', 'text/csv; charset=utf-8').set('content-disposition', `attachment; filename="factures-ouvrago-${ym}.csv"`).send('﻿' + lines.join('\r\n'));
+    } catch (e) { next(e); }
+  });
   r.post('/comptes', (req, res) => {
     const b = req.body;
     const email = String(b.email || '').trim().toLowerCase();
