@@ -19,12 +19,10 @@ function quoteHead(a, lead, lang) {
 }
 
 // Anti-abus simple : 8 envois par IP et par heure
-const hits = new Map();
-function limited(ip) {
-  const t = Date.now(), arr = (hits.get(ip) || []).filter((x) => t - x < 3600000);
-  arr.push(t); hits.set(ip, arr);
-  return arr.length > 8;
-}
+const hits = require('../security').limiter({ windowMs: 3600000, max: 8 });
+const limited = (ip) => hits.hit(ip);
+// Agenda en ligne externe de l'artisan : seulement une vraie adresse https (pas de lien piégé).
+const safeHttps = (u) => /^https:\/\/[^\s<>"']+$/i.test(String(u || '').trim());
 
 module.exports = (db) => {
   const r = express.Router();
@@ -151,10 +149,12 @@ ${a.google_review_url ? `<p><a href="${U.esc(a.google_review_url)}" target="_bla
 
   // ---- Prise de RDV (lien envoyé après un appel manqué ou un rappel d'entretien) ----
   r.get('/rdv/:slug', (req, res) => {
-    const lead = req.query.l ? byToken(req.query.l) : null;
+    const a0 = bySlug(req.params.slug);
+    const lead0 = req.query.l ? byToken(req.query.l) : null;
+    const lead = lead0 && a0 && lead0.account_id === a0.id ? lead0 : null; // jamais la fiche d'un client d'un autre artisan
     const lang = I.pickLang(req, req.query.lang ? null : lead && lead.lang);
-    const a = bySlug(req.params.slug); if (!a) return notFound(res, lang);
-    if (a.booking_url) return res.redirect(a.booking_url);
+    const a = a0; if (!a) return notFound(res, lang);
+    if (a.booking_url && safeHttps(a.booking_url)) return res.redirect(a.booking_url.trim());
     const t = I.t(lang);
     // Ancien client qui revient (rappel d'entretien) : on pré-sélectionne l'entretien adapté.
     const pre = lead && lead.status === 'termine' ? (/pompe|clim/i.test(lead.work_type || '') ? 'Entretien ou dépannage pompe à chaleur' : 'Entretien ou dépannage chaudière') : '';
@@ -184,9 +184,10 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     const slot = visit ? V.label(visit, a) : b.day ? `${b.day} · ${b.slot || ''}` : 'Rappelez-moi dès que possible';
     const existing = b.l ? byToken(b.l) : null;
     const closed = existing && ['termine', 'accepte', 'refuse', 'perdu'].includes(existing.status);
+    let created = null;
     if (existing && existing.account_id === a.id && closed) {
       // Ancien client (ex. rappel d'entretien) : nouvelle fiche, l'historique du chantier précédent reste intact.
-      E.createLead(db, a, { ...b, phone, lang, email: existing.email, address: existing.address, postal_code: existing.postal_code, last_name: b.last_name || existing.last_name, preferred_slot: slot, visit_at: visit, consent: 1 }, { source: 'rdv' });
+      created = E.createLead(db, a, { ...b, phone, lang, email: existing.email, address: existing.address, postal_code: existing.postal_code, last_name: b.last_name || existing.last_name, preferred_slot: slot, visit_at: visit, consent: 1 }, { source: 'rdv' });
     } else if (existing && existing.account_id === a.id) {
       E.updateLead(db, existing.id, { first_name: b.first_name, last_name: b.last_name || '', city: b.city || '', work_type: b.work_type, message: b.message || '', preferred_slot: slot, consent: 1, source: 'rdv', lang });
       E.logEvent(db, a.id, existing.id, 'rdv', `Demande de RDV : ${slot}`);
@@ -194,9 +195,10 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
       const who = `${b.first_name} ${b.last_name || ''}`.trim();
       E.notifyArtisan(db, a, existing.id, `📅 ${visit ? 'Visite réservée' : 'Demande de RDV'} : ${who}`, `${who} (${U.displayPhone(phone)}, ${b.city}) demande un RDV : ${slot}.\nBesoin : ${b.work_type}\n${b.message || ''}`.trim());
     } else {
-      E.createLead(db, a, { ...b, phone, lang, preferred_slot: slot, visit_at: visit, consent: 1 }, { source: 'rdv' });
+      created = E.createLead(db, a, { ...b, phone, lang, preferred_slot: slot, visit_at: visit, consent: 1 }, { source: 'rdv' });
     }
-    const after = existing && existing.account_id === a.id && !closed ? existing : db.prepare('SELECT * FROM leads WHERE account_id=? ORDER BY id DESC LIMIT 1').get(a.id);
+    // Page de remerciement : toujours la fiche de CE client (jamais celle d'un autre).
+    const after = created || existing;
     res.redirect(`/f/${a.slug}/merci${after ? `?l=${after.token}` : '?x=1'}${lang === 'nl' ? '&lang=nl' : ''}`);
   });
 
@@ -239,7 +241,7 @@ ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone
       E.logEvent(db, a.id, lead.id, 'avis', 'Le client a ouvert le lien d\'avis Google');
       db.prepare(`UPDATE messages SET status='annule', error='avis déjà cliqué' WHERE lead_id=? AND kind='avis_relance' AND status='en_attente'`).run(lead.id);
     }
-    if (a.google_review_url) return res.redirect(a.google_review_url);
+    if (safeHttps(a.google_review_url)) return res.redirect(a.google_review_url.trim());
     const t = I.t(lead.lang);
     res.send(publicLayout(t('thanks'), `<div class="card"><h1>${t('thanks')}</h1></div>`, { lang: lead.lang }));
   });

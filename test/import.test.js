@@ -143,7 +143,7 @@ test("parcours : envoi du fichier, colonnes, aperçu avec doublons, import sans 
   };
   await req('/connexion', { method: 'POST', form: { email: 'admin@test.be', password: 'admin-secret' } });
   let r = await req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', country: 'BE' } });
-  const pw = new URL(r.location, base).searchParams.get('pw');
+  const pw = (await req(r.location)).text.match(/mot de passe <b>([^<]+)<\/b>/)[1];
   await req('/connexion', { method: 'POST', form: { email: 'dubois@test.be', password: pw } });
   const acc = db.prepare("SELECT * FROM accounts WHERE email='dubois@test.be'").get();
 

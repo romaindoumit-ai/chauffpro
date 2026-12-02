@@ -17,8 +17,10 @@ function vapid(db) {
 }
 const publicKey = (db) => vapid(db).publicKey;
 
+// Seuls les vrais services de notification (Google, Apple, Mozilla, Microsoft) : le serveur n'appelle jamais une adresse choisie par un tiers.
+const PUSH_HOST = /^https:\/\/([a-z0-9-]+\.)*(fcm\.googleapis\.com|android\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)(:\d+)?\//i;
 function subscribe(db, accountId, sub) {
-  if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return false;
+  if (!sub || typeof sub.endpoint !== 'string' || !PUSH_HOST.test(sub.endpoint) || sub.endpoint.length > 1000 || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return false;
   db.prepare('DELETE FROM push_subs WHERE endpoint=?').run(sub.endpoint);
   db.prepare('INSERT INTO push_subs (account_id, endpoint, p256dh, auth, created_at) VALUES (?,?,?,?,?)').run(accountId, sub.endpoint, String(sub.keys.p256dh), String(sub.keys.auth), U.iso(new Date()));
   return true;

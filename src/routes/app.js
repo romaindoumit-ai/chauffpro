@@ -562,7 +562,7 @@ ${Object.keys(T).filter((k) => k !== 'appel_vocal').map((k) => tpl(k, k.replace(
 ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g, ' ')} (NL)</label>${k.endsWith('_subject') ? `<input name="tplnl_${k}" value="${U.esc(s.templates_nl[k])}">` : `<textarea name="tplnl_${k}" rows="${k.endsWith('_sms') ? 3 : 6}">${U.esc(s.templates_nl[k])}</textarea>`}`).join('')}</details></div></div>
 <p><button class="btn">Enregistrer les réglages</button></p></form>
 <form id="avis-test" method="post" action="/app/reglages/avis-test"></form>
-<div class="card" style="max-width:480px;margin-top:14px"><h3>Mot de passe</h3><form method="post" action="/app/mot-de-passe"><label>Nouveau mot de passe</label><input type="password" name="password" minlength="8" required><p><button class="btn sec">Changer</button></p></form></div>`, 'reglages'));
+<div class="card" style="max-width:480px;margin-top:14px"><h3>Mot de passe</h3><form method="post" action="/app/mot-de-passe"><label>Mot de passe actuel</label><input type="password" name="current" required autocomplete="current-password"><label>Nouveau mot de passe (10 caractères minimum)</label><input type="password" name="password" minlength="10" required autocomplete="new-password"><p class="small muted">Vos autres appareils seront déconnectés.</p><p><button class="btn sec">Changer</button></p></form></div>`, 'reglages'));
   });
   r.post('/reglages', (req, res) => {
     const a = req.account, b = req.body, s = E.settingsOf(a);
@@ -592,11 +592,13 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     }
     const reviewUrl = (b.google_review_url || '').trim();
     if (reviewUrl && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(reviewUrl)) return res.redirect('/app/reglages?err=' + encodeURIComponent("Le lien d'avis Google doit commencer par https:// (copiez-le depuis « Demander des avis » sur Google)."));
+    const bookingUrl = (b.booking_url || '').trim();
+    if (bookingUrl && !/^https:\/\/[^\s<>"']+\.[^\s<>"']+$/i.test(bookingUrl)) return res.redirect('/app/reglages?err=' + encodeURIComponent("Le lien de votre agenda en ligne doit commencer par https://"));
     const country = U.COUNTRIES[b.country] ? b.country : U.countryOf(a);
     if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Cet e-mail est déjà utilisé par un autre compte.'));
     db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=?, agrement=? WHERE id=?`)
       .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
-        reviewUrl, (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
+        reviewUrl, bookingUrl, b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
     if (b.trades_extra_sent) db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra(b.trades_extra, TR.tradeKey(b.trade || a.trade)), a.id);
     if (slug !== a.slug) { db.prepare('UPDATE accounts SET slug=? WHERE id=?').run(slug, a.id); E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`); }
     back(res, '/app/reglages', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
@@ -622,9 +624,14 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
   });
   r.post('/mot-de-passe', (req, res) => {
     if (req.account.is_demo) return res.redirect('/app/reglages?err=' + encodeURIComponent('Pas de mot de passe sur un compte de démonstration.'));
-    if (String(req.body.password || '').length < 8) return res.redirect('/app/reglages?err=' + encodeURIComponent('8 caractères minimum.'));
-    db.prepare('UPDATE accounts SET password_hash=? WHERE id=?').run(U.hashPassword(req.body.password), req.account.id);
-    back(res, '/app/reglages', 'Mot de passe modifié.');
+    if (!U.checkPassword(String(req.body.current || ''), req.account.password_hash)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Mot de passe actuel incorrect.'));
+    const pw = String(req.body.password || '');
+    if (pw.length < 10) return res.redirect('/app/reglages?err=' + encodeURIComponent('Le nouveau mot de passe doit faire au moins 10 caractères.'));
+    if (pw.length > 200) return res.redirect('/app/reglages?err=' + encodeURIComponent('Mot de passe trop long (200 caractères maximum).'));
+    db.prepare('UPDATE accounts SET password_hash=? WHERE id=?').run(U.hashPassword(pw), req.account.id);
+    // Les autres appareils (et un éventuel intrus) sont déconnectés ; celui-ci reste connecté.
+    require('../auth').dropOtherSessions(db, req.account.id, req.sessionId);
+    back(res, '/app/reglages', 'Mot de passe modifié. Vos autres appareils ont été déconnectés.');
   });
 
   // ---------- Export CSV (portabilité RGPD) ----------

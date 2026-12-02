@@ -98,7 +98,8 @@ function unzip(buf) {
     files[name] = () => {
       const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
       const data = buf.subarray(start, start + size);
-      return method === 8 ? zlib.inflateRawSync(data) : data;
+      // Limite à la décompression : un faux .xlsx « bombe » ne peut pas saturer la mémoire du serveur.
+      return method === 8 ? zlib.inflateRawSync(data, { maxOutputLength: 40 * 1024 * 1024 }) : data;
     };
     p += 46 + nameLen + extraLen + commentLen;
   }

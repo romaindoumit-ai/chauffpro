@@ -6,8 +6,8 @@ const { publicLayout, APP_NAME } = require('../views');
 const { createSession } = require('../auth');
 const TR = require('../trades');
 
-const hits = new Map();
-const limited = (ip) => { const t = Date.now(), arr = (hits.get(ip) || []).filter((x) => t - x < 3600000); arr.push(t); hits.set(ip, arr); return arr.length > 6; };
+const hits = require('../security').limiter({ windowMs: 3600000, max: 6 });
+const limited = (ip) => hits.hit(ip);
 
 module.exports = (db) => {
   const r = express.Router();
@@ -32,7 +32,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <div class="row"><div><label>Votre métier *</label><select name="trade" required>${TR.tradeOptions(values.trade)}</select></div>
 <div><label>Autre métier (facultatif)</label><select name="trade2"><option value="">Aucun</option>${Object.entries(TR.TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<option value="${k}" ${values.trade2 === k ? 'selected' : ''}>${U.esc(t.label)}</option>`).join('')}</select></div></div>
 <div class="row"><div><label>Commune</label><input name="city" value="${v('city')}"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${(values.country || U.DEFAULT_COUNTRY()) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div></div>
-<label>Mot de passe * (8 caractères minimum)</label><input name="password" type="password" minlength="8" required autocomplete="new-password">
+<label>Mot de passe * (10 caractères minimum)</label><input name="password" type="password" minlength="10" maxlength="200" required autocomplete="new-password">
 <input class="hp" name="website" tabindex="-1" autocomplete="off">
 <label class="chk"><input type="checkbox" name="cgv" value="1" required ${values.cgv ? 'checked' : ''}> <span>J'accepte les <a href="/conditions-generales" target="_blank" rel="noopener">conditions générales d'abonnement</a> et j'ai lu la <a href="/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</span></label>
 <p><button class="btn" style="width:100%">${B.enabled() ? 'Continuer vers le paiement' : 'Créer mon compte'}</button></p>${noPay}

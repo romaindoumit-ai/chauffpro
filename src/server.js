@@ -7,11 +7,13 @@ const A = require('./auth');
 const E = require('./engine');
 const U = require('./util');
 const { publicLayout, APP_NAME } = require('./views');
+const S = require('./security');
 
 function createApp(db) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(S.headers);
   // Stripe signe ses messages : il faut le corps brut, avant le décodage JSON.
   app.post('/webhooks/stripe', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
     const B = require('./billing');
@@ -27,7 +29,6 @@ function createApp(db) {
     // Le service worker et le manifeste doivent être relus à chaque visite pour que les mises à jour arrivent vite.
     setHeaders: (res, file) => { if (/(sw\.js|manifest\.webmanifest|offline\.html)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
   }));
-  app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); next(); });
   app.use(A.loadSession(db));
 
   app.get('/health', (req, res) => res.json({ ok: true }));
@@ -36,13 +37,20 @@ function createApp(db) {
   const loginPage = (err = '') => publicLayout(`Connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>${U.esc(APP_NAME())}</h1><p class="muted">Espace artisan</p>
 ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus autocomplete="username"><label>Mot de passe</label><input name="password" type="password" required autocomplete="current-password"><label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px"><input type="checkbox" name="remember" value="1" checked style="width:auto;margin:0"> Rester connecté sur cet appareil</label><p><button class="btn" style="width:100%">Se connecter</button></p></form><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true, legal: true });
   app.get('/connexion', (req, res) => res.send(loginPage()));
-  const attempts = new Map();
-  app.post('/connexion', (req, res) => {
-    const key = req.ip; const t = Date.now();
-    const arr = (attempts.get(key) || []).filter((x) => t - x < 900000);
-    if (arr.length >= 10) return res.status(429).send(loginPage('Trop de tentatives, réessayez dans 15 minutes.'));
-    const a = db.prepare('SELECT * FROM accounts WHERE email=?').get(String(req.body.email || '').trim().toLowerCase());
-    if (!a || !U.checkPassword(req.body.password, a.password_hash)) { arr.push(t); attempts.set(key, arr); return res.status(401).send(loginPage('E-mail ou mot de passe incorrect.')); }
+  // Anti-devinette : 10 essais ratés par connexion internet et 8 par compte, puis 15 minutes d'attente.
+  const byIp = S.limiter({ windowMs: 900000, max: 10 }), byEmail = S.limiter({ windowMs: 900000, max: 8 });
+  const DUMMY = U.hashPassword(U.token(12)); // même temps de réponse que le compte existe ou non
+  app.post('/connexion', A.sameOrigin, (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase().slice(0, 200);
+    if (byIp.blocked(req.ip) || byEmail.blocked(email)) return res.status(429).send(loginPage('Trop de tentatives, réessayez dans 15 minutes.'));
+    const a = db.prepare('SELECT * FROM accounts WHERE email=?').get(email);
+    const ok = U.checkPassword(String(req.body.password || '').slice(0, 200), a ? a.password_hash : DUMMY);
+    if (!a || !ok) {
+      byIp.add(req.ip); byEmail.add(email);
+      if (a && byEmail.blocked(email)) console.warn(`[sécurité] connexion bloquée 15 min pour ${email} (trop d'essais ratés)`);
+      return res.status(401).send(loginPage('E-mail ou mot de passe incorrect.'));
+    }
+    byEmail.reset(email);
     if (!a.active && a.billing_status === 'en_attente_paiement' && require('./billing').enabled()) return require('./billing').checkoutUrl(db, a).then((u) => res.redirect(303, u)).catch(() => res.status(503).send(loginPage('Paiement indisponible pour le moment, réessayez dans un instant.')));
     if (!a.active && a.billing_status === 'a_valider') return res.status(403).send(loginPage('Votre inscription est bien reçue : nous vous appelons très vite pour activer votre compte.'));
     if (!a.active) return res.status(403).send(loginPage('Compte suspendu. Contactez votre prestataire.'));
@@ -50,7 +58,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     res.redirect(a.is_admin ? '/admin' : '/app');
   });
   // ---- Démo en ligne : chaque visiteur reçoit son propre compte fictif (effacé après 24 h) ----
-  const demoHits = new Map();
+  const demoHits = S.limiter({ windowMs: 3600000, max: 10 });
   app.get('/demo', (req, res) => {
     const { head, icon, MARK, TRADE_ICON } = require('./views');
     const TRS = require('./trades');
@@ -69,15 +77,14 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   });
   app.post('/demo', async (req, res, next) => {
     try {
-      const t = Date.now(), arr = (demoHits.get(req.ip) || []).filter((x) => t - x < 3600000);
-      if (arr.length >= 10) return res.status(429).send(publicLayout('Démo', '<div class="card">Trop de démos ouvertes depuis votre connexion. Réessayez dans une heure.</div>'));
-      arr.push(t); demoHits.set(req.ip, arr);
+      if (demoHits.blocked(req.ip)) return res.status(429).send(publicLayout('Démo', '<div class="card">Trop de démos ouvertes depuis votre connexion. Réessayez dans une heure.</div>'));
+      demoHits.add(req.ip);
       const a = await require('./demo').createDemoAccount(db, req.body && req.body.metier);
       A.createSession(db, res, a.id, null, { remember: false });
       res.redirect('/app');
     } catch (e) { next(e); }
   });
-  app.post('/deconnexion', (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
+  app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
   app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/app')(db));

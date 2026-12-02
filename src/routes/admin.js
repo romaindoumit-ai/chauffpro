@@ -40,6 +40,16 @@ module.exports = (db) => {
   const backTo = (req, fallback = '/admin') => { const b = String((req.body && req.body.back) || ''); return /^\/admin(\/comptes\/\d+)?(\?[\w=&%-]*)?$/.test(b) ? b : fallback; };
   const withMsg = (url, k, msg) => `${url}${url.includes('?') ? '&' : '?'}${k}=${encodeURIComponent(msg)}`;
 
+  // Mot de passe provisoire : jamais dans l'adresse de la page (historique, journaux), affiché une seule fois.
+  const creds = new Map();
+  const showCred = (res, email, pw) => {
+    const id = U.token(12);
+    creds.set(id, { email, pw, at: Date.now() });
+    for (const [k, v] of creds) if (Date.now() - v.at > 600000) creds.delete(k);
+    res.redirect(`/admin?identifiants=${id}`);
+  };
+  const takeCred = (id) => { const c = id && creds.get(String(id)); if (c) creds.delete(String(id)); return c && Date.now() - c.at < 600000 ? c : null; };
+
   r.get('/', (req, res) => {
     const today = todayYmd(), ym = today.slice(0, 7);
     const accounts = clients();
@@ -86,11 +96,12 @@ module.exports = (db) => {
       ...late.map(({ a, d }) => `<li><b>${U.esc(a.company_name)}</b> : abonnement à encaisser (${d.days ? `${d.days} j de retard` : "aujourd'hui"}, ${a.monthly_price} €). <a href="/admin/comptes/${a.id}#paiement">Enregistrer le paiement</a></li>`),
       ...(fails ? [`<li>${fails} envoi(s) en échec ces 7 derniers jours : ouvrez les comptes concernés, onglet Messages › Échec.</li>`] : []),
     ];
-    const pw = req.query.pw ? `<div class="flash">Identifiants à transmettre à l'artisan : <b>${U.esc(req.query.email)}</b> / mot de passe <b>${U.esc(req.query.pw)}</b> · connexion sur ${E.BASE()}/connexion</div>` : '';
+    const cred = takeCred(req.query.identifiants);
+    const pw = cred ? `<div class="flash">Identifiants à transmettre à l'artisan : <b>${U.esc(cred.email)}</b> / mot de passe <b>${U.esc(cred.pw)}</b> · connexion sur ${E.BASE()}/connexion<br><span class="small">Affiché une seule fois : notez-le maintenant. L'artisan pourra le changer dans Réglages.</span></div>` : '';
     const kpi = (v, l, sub = '') => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div>${sub ? `<div class="small muted" style="margin-top:4px">${sub}</div>` : ''}</div>`;
     const todayFr = new Date().toLocaleDateString('fr-BE', { ...TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     res.send(appLayout(req, 'Tableau de bord Ouvrago', `<style>.bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:190px;margin-top:14px}.bar{display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}.bs{flex:1;width:100%;max-width:34px;display:flex;flex-direction:column-reverse;justify-content:flex-start;background:var(--surface-2);border-radius:5px;overflow:hidden}.bs i{display:block;width:100%}.bv{font-size:10.5px;color:var(--mut);height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}.bl{font-size:11px;color:var(--mut);margin-top:4px}i.lg{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 8px}.todo li{margin:4px 0}@media (max-width:640px){.bv{display:none}.bars{gap:3px;height:150px}table.clients tr:first-child{display:none}table.clients tr{display:block;padding:10px 0;border-bottom:1px solid var(--line-2)}table.clients td{display:block;border:0;padding:3px 14px}table.clients td>div[style*=flex-end]{justify-content:flex-start!important;margin-top:4px}}</style>
-${pageHead('Tableau de bord', `Vos clients et vos revenus · ${U.esc(todayFr)}`, '<a class="btn sec" href="/admin/factures">Factures Stripe</a> <a class="btn" href="#ajouter">Ajouter un artisan</a>')}${pw}
+${pageHead('Tableau de bord', `Vos clients et vos revenus · ${U.esc(todayFr)}`, '<a class="btn sec" href="/admin/sauvegarde" title="Copie complète de la base (à garder en lieu sûr, chiffrée)">Télécharger une sauvegarde</a> <a class="btn sec" href="/admin/factures">Factures Stripe</a> <a class="btn" href="#ajouter">Ajouter un artisan</a>')}${pw}
 <div class="grid g4">${kpi(actifs.length, 'clients actifs', `${actifs.filter((a) => !viaStripe(a)).length} hors Stripe · ${week} connectés cette semaine`)}${kpi(U.euros(mrr), 'revenu mensuel récurrent', `soit ${U.euros(mrr * 12)} par an`)}${kpi(eur(thisMonth), 'encaissé ce mois-ci')}${kpi(eur(total), 'encaissé depuis le début')}</div>
 <div class="grid g4" style="margin-top:16px">${kpi(signups, 'inscriptions ce mois-ci', `${accounts.length} comptes au total`)}${kpi(waiting.length, 'en attente', 'validation ou paiement')}${kpi(suspended.length, 'suspendus ou résiliés')}${kpi(`${sms} · ${mails}`, 'SMS · e-mails envoyés ce mois')}</div>
 ${todo.length ? `<div class="banner" style="margin-top:16px"><b>À faire</b><ul class="todo" style="margin:6px 0 0;padding-left:18px">${todo.join('')}</ul></div>` : ''}
@@ -196,25 +207,39 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
       res.set('content-type', 'text/csv; charset=utf-8').set('content-disposition', `attachment; filename="factures-ouvrago-${ym}.csv"`).send('﻿' + lines.join('\r\n'));
     } catch (e) { next(e); }
   });
+  // Sauvegarde complète de la base, à télécharger (en plus des copies automatiques du disque Render).
+  // Contient les données de tous les artisans et de leurs clients : à ranger dans un endroit chiffré.
+  r.get('/sauvegarde', (req, res, next) => {
+    const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+    const file = path.join(os.tmpdir(), `ouvrago-${U.token(9)}.db`);
+    try {
+      db.prepare('VACUUM INTO ?').run(file);
+      console.log(`[sécurité] sauvegarde téléchargée par ${(req.realAdmin || req.account).email}`);
+      const name = `ouvrago-sauvegarde-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.db`;
+      res.set('Cache-Control', 'no-store');
+      res.download(file, name, () => fs.rm(file, { force: true }, () => {}));
+    } catch (e) { fs.rm(file, { force: true }, () => {}); next(e); }
+  });
   r.post('/comptes', (req, res) => {
     const b = req.body;
     const email = String(b.email || '').trim().toLowerCase();
     if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) return res.redirect('/admin?err=' + encodeURIComponent('Cet e-mail existe déjà.'));
     let slug = U.slugify(b.company_name), i = 1;
     while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(b.company_name)}-${++i}`;
-    const pw = U.token(6);
+    const pw = U.token(9);
     const country = U.COUNTRIES[b.country] ? b.country : U.DEFAULT_COUNTRY();
     const plan = B.PLANS[b.plan] || B.PLANS.complet;
     const setup = b.setup_fee !== undefined && b.setup_fee !== '' && Number(b.setup_fee) >= 0 ? Math.round(Number(b.setup_fee)) : plan.setup;
     const now = U.iso(new Date());
     db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, google_review_url, monthly_price, webhook_token, created_at, country, plan, setup_fee, trade, activated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(slug, b.company_name, b.owner_name || '', email, U.hashPassword(pw), U.normalizePhone(b.phone, country), b.city || '', b.google_review_url || '', Math.round(+b.monthly_price) || plan.monthly, U.token(), now, country, B.PLANS[b.plan] ? b.plan : 'complet', setup, TR.tradeKey(b.trade), now);
-    res.redirect(`/admin?email=${encodeURIComponent(email)}&pw=${encodeURIComponent(pw)}`);
+    showCred(res, email, pw);
   });
   const adminId = (req) => (req.account.is_admin ? req.account.id : req.adminId);
   r.post('/comptes/:id/connexion', (req, res) => {
     const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a) return res.redirect('/admin');
     db.prepare('DELETE FROM sessions WHERE id=?').run(req.sessionId);
+    console.log(`[sécurité] l'administrateur ouvre le compte de ${a.email}`);
     createSession(db, res, a.id, adminId(req), { remember: false });
     res.redirect('/app');
   });
@@ -240,10 +265,10 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
   });
   r.post('/comptes/:id/mot-de-passe', (req, res) => {
     const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a) return res.redirect('/admin');
-    const pw = U.token(6);
+    const pw = U.token(9);
     db.prepare('UPDATE accounts SET password_hash=? WHERE id=?').run(U.hashPassword(pw), a.id);
     db.prepare('DELETE FROM sessions WHERE account_id=? AND admin_id IS NULL').run(a.id);
-    res.redirect(`/admin?email=${encodeURIComponent(a.email)}&pw=${encodeURIComponent(pw)}`);
+    showCred(res, a.email, pw);
   });
   return r;
 };
