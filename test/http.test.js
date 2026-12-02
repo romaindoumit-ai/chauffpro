@@ -708,3 +708,14 @@ test('plusieurs métiers : électroménager + déménagement dans le formulaire,
   await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Multi', email: 'multi@test.be', trade: 'electromenager', trades_extra_sent: '1' } });
   assert.equal(s.db.prepare('SELECT trades_extra FROM accounts WHERE id=?').get(a.id).trades_extra, '');
 });
+
+test('clé Brevo copiée « emballée » (base64 JSON) : elle est déballée', () => {
+  const P = require('../src/providers');
+  const old = process.env.BREVO_API_KEY;
+  try {
+    process.env.BREVO_API_KEY = Buffer.from(JSON.stringify({ api_key: 'xkeysib-abc-123' })).toString('base64');
+    assert.strictEqual(P.brevoKey(), 'xkeysib-abc-123');
+    process.env.BREVO_API_KEY = ' "xkeysib-def" ';
+    assert.strictEqual(P.brevoKey(), 'xkeysib-def');
+  } finally { if (old === undefined) delete process.env.BREVO_API_KEY; else process.env.BREVO_API_KEY = old; }
+});

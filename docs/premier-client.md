@@ -14,7 +14,7 @@ app.ouvrago.be n'a pas pu être ouvert depuis l'environnement de test : les poin
    (seule la notification de l'appli installée sur le téléphone fonctionne).
    - Créer un compte Brevo, Expéditeurs & domaines › ajouter `ouvrago.be` et copier chez OVH les enregistrements demandés
      (code Brevo en TXT + 2 enregistrements DKIM). SPF et DMARC existants : ne pas les supprimer.
-   - Render › Environment : `BREVO_API_KEY`, `EMAIL_FROM` = `notifications@ouvrago.be` (le nom affiché est celui de l'artisan,
+   - Render › Environment : `BREVO_API_KEY`, `EMAIL_FROM` = `notifications@notif.ouvrago.be` (domaine notif.ouvrago.be authentifié) (le nom affiché est celui de l'artisan,
      les réponses vont à l'adresse de l'artisan).
    - Acheter des crédits SMS Brevo (Belgique). Le nom d'expéditeur SMS (11 caractères max.) se règle dans Réglages de l'artisan.
    - Test : créer une demande avec votre propre mobile et votre e-mail, vérifier la réception (et le dossier spam).
