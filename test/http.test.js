@@ -28,7 +28,9 @@ async function boot() {
     return { status: r.status, location: r.headers.get('location'), text: await r.text(), headers: r.headers };
   };
   const login = (email, password) => req('/connexion', { method: 'POST', form: { email, password, remember: '1' } }); // case « Rester connecté » cochée, comme par défaut
-  return { db, server, req, login, base, resetCookie: () => { cookie = ''; } };
+  // Mot de passe provisoire affiché une seule fois sur /admin (jamais dans l'adresse)
+  const pw = async (r) => { const m = (await req(r.location)).text.match(/mot de passe <b>([^<]+)<\/b>/); return m && m[1].replace(/&#39;/g, "'").replace(/&amp;/g, '&'); };
+  return { db, server, req, login, base, pw, resetCookie: () => { cookie = ''; } };
 }
 
 test('parcours complet : admin crée un artisan belge, un client remplit le formulaire', async (t) => {
@@ -39,7 +41,7 @@ test('parcours complet : admin crée un artisan belge, un client remplit le form
   r = await s.req('/admin');
   assert.match(r.text, /Ajouter un artisan/);
   r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', phone: '0470 11 22 33', country: 'BE' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   assert.ok(pw);
   const acc = s.db.prepare("SELECT * FROM accounts WHERE email='dubois@test.be'").get();
   assert.equal(acc.country, 'BE');
@@ -100,7 +102,7 @@ test("ancien client ajouté à la main -> rappel d'entretien ; il reprend RDV ->
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', country: 'BE' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   await s.login('dubois@test.be', pw);
   r = await s.req('/app/demandes', { method: 'POST', form: { first_name: 'Jan', phone: '0478 11 22 33', work_type: 'Remplacement de chaudière', last_service: '2025-12-10', consent: '1' } });
   assert.match(decodeURIComponent(r.location), /rappel d'entretien est programmé/);
@@ -132,7 +134,7 @@ test('appli installable + notification envoyée au téléphone à chaque nouvell
   assert.equal((await s.req('/sw.js')).status, 200);
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', country: 'BE' } });
-  await s.login('dubois@test.be', new URL(r.location, s.base).searchParams.get('pw'));
+  await s.login('dubois@test.be', await s.pw(r));
   r = await s.req('/app/appli');
   assert.match(r.text, /Activer les notifications/);
   assert.match(r.text, /manifest\.webmanifest/);
@@ -141,7 +143,7 @@ test('appli installable + notification envoyée au téléphone à chaque nouvell
   assert.equal((await s.req('/app/push/cle')).text, key); // clé stable
   r = await s.req('/app/push/abonner', { method: 'POST', json: { endpoint: 'http://pas-https', keys: { p256dh: 'a', auth: 'b' } }, headers: { origin: s.base } });
   assert.equal(JSON.parse(r.text).ok, false);
-  r = await s.req('/app/push/abonner', { method: 'POST', json: { endpoint: 'https://push.exemple/abc', keys: { p256dh: 'cle', auth: 'auth' } }, headers: { origin: s.base } });
+  r = await s.req('/app/push/abonner', { method: 'POST', json: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'cle', auth: 'auth' } }, headers: { origin: s.base } });
   assert.equal(JSON.parse(r.text).ok, true);
   s.resetCookie();
   await s.req('/f/chauffage-dubois', { method: 'POST', form: { work_type: 'Remplacement de chaudière', first_name: 'Lotte', phone: '0478 12 34 56', postal_code: '1050', consent: '1' } });
@@ -186,7 +188,7 @@ test('appli mobile : manifeste complet, service worker sans cache HTTP, page hor
 
   await s.login('admin@test.be', 'admin-secret');
   r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Peeters', email: 'peeters@test.be', country: 'BE' } });
-  await s.login('peeters@test.be', new URL(r.location, s.base).searchParams.get('pw'));
+  await s.login('peeters@test.be', await s.pw(r));
   r = await s.req('/app');
   assert.match(r.text, /id="pwa-nudge"/);
   assert.match(r.text, /viewport-fit=cover/);
@@ -202,7 +204,7 @@ test('appli mobile : manifeste complet, service worker sans cache HTTP, page hor
   assert.ok(s.db.prepare('SELECT expires_at FROM sessions WHERE id=?').get(sess.id).expires_at > U.iso(U.addDays(new Date(), 364)));
 
   // Le client ouvre le devis pour la première fois : notification sur le téléphone (une seule fois).
-  await s.req('/app/push/abonner', { method: 'POST', json: { endpoint: 'https://push.exemple/xyz', keys: { p256dh: 'cle', auth: 'auth' } }, headers: { origin: s.base } });
+  await s.req('/app/push/abonner', { method: 'POST', json: { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', keys: { p256dh: 'cle', auth: 'auth' } }, headers: { origin: s.base } });
   const E = require('../src/engine');
   const leadId = E.createLead(s.db, acc, { first_name: 'Sofie', last_name: 'Janssens', phone: '0478 22 33 44', work_type: 'Fuite' }, { notify: false, confirm: false }).id ?? s.db.prepare('SELECT id FROM leads WHERE account_id=?').get(acc.id).id;
   s.db.prepare("UPDATE leads SET quote_ref='D-2026-001', quote_amount=850, quote_sent_at=? WHERE id=?").run(U.iso(new Date()), leadId);
@@ -220,7 +222,7 @@ test('le client réserve un créneau de visite dans le formulaire ; le créneau 
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', country: 'BE' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   s.resetCookie();
   r = await s.req('/f/chauffage-dubois');
   assert.match(r.text, /Choisissez un créneau pour la visite/);
@@ -260,7 +262,7 @@ test("assistant IA : invisible sans clé, résumé et brouillons avec clé, limi
   t.after(() => { s.server.close(); AI._client = null; });
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', country: 'BE' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   s.resetCookie();
   await s.req('/f/chauffage-dubois', { method: 'POST', form: { work_type: 'Remplacement de chaudière', first_name: 'Lotte', phone: '0478 12 34 56', email: 'lotte@x.be', postal_code: '1050', consent: '1', message: 'Ma chaudière Vaillant fait du bruit' } });
   const lead = s.db.prepare('SELECT * FROM leads').get();
@@ -520,7 +522,7 @@ test('devis fait dans l\'appli : lignes, TVA 6 %, envoi, ouverture et acceptatio
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Devis', email: 'devis@test.be', phone: '0470 55 44 33', country: 'BE', trade: 'plombier' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   s.resetCookie();
   await s.req('/f/plomberie-devis', { method: 'POST', headers: { 'x-forwarded-for': '10.9.9.10' }, form: { work_type: 'Débouchage', first_name: 'Eva', last_name: 'Claes', phone: '0478 22 33 44', email: 'eva@test.be', postal_code: '1050', city: 'Ixelles', consent: '1' } });
   const l = s.db.prepare('SELECT * FROM leads').get();
@@ -572,7 +574,7 @@ test('agenda : visite et chantier planifié ; pack chauffagiste : appareil, entr
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Agenda', email: 'agenda@test.be', phone: '0470 66 55 44', country: 'BE', trade: 'chauffagiste' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   s.resetCookie();
   await s.login('agenda@test.be', pw);
   r = await s.req('/app/demandes', { method: 'POST', form: { first_name: 'Luc', last_name: 'Martens', phone: '0478 98 76 54', email: 'luc@test.be', work_type: 'Remplacement de chaudière', consent: '1', quote_amount: '5200' } });
@@ -648,7 +650,7 @@ test('électroménager et déménagement : formulaire, TVA 21 % par défaut, dé
   // Un artisan qui fait les deux : il saisit ses propres choix dans Réglages
   s.resetCookie();
   await s.login('admin@test.be', 'admin-secret');
-  const pw = new URL('http://x' + (await s.req('/admin/comptes/' + fix.id + '/mot-de-passe', { method: 'POST', form: {} })).location).searchParams.get('pw');
+  const pw = await s.pw(await s.req('/admin/comptes/' + fix.id + '/mot-de-passe', { method: 'POST', form: {} }));
   s.resetCookie();
   await s.login('fix@test.be', pw);
   r = await s.req('/app/reglages');
@@ -682,7 +684,7 @@ test('Stripe : mise en place offerte (0 €), compte validé à la main qui pass
   assert.match(decodeURIComponent(r.location), /Prix enregistrés/);
   assert.equal(s.db.prepare('SELECT setup_fee FROM accounts WHERE id=?').get(a.id).setup_fee, 0);
   // L'artisan se connecte et active le paiement par carte
-  const pw = new URL('http://x' + (await s.req('/admin/comptes/' + a.id + '/mot-de-passe', { method: 'POST', form: {} })).location).searchParams.get('pw');
+  const pw = await s.pw(await s.req('/admin/comptes/' + a.id + '/mot-de-passe', { method: 'POST', form: {} }));
   s.resetCookie();
   await s.login('premier@test.be', pw);
   r = await s.req('/app/abonnement');
@@ -727,7 +729,7 @@ test('tous les métiers : formulaire, mini-site et démo fonctionnent ; adresse 
   await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Karim Services', email: 'karim@test.be', country: 'BE', trade: 'electromenager' } });
   await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Pris Déjà', email: 'pris@test.be', country: 'BE', trade: 'plombier' } });
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='karim@test.be'").get();
-  const pw = new URL('http://x' + (await s.req('/admin/comptes/' + a.id + '/mot-de-passe', { method: 'POST', form: {} })).location).searchParams.get('pw');
+  const pw = await s.pw(await s.req('/admin/comptes/' + a.id + '/mot-de-passe', { method: 'POST', form: {} }));
   s.resetCookie();
   await s.login('karim@test.be', pw);
   // Électroménager : le créneau proposé est l'intervention elle-même
@@ -889,7 +891,7 @@ test("avis Google : lien vérifié dans les réglages, carte sur la fiche, envoi
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
   let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', country: 'BE' } });
-  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  const pw = await s.pw(r);
   await s.login('avis@test.be', pw);
   r = await s.req('/app/reglages');
   assert.match(r.text, /Demander des avis/);

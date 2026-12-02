@@ -1,0 +1,64 @@
+// Protections communes : en-têtes HTTP de sécurité, limitation des tentatives, empreinte des jetons de session.
+const crypto = require('node:crypto');
+
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+/**
+ * Compteur de tentatives par clé (adresse IP, e-mail…) sur une fenêtre glissante.
+ * Les vieilles entrées sont nettoyées régulièrement : la mémoire ne grossit pas indéfiniment.
+ */
+function limiter({ windowMs, max }) {
+  const hits = new Map();
+  const fresh = (key, t = Date.now()) => (hits.get(key) || []).filter((x) => t - x < windowMs);
+  const sweep = setInterval(() => {
+    const t = Date.now();
+    for (const key of hits.keys()) { const arr = fresh(key, t); if (arr.length) hits.set(key, arr); else hits.delete(key); }
+  }, Math.min(windowMs, 10 * 60000));
+  sweep.unref();
+  return {
+    /** Nombre de tentatives récentes. */
+    count: (key) => fresh(key).length,
+    /** Vrai si la limite est déjà atteinte (sans compter une tentative de plus). */
+    blocked: (key) => fresh(key).length >= max,
+    /** Compte une tentative. */
+    add: (key) => { const arr = fresh(key); arr.push(Date.now()); hits.set(key, arr); },
+    /** Compte une tentative et dit si elle dépasse la limite. */
+    hit(key) { this.add(key); return fresh(key).length > max; },
+    reset: (key) => hits.delete(key),
+  };
+}
+
+// Le formulaire de devis peut être intégré (iframe) sur le site de l'artisan : seules ces pages peuvent être encadrées.
+const FRAMEABLE = /^\/f\/[^/]+(\/merci)?\/?$/;
+
+// Politique de contenu : tout vient d'app.ouvrago.be, sauf le paiement Stripe (redirection après un formulaire).
+// 'unsafe-inline' reste nécessaire pour les petits scripts et styles écrits dans les pages.
+const csp = (frameable) => [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
+  `frame-ancestors ${frameable ? '*' : "'self'"}`,
+].join('; ');
+
+function headers(req, res, next) {
+  const frameable = FRAMEABLE.test(req.path);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', csp(frameable));
+  if (!frameable) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  // HTTPS obligatoire pendant 1 an pour le navigateur (seulement quand on est déjà en HTTPS, pas en local).
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+}
+
+module.exports = { sha256, limiter, headers, csp, FRAMEABLE };
