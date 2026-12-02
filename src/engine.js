@@ -395,7 +395,7 @@ function optOutEmail(db, lead) {
 function stats(db, accountId, from, to) {
   const q = (sql, ...a) => db.prepare(sql).get(accountId, ...a);
   const f = U.iso(from), t = U.iso(to);
-  const demandes = q('SELECT COUNT(*) n FROM leads WHERE account_id=? AND created_at>=? AND created_at<?', f, t).n;
+  const demandes = q("SELECT COUNT(*) n FROM leads WHERE account_id=? AND created_at>=? AND created_at<? AND source<>'import'", f, t).n; // les contacts importés ne sont pas des demandes du mois
   const devis = q('SELECT COUNT(*) n FROM leads WHERE account_id=? AND quote_sent_at>=? AND quote_sent_at<?', f, t).n;
   const signes = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) ca FROM leads WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<?`, f, t);
   const signesApresRelance = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) ca FROM leads l WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<?
