@@ -106,12 +106,12 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     const t = I.t(lang);
     const trade = TR.tradeOf(a);
     const [siteTitle, siteAbout] = trade.site[lang === 'nl' ? 'nl' : 'fr'];
-    const services = (a.services || trade.services).split('\n').map((s) => s.trim()).filter(Boolean);
+    const services = TR.servicesOf(a).split('\n').map((s) => s.trim()).filter(Boolean);
     const tel = a.phone ? `<a class="btn" href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a>` : '';
     const sw = langSwitch(a, lang, `/s/${a.slug}`);
-    res.send(`${head(`${a.company_name} · ${lang === 'nl' ? trade.nl : trade.label} ${a.city || ''}`, a.primary_color, { lang })}<body>
+    res.send(`${head(`${a.company_name} · ${TR.tradeLabel(a, lang)} ${a.city || ''}`, a.primary_color, { lang })}<body>
 <div class="site-top"><div class="in"><span>${U.esc(a.company_name)}</span><span>${sw ? sw.replace('class="lang"', 'class="lang light"') : ''}${a.phone ? ` <a href="tel:${U.esc(a.phone)}" style="text-decoration:none">${U.esc(U.displayPhone(a.phone))}</a>` : ''}</span></div></div>
-<section class="site-hero"><div class="in"><h1>${U.esc(`${siteTitle} ${t('site_in', a.city)}`)}</h1>
+<section class="site-hero"><div class="in"><h1>${U.esc(`${siteTitle} ${t('site_in', a.city)}`)}</h1>${TR.extraKeys(a).length ? `<p style="font-weight:600;margin:0 0 6px">${U.esc(TR.tradeLabel(a, lang))}</p>` : ''}
 <p>${U.esc(lang === 'nl' || !a.about ? siteAbout : a.about)}</p>
 <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#devis">${t('site_cta')}</a> ${tel ? tel.replace('class="btn"', 'class="btn sec" style="background:transparent;color:#fff;border-color:#fff"') : ''}</p></div></section>
 <section class="site-sec"><div class="in"><h2>${t('services')}</h2><div class="svc">${services.map((s) => `<div>${U.esc(s)}</div>`).join('')}</div>

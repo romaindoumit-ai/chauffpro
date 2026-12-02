@@ -40,7 +40,7 @@ async function ask(db, account, task, prompt, { maxTokens = 1500 } = {}) {
     r = await getClient().beta.messages.create({
       model: MODEL(),
       max_tokens: maxTokens,
-      system: `${SYSTEM}\nMétier de l'artisan : ${require('./trades').tradeOf(account).label.toLowerCase()}.`,
+      system: `${SYSTEM}\nMétier de l'artisan : ${require('./trades').tradeLabel(account).toLowerCase()}.`,
       output_config: { effort: 'low' }, // tâches courtes : rapide et économique
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // si le modèle refuse, l'API réessaie sur un autre modèle

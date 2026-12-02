@@ -49,12 +49,22 @@ const PROFILES = {
     jobs: [[1, 9600], [0, 3400], [3, null], [0, 5800], [2, 1900], [4, 2700], [0, null], [1, 7200]] },
   renovation: { prices: [62000, 15800, 17500, 21000, 12400, 6900], company: 'Dupont Rénovation', about: 'Rénovation de maisons et d\'appartements à Bruxelles : salles de bain, cuisines, maçonnerie, isolation. Devis gratuit sous 48 h.', msg: 'Logement : Maison, 140 m² · Délai : Dans les 3 mois',
     jobs: [[0, 64000], [1, 14500], [5, null], [1, 16800], [2, 18900], [4, 9200], [3, null], [0, 42000]] },
+  electromenager: { prices: [160, 140, 190, 170, 110, 120], company: 'Dupont Électroménager', about: 'Réparation d\'électroménager à domicile à Bruxelles : lave-linge, lave-vaisselle, frigos, fours. Devis clair avant intervention.', msg: 'Logement : Appartement · Situation : Ne fonctionne plus du tout · Délai : Urgent',
+    jobs: [[0, 185], [1, 145], [2, null], [0, 210], [3, 165], [5, 120], [4, null], [2, 240]] },
+  demenageur: { prices: [1450, 480, 160, 390, 520, 180], company: 'Dupont Déménagement', about: 'Déménagements à Bruxelles et en Belgique : appartements, maisons, monte-meubles. Devis gratuit sous 24 h.', msg: 'Logement : Appartement, 70 m² · Accès : Étage sans ascenseur · Délai : Dans le mois',
+    jobs: [[0, 1650], [1, 520], [2, null], [0, 1980], [3, 420], [4, 560], [1, null], [0, 1350]] },
 };
+
+const DEMO_NAMES = { carreleur: 'Dupont Carrelage', macon: 'Dupont Maçonnerie', plafonneur: 'Dupont Plafonnage', sols: 'Dupont Parquets & Sols', facade: 'Dupont Façades', isolation: 'Dupont Isolation',
+  vitrier: 'Dupont Vitrerie', serrurier: 'Dupont Serrurerie', cuisiniste: 'Dupont Cuisines', clim: 'Dupont Clim', ramoneur: 'Dupont Ramonage', stores: 'Dupont Stores & Volets',
+  terrassement: 'Dupont Égouttage', multiservice: 'Dupont Multiservices', jardinier: 'Dupont Jardins', nettoyage: 'Dupont Nettoyage' };
 
 /** Crée un compte rempli d'exemples. Renvoie le compte. */
 // isDemo : 1 = démo jetable (effacée après 24 h), 2 = démo permanente. Dans les deux cas, rien n'est vraiment envoyé.
 async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
-  const tk = TR.tradeKey(trade), prof = PROFILES[tk], T = TR.tradeOf({ trade: tk });
+  const tk = TR.tradeKey(trade), T = TR.tradeOf({ trade: tk });
+  // Métiers sans profil écrit à la main : profil construit à partir des prix types du métier.
+  const prof = PROFILES[tk] || (tk === 'chauffagiste' ? null : { prices: T.demo || T.work.map(() => 500), company: DEMO_NAMES[tk] || `Dupont ${T.label}`, about: `${T.site.fr[1]} Basé à Bruxelles depuis 15 ans.`, msg: 'Logement : Maison · Délai : Dans le mois', jobs: [] });
   db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, zone, google_review_url, address, siret, webhook_token, about, services, country, is_demo, monthly_price, created_at, trade)
     VALUES (?,?,'Marc Dupont',?,?,'+32470123456','Bruxelles','Bruxelles et les 19 communes','https://g.page/r/exemple/review','Rue des Artisans 12, 1050 Ixelles','0123.456.789',?,?,?,'BE',?,0,?,?)`)
     .run(slug, prof ? prof.company : 'Dupont Chauffage', email, U.hashPassword(password || U.token(12)), U.token(),
@@ -89,8 +99,8 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
     const lines = supply >= 15
       ? [{ desc: `${wt} : matériel et fournitures`, qty: 1, unit: 'forfait', price: supply }, { desc: "Main-d'œuvre", qty: hours, unit: 'h', price: rate }, { desc: 'Déplacement Bruxelles', qty: 1, unit: 'forfait', price: travel }]
       : [{ desc: `${wt} : intervention`, qty: 1, unit: 'forfait', price: Math.round((ht - travel) / 5) * 5 }, { desc: 'Déplacement Bruxelles', qty: 1, unit: 'forfait', price: travel }];
-    const ttc = require('./quotes').totals(lines, 6).ttc;
-    E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: ttc, quote_ref: `2026-${String(100 + l.id).slice(-3)}`, quote_lines: JSON.stringify(lines), quote_vat: 6, quote_valid_days: 30,
+    const vat = require('./quotes').defaultRate(a), ttc = require('./quotes').totals(lines, vat).ttc;
+    E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: ttc, quote_ref: `2026-${String(100 + l.id).slice(-3)}`, quote_lines: JSON.stringify(lines), quote_vat: vat, quote_valid_days: 30,
       quote_views: daysAgo % 3, quote_viewed_at: daysAgo % 3 ? ago(Math.max(0, daysAgo - 1)) : null });
     // On « vieillit » le devis : les relances déjà passées sont marquées comme envoyées.
     const sentAt = U.addDays(new Date(), -daysAgo);

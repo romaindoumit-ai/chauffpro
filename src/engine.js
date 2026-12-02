@@ -185,10 +185,30 @@ function scheduleVisitMessages(db, account, lead, { confirmNow = false } = {}) {
     if (s.confirmation.email) schedule(db, account, lead, 'visite', 'email', now(), { respectWindow: false });
   }
   const v = U.parisParts(new Date(lead.visit_at));
-  const eve = U.parisParts(U.addDays(new Date(lead.visit_at), -1));
-  const at = V.localToUtc(eve.y, eve.m, eve.d, Math.min(17, s.window.end - 1));
-  if (at > U.addHours(now(), 2) && U.inWindow(at, s.window)) schedule(db, account, lead, 'rappel_visite', 'sms', at, { respectWindow: false });
+  const r = reminderAt(lead.visit_at, s.window);
+  if (r) fixTomorrow(db, schedule(db, account, lead, 'rappel_visite', 'sms', r.at, { respectWindow: false }), r.back);
   return v;
+}
+
+/**
+ * Heure du rappel « la veille » vers 17 h. Si la veille est un dimanche ou un jour férié (visite du lundi,
+ * lendemain de fête), le rappel part le dernier jour d'envoi autorisé avant (ex. samedi 17 h).
+ * Renvoie null s'il est trop tard pour prévenir le client (moins de 2 h).
+ */
+function reminderAt(iso, win) {
+  for (let back = 1; back <= 3; back++) {
+    const d = U.parisParts(U.addDays(new Date(iso), -back));
+    const at = V.localToUtc(d.y, d.m, d.d, Math.min(17, win.end - 1));
+    if (!U.inWindow(at, win)) continue;
+    return at > U.addHours(now(), 2) ? { at, back } : null;
+  }
+  return null;
+}
+/** Rappel envoyé plus d'un jour avant : « demain » deviendrait faux (la date complète reste dans le message). */
+function fixTomorrow(db, msgId, back) {
+  if (!msgId || back === 1) return;
+  const m = db.prepare('SELECT body FROM messages WHERE id=?').get(msgId);
+  if (m) db.prepare('UPDATE messages SET body=? WHERE id=?').run(m.body.replace(/ demain,? /gi, ' ').replace(/ morgen /gi, ' '), msgId);
 }
 
 /** L'artisan fixe, déplace ou annule une visite. */
@@ -214,9 +234,8 @@ function setJob(db, account, leadId, iso, days = 1, { notifyClient = true } = {}
   if (iso) {
     const s = settingsOf(account);
     if (notifyClient) for (const ch of ['sms', 'email']) schedule(db, account, fresh, 'intervention', ch, now(), { respectWindow: false });
-    const eve = U.parisParts(U.addDays(new Date(iso), -1));
-    const at = V.localToUtc(eve.y, eve.m, eve.d, Math.min(17, s.window.end - 1));
-    if (at > U.addHours(now(), 2)) schedule(db, account, fresh, 'rappel_intervention', 'sms', at);
+    const r = reminderAt(iso, s.window);
+    if (r) fixTomorrow(db, schedule(db, account, fresh, 'rappel_intervention', 'sms', r.at, { respectWindow: false }), r.back);
   }
   logEvent(db, account.id, leadId, 'chantier', iso ? `Chantier planifié : ${jobLabel(fresh, account)}` : 'Date de chantier retirée');
   return fresh;

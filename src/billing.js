@@ -70,11 +70,20 @@ async function ensureCustomer(db, account) {
   return c.id;
 }
 
-/** Page de paiement Stripe : mise en place (une fois) + abonnement mensuel. */
-async function checkoutUrl(db, account) {
+/** Prix appliqués à un compte : ceux enregistrés sur le compte, sinon ceux de la formule. */
+function prices(account) {
   const p = PLANS[account.plan] || PLANS.complet;
+  const n = (v, d) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Math.max(0, Number(v)));
+  return { monthly: n(account.monthly_price, p.monthly) || p.monthly, setup: n(account.setup_fee, p.setup) };
+}
+
+/** Page de paiement Stripe : mise en place (une fois) + abonnement mensuel. */
+async function checkoutUrl(db, account, retried = false) {
+  const p = PLANS[account.plan] || PLANS.complet;
+  const { monthly, setup } = prices(account);
   const customer = await ensureCustomer(db, account);
-  const s = await client().checkout.sessions.create({
+  let s;
+  try { s = await client().checkout.sessions.create({
     mode: 'subscription',
     locale: 'fr',
     customer,
@@ -84,13 +93,21 @@ async function checkoutUrl(db, account) {
     client_reference_id: String(account.id),
     metadata: { account_id: String(account.id) },
     subscription_data: { metadata: { account_id: String(account.id) } },
+    // Prix du compte (modifiable dans l'administration : ex. mise en place offerte aux premiers clients = 0 €).
     line_items: [
-      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.monthly * 100, recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} (abonnement mensuel)` } } },
-      { quantity: 1, price_data: { currency: 'eur', unit_amount: p.setup * 100, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} : mise en place` } } },
+      { quantity: 1, price_data: { currency: 'eur', unit_amount: Math.round(monthly * 100), recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} (abonnement mensuel)` } } },
+      ...(setup > 0 ? [{ quantity: 1, price_data: { currency: 'eur', unit_amount: Math.round(setup * 100), product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} : mise en place` } } }] : []),
     ],
     success_url: `${BASE()}/inscription/merci?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${BASE()}/inscription/annule?compte=${account.id}`,
-  });
+  }); } catch (e) {
+    // Client Stripe créé avec les clés de test puis passage aux clés réelles : on en recrée un.
+    if (!retried && e && e.code === 'resource_missing' && e.param === 'customer') {
+      db.prepare("UPDATE accounts SET stripe_customer_id=NULL WHERE id=?").run(account.id);
+      return checkoutUrl(db, { ...account, stripe_customer_id: null }, true);
+    }
+    throw e;
+  }
   return s.url;
 }
 
@@ -176,4 +193,4 @@ async function portalUrl(account) {
   return s.url;
 }
 
-module.exports = { PLANS, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };
+module.exports = { PLANS, prices, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };

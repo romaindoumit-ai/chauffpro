@@ -29,7 +29,8 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <div class="row"><div><label>Nom de l'entreprise *</label><input name="company_name" required value="${v('company_name')}"></div><div><label>Votre nom *</label><input name="owner_name" required autocomplete="name" value="${v('owner_name')}"></div></div>
 <div class="row"><div><label>E-mail *</label><input name="email" type="email" required autocomplete="email" value="${v('email')}"></div><div><label>Mobile *</label><input name="phone" type="tel" required autocomplete="tel" placeholder="${U.C(null).mobileExample}" value="${v('phone')}"></div></div>
 <label>Numéro d'entreprise (BCE / TVA) *</label><input name="siret" inputmode="text" placeholder="BE 0123.456.789" value="${v('siret')}"><div class="small muted" style="margin-top:-6px;margin-bottom:10px">Il figure sur vos factures. Il nous sert à vous envoyer les factures Ouvrago par Peppol (facturation électronique obligatoire entre entreprises).</div>
-<label>Votre métier *</label><select name="trade" required>${TR.tradeOptions(values.trade)}</select>
+<div class="row"><div><label>Votre métier *</label><select name="trade" required>${TR.tradeOptions(values.trade)}</select></div>
+<div><label>Autre métier (facultatif)</label><select name="trade2"><option value="">Aucun</option>${Object.entries(TR.TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<option value="${k}" ${values.trade2 === k ? 'selected' : ''}>${U.esc(t.label)}</option>`).join('')}</select></div></div>
 <div class="row"><div><label>Commune</label><input name="city" value="${v('city')}"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${(values.country || U.DEFAULT_COUNTRY()) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div></div>
 <label>Mot de passe * (8 caractères minimum)</label><input name="password" type="password" minlength="8" required autocomplete="new-password">
 <input class="hp" name="website" tabindex="-1" autocomplete="off">
@@ -55,7 +56,8 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
       else if (!b.cgv) error = 'Merci d\'accepter les conditions générales.';
       else if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) error = 'Un compte existe déjà avec cet e-mail. Connectez-vous ou contactez-nous.';
       if (error) return res.status(400).send(page(b, error));
-      const a = B.createAccount(db, { ...b, email, country, active: 0, billing_status: B.enabled() ? 'en_attente_paiement' : 'a_valider' });
+      let a = B.createAccount(db, { ...b, email, country, active: 0, billing_status: B.enabled() ? 'en_attente_paiement' : 'a_valider' });
+      if (b.trade2) { db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra([b.trade2], a.trade), a.id); a = db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id); }
       if (B.enabled()) return res.redirect(303, await B.checkoutUrl(db, a));
       B.notifyAdmin(db, `Nouvelle inscription à valider : ${a.company_name}`, `${a.company_name} (${a.owner_name}, ${a.email}, ${U.displayPhone(a.phone)}) s'est inscrit en formule ${B.PLANS[a.plan].name}. Validez le compte dans l'administration.`);
       res.send(publicLayout('Inscription reçue', `<div class="card" style="max-width:560px;margin:40px auto"><h1>✅ Merci, c'est noté !</h1><p>Nous vous appelons très vite pour mettre votre compte en place ensemble (environ 20 minutes). Vous recevrez ensuite l'accès à votre espace.</p><p><a href="/demo">En attendant, découvrez la démo</a></p></div>`));

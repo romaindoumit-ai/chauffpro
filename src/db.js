@@ -108,7 +108,8 @@ function migrate(db) {
   addColumns(db, 'leads', { visit_at: 'TEXT', ai_summary: 'TEXT', ai_draft: 'TEXT', lang: "TEXT DEFAULT 'fr'" });
   // Devis fait dans l'appli (lignes en JSON, taux de TVA, suivi des ouvertures par le client)
   addColumns(db, 'leads', { job_at: 'TEXT', job_days: 'INTEGER DEFAULT 1' }); // date du chantier (agenda)
-  addColumns(db, 'accounts', { agrement: 'TEXT' }); // n° d'agrément du technicien (chauffagiste)
+  addColumns(db, 'accounts', { agrement: 'TEXT' });
+  addColumns(db, 'accounts', { trades_extra: 'TEXT' }); // autres métiers de l'artisan (clés séparées par des virgules) // n° d'agrément du technicien (chauffagiste)
   // Pack chauffagiste : appareils des clients et entretiens réalisés (attestations)
   db.exec(`CREATE TABLE IF NOT EXISTS equipments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, lead_id INTEGER REFERENCES leads(id) ON DELETE CASCADE,
