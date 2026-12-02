@@ -8,7 +8,8 @@
     "demo": "node --env-file-if-exists=.env scripts/demo.js",
     "apercu": "node scripts/apercu.js",
     "test": "node --test test/*.test.js",
-    "pages-legales": "node scripts/pages-legales.js"
+    "pages-legales": "node scripts/pages-legales.js",
+    "site": "node scripts/site.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -26,13 +26,14 @@ for (const slug of Object.keys(L.PAGES)) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${p.title} · Ouvrago</title>
 <link rel="canonical" href="https://ouvrago.be/${slug}.html">
+<link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- Fichier généré par « npm run pages-legales » à partir de src/legal.js : ne pas modifier à la main. -->
 <style>${CSS}</style>
 </head>
 <body>
-<header><div class="in"><a class="logo" href="index.html">${LOGO}Ouvrago</a><a href="index.html">Retour au site</a></div></header>
+<header><div class="in"><a class="logo" href="index.html">${LOGO}Ouvrago</a><span><a href="conseils.html">Conseils</a> · <a href="index.html">Retour au site</a></span></div></header>
 <main><div class="in">
 ${p.html}
 </div></main>

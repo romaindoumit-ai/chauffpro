@@ -912,3 +912,43 @@ test("avis Google : lien vérifié dans les réglages, carte sur la fiche, envoi
   r = await s.req(`/avis/${lead.token}`);
   assert.equal(r.location, 'https://g.page/r/abc/review');
 });
+
+test('référencement : mini-site prêt pour Google, « Propulsé par Ouvrago », démos et pages privées cachées', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie </script> Martin', email: 'martin@test.be', phone: '0470 11 22 33', country: 'BE' } });
+  const acc = s.db.prepare("SELECT * FROM accounts WHERE email='martin@test.be'").get();
+  s.db.prepare("UPDATE accounts SET city='Ixelles', about='Dépannage et salles de bain.' WHERE id=?").run(acc.id);
+  s.resetCookie();
+
+  let r = await s.req('/s/' + acc.slug);
+  assert.equal(r.status, 200);
+  assert.match(r.text, /<meta name="description" content="[^"]+Ixelles/);
+  assert.match(r.text, new RegExp(`<link rel="canonical" href="[^"]+/s/${acc.slug}">`));
+  assert.match(r.text, /hreflang="nl"/);
+  const ld = r.text.match(/<script type="application\/ld\+json">(.*?)<\/script>/s);
+  assert.ok(ld, 'données structurées présentes');
+  const biz = JSON.parse(ld[1]); // le « </script> » du nom est neutralisé, le JSON reste lisible
+  assert.equal(biz['@type'], 'HomeAndConstructionBusiness');
+  assert.equal(biz.name, 'Plomberie </script> Martin');
+  assert.equal(biz.telephone, '+32470112233');
+  assert.match(r.text, /Site propulsé par <a href="https:\/\/ouvrago\.be\/\?utm_source=minisite[^"]*"[^>]*>Ouvrago<\/a>/);
+  assert.doesNotMatch(r.text, /noindex/);
+  assert.match(r.text, /rel="icon" href="\/favicon\.ico"/);
+  assert.match((await s.req('/s/' + acc.slug + '?lang=nl')).text, /Website mogelijk gemaakt door/);
+
+  r = await s.req('/f/' + acc.slug);
+  assert.match(r.text, /<meta name="robots" content="noindex">/); // le mini-site est la page à faire connaître
+  assert.match(r.text, /Formulaire propulsé par/);
+
+  const demo = await require('../src/demo').createDemoAccount(s.db, 'plombier');
+  r = await s.req('/s/' + demo.slug);
+  assert.match(r.text, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(r.text, /application\/ld\+json/);
+
+  r = await s.req('/robots.txt');
+  assert.match(r.text, /Allow: \/s\//);
+  assert.match(r.text, /Disallow: \/\n?$/m);
+  assert.equal((await s.req('/favicon.ico')).status, 200);
+});

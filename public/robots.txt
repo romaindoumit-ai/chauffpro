@@ -1,0 +1,14 @@
+# app.ouvrago.be : seuls les mini-sites des artisans et les pages publiques sont à indexer.
+User-agent: *
+Allow: /s/
+Allow: /f/
+Allow: /demo
+Allow: /inscription$
+Allow: /mentions-legales
+Allow: /confidentialite
+Allow: /conditions-generales
+Allow: /style.css
+Allow: /fonts/
+Allow: /icons/
+Allow: /favicon.ico
+Disallow: /

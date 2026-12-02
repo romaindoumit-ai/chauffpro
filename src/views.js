@@ -5,8 +5,9 @@ const { STATUSES } = require('./defaults');
 const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffffff"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ouvrago"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="format-detection" content="telephone=no">
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
-const head = (title, color, { app, lang = 'fr' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
-<title>${esc(title)}</title><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=4">${app ? PWA : ''}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+// meta = balises en plus pour Google (description, canonical, robots, données structurées), déjà échappées.
+const head = (title, color, { app, lang = 'fr', meta = '' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
+<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=5">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -108,8 +109,8 @@ const pageHead = (title, sub = '', actions = '') => `<div class="vhead"><div><h1
 
 // legal : ajoute le pied de page « Mentions légales · Confidentialité · Conditions générales » d'Ouvrago
 // (pages d'Ouvrago seulement, jamais sur le formulaire ou le mini-site d'un artisan).
-function publicLayout(title, body, { color, embed, app, lang, legal, wide } = {}) {
-  return `${head(title, color, { app, lang })}<body${embed ? ' style="background:transparent"' : ''}><div class="pub${wide ? ' wide' : ''}"${embed ? ' style="padding:0"' : ''}>${body}</div>${legal || wide ? require('./legal').footer() : ''}</body></html>`;
+function publicLayout(title, body, { color, embed, app, lang, legal, wide, meta } = {}) {
+  return `${head(title, color, { app, lang, meta })}<body${embed ? ' style="background:transparent"' : ''}><div class="pub${wide ? ' wide' : ''}"${embed ? ' style="padding:0"' : ''}>${body}</div>${legal || wide ? require('./legal').footer() : ''}</body></html>`;
 }
 
 const badge = (s, short) => { const x = STATUSES[s] || { label: s }; const l = short ? x.label.replace(' (relances actives)', '') : x.label; return `<span class="badge st-${esc(s)}">${esc(l)}</span>`; };
