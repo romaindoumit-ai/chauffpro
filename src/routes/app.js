@@ -33,7 +33,7 @@ module.exports = (db) => {
     const visits = db.prepare(`SELECT * FROM leads WHERE account_id=? AND visit_at>=? AND status NOT IN ('refuse','perdu') ORDER BY visit_at LIMIT 6`).all(a.id, nowIso);
     const jobs = db.prepare(`SELECT * FROM leads WHERE account_id=? AND job_at>=? AND status NOT IN ('refuse','perdu') ORDER BY job_at LIMIT 6`).all(a.id, nowIso);
     const rdv = [...visits.map((l) => ({ l, at: l.visit_at, k: 'visit' })), ...jobs.map((l) => ({ l, at: l.job_at, k: 'job' }))].sort((x, y) => x.at.localeCompare(y.at)).slice(0, 5);
-    const done = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='termine' AND completed_at>=? AND completed_at<?`).get(a.id, U.iso(f), U.iso(t)).n;
+    const done = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='termine' AND source<>'import' AND completed_at>=? AND completed_at<?`).get(a.id, U.iso(f), U.iso(t)).n;
     const enRelance = pipe.devis_envoye?.n || 0;
     const nNew = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'`).get(a.id).n;
 
@@ -42,6 +42,7 @@ module.exports = (db) => {
     if (!a.google_review_url) setup.push(`${icon('star')} <span><a href="/app/reglages">Ajoutez votre lien d'avis Google</a> pour activer les demandes d'avis.</span>`);
     if (!a.is_demo && (!a.address || !a.siret)) setup.push(`${icon('file')} <span><a href="/app/reglages">Ajoutez votre adresse et votre numéro d'entreprise</a> : ils sont imprimés sur vos devis et votre mini-site.</span>`);
     if (!a.is_demo && !db.prepare('SELECT 1 FROM leads WHERE account_id=? LIMIT 1').get(a.id)) setup.push(`${icon('globe')} <span>Votre mini-site est en ligne : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/${U.esc(a.slug)}</a>. Faites une demande test pour voir ce que reçoit votre client.</span>`);
+    if (!a.is_demo && db.prepare('SELECT COUNT(*) n FROM leads WHERE account_id=?').get(a.id).n < 10 && !db.prepare("SELECT 1 FROM leads WHERE account_id=? AND source='import' LIMIT 1").get(a.id)) setup.push(`${icon('inbox')} <span><a href="/app/importer">Importez vos anciens clients</a> (Gmail, Outlook, téléphone ou Excel) pour les retrouver ici et programmer leurs rappels d'entretien.</span>`);
     if (!a.phone) setup.push(`${icon('phone')} <span><a href="/app/reglages">Ajoutez votre numéro</a> pour qu'il apparaisse dans les messages.</span>`);
 
     const today = new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' });
@@ -106,7 +107,7 @@ ${card('Prochains envois automatiques', '<a class="lnk" href="/app/messages">Voi
       return `<div class="small muted" style="margin-top:3px"><span class="relance">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span> ${n ? `${n} relance${n > 1 ? 's' : ''}` : 'relances prévues'}${l.quote_views ? ` · ouvert ${l.quote_views}×` : ''}</div>`;
     };
     const total = rows.reduce((x, l) => x + (Number(l.quote_amount) || 0), 0);
-    res.send(appLayout(req, 'Demandes', `${pageHead('Demandes & devis', `${rows.length} ${s || q ? 'résultat' : 'client'}${rows.length > 1 ? 's' : ''}${total ? ` · ${U.euros(total)} de devis` : ''}`, `<a class="btn sec" href="/app/export.csv">Export CSV</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
+    res.send(appLayout(req, 'Demandes', `${pageHead('Demandes & devis', `${rows.length} ${s || q ? 'résultat' : 'client'}${rows.length > 1 ? 's' : ''}${total ? ` · ${U.euros(total)} de devis` : ''}`, `<a class="btn sec" href="/app/importer">Importer des contacts</a><a class="btn sec" href="/app/export.csv">Export CSV</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
 <div class="tabs">${tab('', 'Toutes')}${Object.entries(STATUSES).map(([k, v]) => tab(k, v.label.replace(' (relances actives)', ''))).join('')}${tab('rappel', 'À rappeler')}</div>
 <form class="row noprint" style="margin-bottom:14px;max-width:560px"><input name="q" value="${U.esc(q)}" placeholder="Rechercher un nom, téléphone, ville, n° de devis…">${s ? `<input type="hidden" name="statut" value="${U.esc(s)}">` : ''}<div style="flex:0"><button class="btn sec">Rechercher</button></div></form>
 ${rows.length ? `<div class="tbl-wrap"><table class="t-resp"><thead><tr><th>Client</th><th class="hide-s">Projet</th><th>Statut</th><th class="right">Montant</th><th class="hide-s">Reçue</th></tr></thead><tbody>${rows.map((l) => `<tr class="click" data-href="/app/demandes/${l.id}"><td><div class="cell-who"><span class="ava">${l.first_name || l.last_name ? U.esc(initials([l.first_name, l.last_name].filter(Boolean).join(' '))) : icon('phone')}</span><div><b>${fullName(l)}</b><div class="small muted">${U.esc([U.displayPhone(l.phone), l.city || l.postal_code].filter(Boolean).join(' · '))}</div></div></div></td>
@@ -115,7 +116,7 @@ ${rows.length ? `<div class="tbl-wrap"><table class="t-resp"><thead><tr><th>Clie
 
   // ---------- Nouvelle demande (saisie manuelle, ex. devis fait sur place) ----------
   r.get('/demandes/nouvelle', (req, res) => {
-    res.send(appLayout(req, 'Nouvelle demande', `<h1>Ajouter un client / un devis</h1><div class="card" style="max-width:720px"><form method="post" action="/app/demandes">
+    res.send(appLayout(req, 'Nouvelle demande', `<h1>Ajouter un client / un devis</h1><p class="small muted">Plusieurs anciens clients à ajouter ? <a href="/app/importer">Importez-les d'un coup</a> depuis Gmail, Outlook, votre téléphone ou un fichier Excel.</p><div class="card" style="max-width:720px"><form method="post" action="/app/demandes">
 <div class="row"><div><label>Prénom</label><input name="first_name"></div><div><label>Nom</label><input name="last_name"></div></div>
 <div class="row"><div><label>Mobile</label><input name="phone" placeholder="${U.C(req.account).mobileExample}"></div><div><label>E-mail</label><input name="email" type="email"></div></div>
 <div class="row"><div><label>Adresse</label><input name="address"></div><div><label>Code postal</label><input name="postal_code"></div><div><label>Ville</label><input name="city"></div></div>
