@@ -14,6 +14,18 @@ const PLANS = {
   },
 };
 
+// Mentions des factures : Ouvrago est en régime de franchise TVA (aucune TVA facturée).
+const INVOICE_FOOTER = () => process.env.INVOICE_FOOTER || 'Régime particulier de franchise des petites entreprises. TVA non applicable.';
+
+/** Numéro d'entreprise belge (BCE) : renvoie « BE0123456789 » s'il est valide (contrôle modulo 97), sinon null. */
+function normalizeBce(raw) {
+  let d = String(raw || '').toUpperCase().replace(/^\s*BE/, '').replace(/\D/g, '');
+  if (d.length === 9) d = '0' + d;
+  if (!/^[01]\d{9}$/.test(d)) return null;
+  return 97 - (Number(d.slice(0, 8)) % 97) === Number(d.slice(8)) ? 'BE' + d : null;
+}
+const displayBce = (v) => { const n = normalizeBce(v); return n ? `${n.slice(2, 6)}.${n.slice(6, 9)}.${n.slice(9)}` : String(v || ''); };
+
 const key = () => process.env.STRIPE_SECRET_KEY || '';
 const enabled = () => !!key() || !!module.exports._stripe;
 const testMode = () => key().startsWith('sk_test_') || key().startsWith('rk_test_');
@@ -26,7 +38,7 @@ function client() {
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
 /** Crée le compte artisan (inactif tant que le paiement ou la validation n'est pas fait). */
-function createAccount(db, { company_name, owner_name, email, phone, password, plan, country, city, trade, active = 0, billing_status = 'en_attente' }) {
+function createAccount(db, { company_name, owner_name, email, phone, password, plan, country, city, trade, siret, active = 0, billing_status = 'en_attente' }) {
   const p = PLANS[plan] || PLANS.complet;
   let slug = U.slugify(company_name), i = 1;
   while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(company_name)}-${++i}`;
@@ -34,16 +46,41 @@ function createAccount(db, { company_name, owner_name, email, phone, password, p
   const r = db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, webhook_token, country, plan, monthly_price, setup_fee, active, billing_status, created_at, trade)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(slug, company_name, owner_name || '', email, U.hashPassword(password), U.normalizePhone(phone, cc), city || '', U.token(), cc,
     PLANS[plan] ? plan : 'complet', p.monthly, p.setup, active, billing_status, U.iso(new Date()), require('./trades').tradeKey(trade));
+  if (siret) db.prepare('UPDATE accounts SET siret=? WHERE id=?').run(normalizeBce(siret) ? displayBce(siret) : String(siret).trim(), Number(r.lastInsertRowid));
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(Number(r.lastInsertRowid));
 }
 
+/**
+ * Client Stripe de l'artisan, créé avant le paiement pour que chaque facture porte :
+ * son numéro de TVA (nécessaire pour l'envoi Peppol), la mention de franchise TVA et le numéro BCE d'Ouvrago.
+ */
+async function ensureCustomer(db, account) {
+  if (account.stripe_customer_id) return account.stripe_customer_id;
+  const vat = account.country === 'BE' ? normalizeBce(account.siret) : null;
+  const fields = process.env.INVOICE_ISSUER_BCE ? [{ name: "N° d'entreprise Ouvrago", value: process.env.INVOICE_ISSUER_BCE }] : [];
+  const c = await client().customers.create({
+    email: account.email,
+    name: account.company_name,
+    preferred_locales: ['fr'],
+    metadata: { account_id: String(account.id) },
+    ...(vat ? { tax_id_data: [{ type: 'eu_vat', value: vat }] } : {}),
+    invoice_settings: { footer: INVOICE_FOOTER(), ...(fields.length ? { custom_fields: fields } : {}) },
+  });
+  db.prepare('UPDATE accounts SET stripe_customer_id=? WHERE id=?').run(c.id, account.id);
+  return c.id;
+}
+
 /** Page de paiement Stripe : mise en place (une fois) + abonnement mensuel. */
-async function checkoutUrl(account) {
+async function checkoutUrl(db, account) {
   const p = PLANS[account.plan] || PLANS.complet;
+  const customer = await ensureCustomer(db, account);
   const s = await client().checkout.sessions.create({
     mode: 'subscription',
     locale: 'fr',
-    customer_email: account.email,
+    customer,
+    // Adresse de facturation obligatoire (mention légale sur la facture), enregistrée sur le client Stripe.
+    billing_address_collection: 'required',
+    customer_update: { address: 'auto', name: 'auto' },
     client_reference_id: String(account.id),
     metadata: { account_id: String(account.id) },
     subscription_data: { metadata: { account_id: String(account.id) } },
@@ -88,6 +125,9 @@ function handleEvent(db, event) {
     case 'invoice.paid': {
       const a = bySub(o.subscription, o.customer); if (!a) return false;
       if (a.billing_status === 'impaye') db.prepare(`UPDATE accounts SET billing_status='actif', active=1 WHERE id=?`).run(a.id);
+      // Copie de chaque facture payée dans la boîte mail de l'administrateur (libellé Gmail « Factures Ouvrago »).
+      if (o.amount_paid > 0) notifyAdmin(db, `Facture Ouvrago ${o.number || ''} : ${a.company_name}`.replace(/\s+/g, ' '),
+        `Facture ${o.number || ''} payée par ${a.company_name} : ${euros(o.amount_paid)}.\nPDF : ${o.invoice_pdf || o.hosted_invoice_url || '(voir Stripe)'}\nToutes les factures : ${BASE()}/admin/factures`);
       return true;
     }
     case 'customer.subscription.updated':
@@ -103,6 +143,28 @@ function handleEvent(db, event) {
   }
 }
 
+const euros = (cents) => `${(Number(cents || 0) / 100).toFixed(2).replace('.', ',')} €`;
+
+/** Factures payées d'une période (dates en secondes Unix), les plus récentes d'abord. */
+async function paidInvoices(fromSec, toSec) {
+  const out = []; let starting_after;
+  for (let i = 0; i < 20; i++) {
+    const page = await client().invoices.list({ status: 'paid', limit: 100, created: { gte: fromSec, lt: toSec }, ...(starting_after ? { starting_after } : {}) });
+    out.push(...page.data.filter((x) => x.amount_paid > 0));
+    if (!page.has_more || !page.data.length) break;
+    starting_after = page.data[page.data.length - 1].id;
+  }
+  return out;
+}
+
+/** Télécharge le PDF d'une facture Stripe. */
+async function invoicePdf(inv) {
+  if (module.exports._fetchPdf) return module.exports._fetchPdf(inv);
+  const r = await fetch(inv.invoice_pdf);
+  if (!r.ok) throw new Error(`PDF ${inv.number} : ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
 function notifyAdmin(db, subject, text) {
   const admin = db.prepare('SELECT * FROM accounts WHERE is_admin=1 ORDER BY id LIMIT 1').get();
   if (admin) require('./engine').notifyArtisan(db, admin, null, subject, text);
@@ -114,4 +176,4 @@ async function portalUrl(account) {
   return s.url;
 }
 
-module.exports = { PLANS, enabled, testMode, createAccount, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, _stripe: null };
+module.exports = { PLANS, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };

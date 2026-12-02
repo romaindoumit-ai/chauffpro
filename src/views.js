@@ -65,6 +65,7 @@ function appLayout(req, title, body, active = '') {
   const conf = [['/app/integration', 'Formulaire, site & appels', 'integration', 'form'], ...(require('./ai').enabled() ? [['/app/avis-google', 'Répondre aux avis', 'avis', 'star']] : []), ['/app/appli', 'Appli & notifications', 'appli', 'bell'],
     ...(a.stripe_customer_id ? [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']] : []), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
   if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
+  if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
   const link = ([h, l, k, ic, n]) => `<a class="nav${k === active ? ' on' : ''}" href="${h}">${icon(ic)}${l}${n ? `<span class="count">${n}</span>` : ''}</a>`;
   const logout = `<form method="post" action="/deconnexion"><button>${icon('out')}Se déconnecter</button></form>`;
   const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à l'administration</button></form></div>` : '';
