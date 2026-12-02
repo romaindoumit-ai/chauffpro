@@ -44,8 +44,6 @@ services:
         sync: false          # whsec_… (Stripe › Développeurs › Webhooks)
       - key: INVOICE_ISSUER_BCE
         sync: false          # n° d'entreprise d'Ouvrago, imprimé sur chaque facture (ex. 1012.345.678)
-      - key: CGV_URL
-        sync: false          # facultatif : lien vers vos conditions générales de vente
       - key: CONTACT_URL
         value: https://ouvrago.be/#contact   # lien « Je veux Ouvrago » affiché dans la démo
       - key: APP_NAME

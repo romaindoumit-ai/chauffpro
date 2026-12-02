@@ -34,9 +34,9 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <div class="row"><div><label>Commune</label><input name="city" value="${v('city')}"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${(values.country || U.DEFAULT_COUNTRY()) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div></div>
 <label>Mot de passe * (8 caractères minimum)</label><input name="password" type="password" minlength="8" required autocomplete="new-password">
 <input class="hp" name="website" tabindex="-1" autocomplete="off">
-<label class="chk"><input type="checkbox" name="cgv" value="1" required> J'accepte les ${process.env.CGV_URL ? `<a href="${U.esc(process.env.CGV_URL)}" target="_blank" rel="noopener">conditions générales de vente</a>` : 'conditions générales de vente'} et le traitement de mes données pour la gestion de mon compte.</label>
+<label class="chk"><input type="checkbox" name="cgv" value="1" required ${values.cgv ? 'checked' : ''}> <span>J'accepte les <a href="/conditions-generales" target="_blank" rel="noopener">conditions générales d'abonnement</a> et j'ai lu la <a href="/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</span></label>
 <p><button class="btn" style="width:100%">${B.enabled() ? 'Continuer vers le paiement' : 'Créer mon compte'}</button></p>${noPay}
-<p class="small muted">Prix hors TVA. Ouvrago est soumis au régime de la franchise TVA : aucune TVA n'est ajoutée. Une facture vous est envoyée automatiquement après chaque paiement.</p></form></div>`);
+<p class="small muted">Prix hors TVA. Ouvrago est soumis au régime de la franchise TVA : aucune TVA n'est ajoutée. Une facture vous est envoyée automatiquement après chaque paiement.</p></form></div>`, { legal: true });
   }
 
   r.get('/inscription', (req, res) => res.send(page({ plan: req.query.formule, trade: req.query.metier })));
@@ -57,6 +57,8 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
       else if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) error = 'Un compte existe déjà avec cet e-mail. Connectez-vous ou contactez-nous.';
       if (error) return res.status(400).send(page(b, error));
       let a = B.createAccount(db, { ...b, email, country, active: 0, billing_status: B.enabled() ? 'en_attente_paiement' : 'a_valider' });
+      // Trace de l'acceptation des conditions : date + version des textes.
+      db.prepare('UPDATE accounts SET cgv_accepted=? WHERE id=?').run(`${U.iso(new Date())} · version du ${require('../legal').VERSION}`, a.id);
       if (b.trade2) { db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra([b.trade2], a.trade), a.id); a = db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id); }
       if (B.enabled()) return res.redirect(303, await B.checkoutUrl(db, a));
       B.notifyAdmin(db, `Nouvelle inscription à valider : ${a.company_name}`, `${a.company_name} (${a.owner_name}, ${a.email}, ${U.displayPhone(a.phone)}) s'est inscrit en formule ${B.PLANS[a.plan].name}. Validez le compte dans l'administration.`);

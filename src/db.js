@@ -110,6 +110,7 @@ function migrate(db) {
   addColumns(db, 'leads', { job_at: 'TEXT', job_days: 'INTEGER DEFAULT 1' }); // date du chantier (agenda)
   addColumns(db, 'accounts', { agrement: 'TEXT' });
   addColumns(db, 'accounts', { trades_extra: 'TEXT' }); // autres métiers de l'artisan (clés séparées par des virgules) // n° d'agrément du technicien (chauffagiste)
+  addColumns(db, 'accounts', { cgv_accepted: 'TEXT' }); // date et version des conditions générales acceptées à l'inscription
   // Pack chauffagiste : appareils des clients et entretiens réalisés (attestations)
   db.exec(`CREATE TABLE IF NOT EXISTS equipments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, lead_id INTEGER REFERENCES leads(id) ON DELETE CASCADE,

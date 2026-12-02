@@ -78,7 +78,7 @@ Un artisan peut s'inscrire seul sur **`/inscription`** : il choisit son métier,
 - **Stripe en mode test** (en attendant votre numéro d'entreprise) : créez un compte sur [stripe.com](https://stripe.com), restez en « mode test », copiez la clé `sk_test_…` dans `STRIPE_SECRET_KEY` sur Render. Le parcours de paiement est complet, avec la fausse carte `4242 4242 4242 4242`.
 - **Webhook** (pour savoir quand un prélèvement échoue ou qu'un client résilie) : dans Stripe › Développeurs › Webhooks, ajoutez l'adresse `https://app.ouvrago.be/webhooks/stripe` avec les événements `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` et `customer.subscription.deleted`. Copiez la « clé secrète de signature » (`whsec_…`) dans `STRIPE_WEBHOOK_SECRET`.
 - **Passage en réel** : une fois l'entreprise enregistrée, activez le compte Stripe et remplacez les deux clés de test par les clés réelles. Activez aussi l'espace client Stripe (Paramètres › Billing › Portail client) : l'artisan y gère sa carte, ses factures et sa résiliation depuis « Abonnement ».
-- Les prix sont indiqués hors TVA. Pensez à configurer la TVA dans Stripe (Stripe Tax ou taux fixe) avant de passer en réel, et mettez le lien de vos CGV dans `CGV_URL`.
+- Les prix sont indiqués hors TVA. Pensez à configurer la TVA dans Stripe (Stripe Tax ou taux fixe) avant de passer en réel, Les conditions générales, la politique de confidentialité et les mentions légales sont dans `src/legal.js` (servies sur `/conditions-generales`, `/confidentialite`, `/mentions-legales` et copiées dans `site/` par `npm run pages-legales`).
 
 ## 3. Mettre en place un nouvel artisan (15 à 20 minutes)
 

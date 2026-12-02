@@ -339,3 +339,12 @@ details.edit{margin-top:12px;border-top:1px solid var(--line-2);padding-top:10px
 @media (max-width:640px){.tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 14px;padding:0 16px 2px;scrollbar-width:none}.tabs a{flex:none}}
 input[type=color]{padding:3px 4px;height:40px;cursor:pointer}
 .svc div{border-left:3px solid var(--c)}
+/* Pages légales d'Ouvrago */
+.pub.wide{max-width:780px}
+.legal h2{font-size:17px;margin:26px 0 8px}.legal p,.legal li{line-height:1.6}.legal ul{padding-left:20px}.legal li{margin:4px 0}
+.legal table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}.legal th,.legal td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:8px 6px}
+.legal .legal-note{color:var(--mut);font-size:13px;margin-top:26px}.legal .legal-links{font-size:13px}
+mark.todo{background:#fff3bf;border:1px dashed #e0a800;border-radius:4px;padding:0 5px;font-weight:600;color:#7a5a00}
+footer.ouvrago-legal{text-align:center;color:var(--mut);font-size:13px;padding:8px 18px 28px}footer.ouvrago-legal a,footer.ouvrago-legal nav{color:var(--mut);display:inline}
+.side .foot .legal-mini{color:var(--faint);font-size:11px;text-decoration:none}.side .foot .legal-mini:hover{text-decoration:underline}
+.legal-mini-row{font-size:12px;color:var(--mut);padding:6px 12px;margin:0}.legal-mini-row a{color:var(--mut)}
