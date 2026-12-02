@@ -1,6 +1,7 @@
 # Déploiement en 1 clic sur Render : New + > Blueprint > choisir ce dépôt.
 #
-# Phase de lancement (gratuit) :
+# Depuis le premier client (décembre 2026) : « ouvrago-app » en plan Starter avec un disque de 1 Go.
+# Ancienne phase de lancement (gratuit) :
 #   - « ouvrago-app » : l'appli et la démo (app.ouvrago.be), offre gratuite de Render.
 #     Sans disque, la base est remise à zéro à chaque redémarrage : parfait pour la démo
 #     (chaque visiteur reçoit un compte fictif neuf), PAS pour de vrais clients.
@@ -15,12 +16,16 @@ services:
   - type: web
     name: ouvrago-app
     runtime: docker
-    plan: free
+    plan: starter            # payant (~7 $/mois) : ne s'endort pas, les relances partent à l'heure
     region: frankfurt        # serveurs en Europe (RGPD)
     healthCheckPath: /health
+    disk:                    # la base survit aux redémarrages et aux mises à jour (copie automatique chaque jour)
+      name: donnees
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: DATABASE_FILE
-        value: /tmp/ouvrago.db
+        value: /var/data/ouvrago.db
       - key: BASE_URL
         sync: false          # ex. https://app.votredomaine.fr
       - key: ADMIN_EMAIL
