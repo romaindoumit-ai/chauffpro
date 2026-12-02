@@ -5,6 +5,17 @@ const cfg = () => ({
   email: (process.env.EMAIL_PROVIDER || (process.env.BREVO_API_KEY ? 'brevo' : 'simulation')).toLowerCase(),
 });
 
+/** Clé Brevo. Brevo propose aussi de copier la clé « emballée » (base64 de {"api_key":"xkeysib-…"}) : on la déballe. */
+function brevoKey() {
+  const raw = String(process.env.BREVO_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  if (raw.startsWith('xkeysib-')) return raw;
+  try {
+    const j = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+    if (j && typeof j.api_key === 'string') return j.api_key.trim();
+  } catch { /* pas emballée */ }
+  return raw;
+}
+
 function smsSender(account) {
   const s = (account.sms_sender || account.company_name || 'Artisan').normalize('NFD').replace(/[^A-Za-z0-9]/g, '');
   return (s || 'Artisan').slice(0, 11);
@@ -16,7 +27,7 @@ async function sendSms(account, to, body, { marketing = false } = {}) {
   if (mode === 'brevo') {
     const r = await fetch('https://api.brevo.com/v3/transactionalSMS/sms', {
       method: 'POST',
-      headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+      headers: { 'api-key': brevoKey(), 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ sender: smsSender(account), recipient: to.replace('+', ''), content: body, type: marketing ? 'marketing' : 'transactional', unicodeEnabled: true }),
     });
     const j = await r.json().catch(() => ({}));
@@ -44,7 +55,7 @@ async function sendEmail(account, { to, subject, html, text }) {
   if (mode === 'brevo') {
     const r = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+      headers: { 'api-key': brevoKey(), 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
         sender: { name: account.company_name || 'Notification', email: process.env.EMAIL_FROM },
         replyTo: account.email ? { email: account.email, name: account.company_name } : undefined,
@@ -58,4 +69,4 @@ async function sendEmail(account, { to, subject, html, text }) {
   throw new Error(`EMAIL_PROVIDER inconnu : ${mode}`);
 }
 
-module.exports = { sendSms, sendEmail, providerMode: cfg };
+module.exports = { sendSms, sendEmail, providerMode: cfg, brevoKey };
