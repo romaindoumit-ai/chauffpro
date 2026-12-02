@@ -29,12 +29,12 @@ function unsubscribe(db, accountId, endpoint) {
 const count = (db, accountId) => db.prepare('SELECT COUNT(*) n FROM push_subs WHERE account_id=?').get(accountId).n;
 
 /** Envoie une notification à tous les téléphones de l'artisan. Ne lève jamais d'erreur. */
-async function notify(db, account, { title, body, url = '/app' }) {
+async function notify(db, account, { title, body, url = '/app', tag }) {
   const subs = db.prepare('SELECT * FROM push_subs WHERE account_id=?').all(account.id);
   if (!subs.length) return 0;
   const k = vapid(db);
   const subject = (process.env.BASE_URL || '').startsWith('https') ? process.env.BASE_URL : 'mailto:notifications@ouvrago.invalid';
-  const payload = JSON.stringify({ title: String(title).slice(0, 120), body: String(body || '').slice(0, 300), url });
+  const payload = JSON.stringify({ title: String(title).slice(0, 120), body: String(body || '').slice(0, 300), url, tag: tag || url });
   let n = 0;
   await Promise.all(subs.map(async (s) => {
     try {

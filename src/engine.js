@@ -301,7 +301,15 @@ function sendQuote(db, account, leadId) {
 /** Le client ouvre la page de son devis. */
 function quoteViewed(db, lead) {
   db.prepare('UPDATE leads SET quote_views=COALESCE(quote_views,0)+1, quote_viewed_at=? WHERE id=?').run(U.iso(now()), lead.id);
-  if (!lead.quote_views) logEvent(db, lead.account_id, lead.id, 'devis_ouvert', 'Devis ouvert par le client');
+  if (!lead.quote_views) {
+    logEvent(db, lead.account_id, lead.id, 'devis_ouvert', 'Devis ouvert par le client');
+    // Notification sur le téléphone seulement (pas d'e-mail) : c'est le bon moment pour appeler.
+    const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(lead.account_id);
+    if (account && !account.is_demo) {
+      const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone) || 'Votre client';
+      require('./push').notify(db, account, { title: `${who} vient d'ouvrir votre devis`, body: `${lead.quote_ref ? lead.quote_ref + ' · ' : ''}${lead.quote_amount ? U.euros(lead.quote_amount) + ' · ' : ''}bon moment pour appeler.`, url: `/app/demandes/${lead.id}` }).catch(() => {});
+    }
+  }
 }
 
 /** Changement de statut d'une demande : déclenche ou arrête les automatisations. */
@@ -387,7 +395,7 @@ function optOutEmail(db, lead) {
 function stats(db, accountId, from, to) {
   const q = (sql, ...a) => db.prepare(sql).get(accountId, ...a);
   const f = U.iso(from), t = U.iso(to);
-  const demandes = q('SELECT COUNT(*) n FROM leads WHERE account_id=? AND created_at>=? AND created_at<?', f, t).n;
+  const demandes = q("SELECT COUNT(*) n FROM leads WHERE account_id=? AND created_at>=? AND created_at<? AND source<>'import'", f, t).n; // les contacts importés ne sont pas des demandes du mois
   const devis = q('SELECT COUNT(*) n FROM leads WHERE account_id=? AND quote_sent_at>=? AND quote_sent_at<?', f, t).n;
   const signes = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) ca FROM leads WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<?`, f, t);
   const signesApresRelance = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) ca FROM leads l WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<?

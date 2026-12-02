@@ -104,7 +104,7 @@ const STATUSES = {
   perdu: { label: 'Sans suite', color: '#868e96' },
 };
 
-const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'Appel manqué', rdv: 'Demande de RDV', manuel: 'Saisie manuelle' };
+const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'Appel manqué', rdv: 'Demande de RDV', manuel: 'Saisie manuelle', import: 'Import de contacts' };
 
 const KINDS = {
   confirmation: 'Accusé de réception', devis: 'Envoi du devis', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',

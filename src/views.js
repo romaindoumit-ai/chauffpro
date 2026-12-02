@@ -3,9 +3,10 @@ const { STATUSES } = require('./defaults');
 
 // app = page de l'espace artisan : l'appli peut être installée sur le téléphone.
 const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffffff"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ouvrago">`;
-const head = (title, color, { app, lang = 'fr' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=3">${app ? PWA : ''}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ouvrago"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="format-detection" content="telephone=no">
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
+const head = (title, color, { app, lang = 'fr' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
+<title>${esc(title)}</title><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=4">${app ? PWA : ''}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -85,7 +86,7 @@ ${main.map(link).join('')}<div class="navlbl">Configuration</div>${conf.map(link
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
 <nav class="tabbar" aria-label="Navigation">${tab('/app', 'Accueil', 'home', 'home')}${tab('/app/demandes', 'Demandes', 'demandes', 'inbox')}${tab('/app/agenda', 'Agenda', 'agenda', 'cal')}${tab('/app/rapport', 'Bilan', 'rapport', 'chart')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
 <div class="more-menu">${[...main.slice(2), ...conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
-<script src="/app.js" defer></script></body></html>`;
+<script src="/app.js?v=4" defer></script></body></html>`;
 }
 
 /** Date lisible : « aujourd'hui 8:12 », « hier 18:05 », « demain 9:00 », « jeu. 3 déc. ». */
