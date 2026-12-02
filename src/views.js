@@ -5,7 +5,7 @@ const { STATUSES } = require('./defaults');
 const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffffff"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ouvrago">`;
 const head = (title, color, { app, lang = 'fr' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=2">${app ? PWA : ''}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+<title>${esc(title)}</title><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=3">${app ? PWA : ''}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -78,13 +78,13 @@ function appLayout(req, title, body, active = '') {
 <div class="brand"><span class="mark">${MARK}</span>${esc(APP_NAME())}</div>
 <div class="company"><span class="ico">${icon(TRADE_ICON[tk] || 'tool')}</span><div><strong>${esc(a.company_name)}</strong><small>${esc(TR.tradeLabel(a))}${a.city ? ` · ${esc(a.city)}` : ''}</small></div></div>
 ${main.map(link).join('')}<div class="navlbl">Configuration</div>${conf.map(link).join('')}
-<div class="foot">${logout}</div></nav>
+<div class="foot">${logout}<a class="legal-mini" href="/conditions-generales">Conditions</a> · <a class="legal-mini" href="/confidentialite">Confidentialité</a> · <a class="legal-mini" href="/mentions-legales">Mentions légales</a></div></nav>
 <div class="workspace"><header class="top"><a class="mob-brand" href="/app"><span class="mark">${MARK}</span></a>
 <form class="search" method="get" action="/app/demandes" role="search">${icon('search')}<input name="q" placeholder="Rechercher un client, un devis…" aria-label="Rechercher"></form>
 <span class="sp"></span>${a.is_demo ? '<span class="demo-flag"><i></i><span>Démo · données fictives</span></span>' : ''}<span class="avatar" title="${esc(a.owner_name || a.company_name)}">${esc(initials(a.owner_name || a.company_name))}</span></header>
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
 <nav class="tabbar" aria-label="Navigation">${tab('/app', 'Accueil', 'home', 'home')}${tab('/app/demandes', 'Demandes', 'demandes', 'inbox')}${tab('/app/agenda', 'Agenda', 'agenda', 'cal')}${tab('/app/rapport', 'Bilan', 'rapport', 'chart')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
-<div class="more-menu">${[...main.slice(2), ...conf].map(link).join('')}${logout}</div>
+<div class="more-menu">${[...main.slice(2), ...conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
 <script src="/app.js" defer></script></body></html>`;
 }
 
@@ -105,8 +105,10 @@ function when(iso) {
 /** En-tête de page : titre, sous-titre, boutons. */
 const pageHead = (title, sub = '', actions = '') => `<div class="vhead"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="acts">${actions}</div>` : ''}</div>`;
 
-function publicLayout(title, body, { color, embed, app, lang } = {}) {
-  return `${head(title, color, { app, lang })}<body${embed ? ' style="background:transparent"' : ''}><div class="pub"${embed ? ' style="padding:0"' : ''}>${body}</div></body></html>`;
+// legal : ajoute le pied de page « Mentions légales · Confidentialité · Conditions générales » d'Ouvrago
+// (pages d'Ouvrago seulement, jamais sur le formulaire ou le mini-site d'un artisan).
+function publicLayout(title, body, { color, embed, app, lang, legal, wide } = {}) {
+  return `${head(title, color, { app, lang })}<body${embed ? ' style="background:transparent"' : ''}><div class="pub${wide ? ' wide' : ''}"${embed ? ' style="padding:0"' : ''}>${body}</div>${legal || wide ? require('./legal').footer() : ''}</body></html>`;
 }
 
 const badge = (s, short) => { const x = STATUSES[s] || { label: s }; const l = short ? x.label.replace(' (relances actives)', '') : x.label; return `<span class="badge st-${esc(s)}">${esc(l)}</span>`; };

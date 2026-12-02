@@ -30,7 +30,7 @@ function createApp(db) {
   app.get('/', (req, res) => res.redirect(req.account ? (req.account.is_admin ? '/admin' : '/app') : '/connexion'));
 
   const loginPage = (err = '') => publicLayout(`Connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>${U.esc(APP_NAME())}</h1><p class="muted">Espace artisan</p>
-${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus><label>Mot de passe</label><input name="password" type="password" required><p><button class="btn" style="width:100%">Se connecter</button></p></form><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true });
+${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus><label>Mot de passe</label><input name="password" type="password" required><p><button class="btn" style="width:100%">Se connecter</button></p></form><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true, legal: true });
   app.get('/connexion', (req, res) => res.send(loginPage()));
   const attempts = new Map();
   app.post('/connexion', (req, res) => {
@@ -61,7 +61,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
 <button class="btn">Ouvrir la démo ${icon('right')}</button></form>
 <ul class="seen">${seen.map((x) => `<li>${icon('check')}<span>${U.esc(x)}</span></li>`).join('')}</ul>
 <p class="demo-note">Clients et montants fictifs. Aucun SMS ni e-mail n'est envoyé. Votre compte de démonstration s'efface tout seul après 24 heures. Sans inscription.</p>
-</div><div class="demo-r" aria-hidden="true"><img src="/demo-apercu.webp" alt="" width="960" loading="eager"></div></div></body></html>`);
+</div><div class="demo-r" aria-hidden="true"><img src="/demo-apercu.webp" alt="" width="960" loading="eager"></div></div>${require('./legal').footer()}</body></html>`);
   });
   app.post('/demo', async (req, res, next) => {
     try {
@@ -78,6 +78,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
   app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/app')(db));
   app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/admin')(db));
+  app.use('/', require('./legal').routes());
   app.use('/', require('./routes/signup')(db));
   app.use('/', require('./routes/chauffage').publicRoutes(db));
   app.use('/', require('./routes/public')(db));

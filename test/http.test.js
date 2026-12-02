@@ -284,6 +284,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.match(r.text, /Merci, c'est noté/);
   assert.equal(s.db.prepare("SELECT siret FROM accounts WHERE email='ali@thermo.be'").get().siret, '0123.456.749');
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
+  assert.match(a.cgv_accepted, /version du /); // acceptation des conditions enregistrée
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'essentiel'); assert.equal(a.monthly_price, 79); assert.equal(a.setup_fee, 290);
   assert.ok(s.db.prepare("SELECT 1 FROM messages WHERE subject LIKE 'Nouvelle inscription%'").get());
   r = await s.login('ali@thermo.be', 'motdepasse1');
@@ -718,4 +719,32 @@ test('clé Brevo copiée « emballée » (base64 JSON) : elle est déballée', (
     process.env.BREVO_API_KEY = ' "xkeysib-def" ';
     assert.strictEqual(P.brevoKey(), 'xkeysib-def');
   } finally { if (old === undefined) delete process.env.BREVO_API_KEY; else process.env.BREVO_API_KEY = old; }
+});
+
+test('pages légales : appli, liens en pied de page, case des conditions, copie du site à jour', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  for (const [path, title] of [['/mentions-legales', 'Mentions légales'], ['/confidentialite', 'Politique de confidentialité'], ['/conditions-generales', "Conditions générales d'abonnement"]]) {
+    const r = await s.req(path);
+    assert.equal(r.status, 200);
+    assert.ok(r.text.includes(title.replace("'", '&#39;')) || r.text.includes(title), path);
+    assert.match(r.text, /romain@ouvrago\.be/);
+  }
+  assert.match((await s.req('/mentions-legales')).text, /Render Services/);
+  assert.match((await s.req('/confidentialite')).text, /Brevo[\s\S]*Stripe[\s\S]*Billit/);
+  assert.match((await s.req('/conditions-generales')).text, /suspendre le compte/);
+  // Pied de page sur les pages d'Ouvrago, case obligatoire avec lien à l'inscription
+  assert.match((await s.req('/connexion')).text, /href="\/mentions-legales"/);
+  const ins = (await s.req('/inscription')).text;
+  assert.match(ins, /name="cgv" value="1" required/);
+  assert.match(ins, /href="\/conditions-generales"/);
+  const form = { plan: 'essentiel', company_name: 'Sans CG', owner_name: 'X', email: 'sanscg@test.be', phone: '0478 11 22 55', password: 'motdepasse1', country: 'BE', siret: '0403170701' };
+  assert.match((await s.req('/inscription', { method: 'POST', form })).text, /accepter les conditions/);
+  // Les pages du site vitrine sont générées depuis src/legal.js : elles doivent être à jour.
+  const fs = require('node:fs'); const path = require('node:path'); const L = require('../src/legal');
+  for (const slug of Object.keys(L.PAGES)) {
+    const file = fs.readFileSync(path.join(__dirname, '..', 'site', `${slug}.html`), 'utf8');
+    assert.ok(file.includes(L.render(slug, 'site').html), `site/${slug}.html pas à jour : lancez npm run pages-legales`);
+  }
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8'), /href="mentions-legales\.html"/);
 });
