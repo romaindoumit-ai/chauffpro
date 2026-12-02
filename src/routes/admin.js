@@ -19,7 +19,7 @@ module.exports = (db) => {
     const rows = accounts.map((a) => {
       const st = E.stats(db, a.id, f, t);
       return `<tr><td><b>${U.esc(a.company_name)}</b> <span class="small muted">${U.esc(TR.tradeOf(a).label)}</span><div class="small muted">${U.esc(a.owner_name || '')} · ${U.esc(a.email)} · ${U.esc(U.displayPhone(a.phone))}</div></td>
-<td>${a.active ? '<span class="badge st-ok">Actif</span>' : a.billing_status === 'a_valider' ? '<span class="badge st-rappel">À valider</span>' : a.billing_status === 'en_attente_paiement' ? '<span class="badge st-warn">Paiement en attente</span>' : '<span class="badge st-mut">Suspendu</span>'}${a.billing_status === 'impaye' ? ' <span class="badge st-err">Impayé</span>' : ''}<div class="small">${U.esc((B.PLANS[a.plan] || { name: a.plan }).name)} · ${a.monthly_price} €/mois${a.setup_fee ? ` + ${a.setup_fee} €` : ''}</div>${a.stripe_customer_id ? `<div class="small"><a href="https://dashboard.stripe.com/${B.testMode() ? 'test/' : ''}customers/${U.esc(a.stripe_customer_id)}" target="_blank" rel="noopener">Voir dans Stripe</a></div>` : ''}</td>
+<td>${a.active ? '<span class="badge st-ok">Actif</span>' : a.billing_status === 'a_valider' ? '<span class="badge st-rappel">À valider</span>' : a.billing_status === 'en_attente_paiement' ? '<span class="badge st-warn">Paiement en attente</span>' : '<span class="badge st-mut">Suspendu</span>'}${a.billing_status === 'impaye' ? ' <span class="badge st-err">Impayé</span>' : ''}<div class="small">${U.esc((B.PLANS[a.plan] || { name: a.plan }).name)} · ${a.monthly_price} €/mois${a.setup_fee ? ` + ${a.setup_fee} € de mise en place` : ' · mise en place offerte'}</div>${a.stripe_subscription_id ? '' : `<form method="post" action="/admin/comptes/${a.id}/tarif" class="small" style="display:flex;gap:4px;align-items:center;margin-top:4px"><input name="monthly_price" type="number" min="0" step="1" value="${a.monthly_price}" style="width:70px" aria-label="Prix mensuel"> €/mois + <input name="setup_fee" type="number" min="0" step="1" value="${a.setup_fee || 0}" style="width:70px" aria-label="Mise en place"> € <button class="btn sm sec">OK</button></form>`}${a.stripe_customer_id ? `<div class="small"><a href="https://dashboard.stripe.com/${B.testMode() ? 'test/' : ''}customers/${U.esc(a.stripe_customer_id)}" target="_blank" rel="noopener">Voir dans Stripe</a></div>` : ''}</td>
 <td class="small">${st.demandes} demandes · ${st.devis} devis<br>${st.relances} relances · ${st.signes} signés (${U.euros(st.ca)})<br>${st.avisDemandes} avis demandés</td>
 <td class="actions"><form method="post" action="/admin/comptes/${a.id}/connexion"><button class="btn sm">Ouvrir</button></form>
 <form method="post" action="/admin/comptes/${a.id}/actif"><button class="btn sm ${a.billing_status === 'a_valider' ? '' : 'sec'}">${a.active ? 'Suspendre' : a.billing_status === 'a_valider' ? 'Valider' : 'Réactiver'}</button></form>
@@ -110,6 +110,14 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
   r.post('/comptes/:id/actif', (req, res) => {
     db.prepare('UPDATE accounts SET active=1-active WHERE id=? AND is_admin=0').run(req.params.id);
     db.prepare(`UPDATE accounts SET billing_status='manuel' WHERE id=? AND active=1 AND billing_status='a_valider'`).run(req.params.id); res.redirect('/admin?ok=' + encodeURIComponent('Compte mis à jour.')); });
+  // Prix d'un artisan avant son premier paiement (ex. mise en place offerte = 0 €). Ensuite, se gère dans Stripe.
+  r.post('/comptes/:id/tarif', (req, res) => {
+    const n = (v) => Math.min(100000, Math.max(0, Math.round(Number(v) || 0)));
+    const monthly = n(req.body.monthly_price);
+    if (!monthly) return res.redirect('/admin?err=' + encodeURIComponent('Le prix mensuel doit être supérieur à 0 €.'));
+    db.prepare(`UPDATE accounts SET monthly_price=?, setup_fee=? WHERE id=? AND is_admin=0 AND COALESCE(stripe_subscription_id,'')=''`).run(monthly, n(req.body.setup_fee), req.params.id);
+    res.redirect('/admin?ok=' + encodeURIComponent('Prix enregistrés : ils seront appliqués au paiement en ligne.'));
+  });
   r.post('/comptes/:id/mot-de-passe', (req, res) => {
     const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a) return res.redirect('/admin');
     const pw = U.token(6);

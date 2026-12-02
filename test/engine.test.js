@@ -170,15 +170,29 @@ test('créneaux de visite : jours ouvrés, jours fériés et congés exclus', ()
   assert.ok(!days.some((d) => d.ymd >= '2027-07-19' && d.ymd <= '2027-07-23'));
 });
 
-test('rappel de visite la veille, annulé si la visite est annulée', async () => {
+test('rappel de visite la veille, annulé si la visite est annulée ; visite du lundi : rappel le samedi', async () => {
   const V = require('../src/visits');
   const { db, a } = setup('BE');
-  const slot = V.available(db, a)[2].slots[0].iso;
-  const l = E.createLead(db, a, { first_name: 'Lotte', phone: '0478123456', consent: 1, visit_at: slot }, { notify: false });
+  // Prochain mardi et lundi à 10 h (heure de Bruxelles), au moins 3 jours plus tard : le test ne dépend plus du jour où il tourne.
+  const next = (wd) => { for (let i = 3; i < 20; i++) { const p = U.parisParts(U.addDays(new Date(), i)); if (p.wd.startsWith(wd) && !U.holidays(p.y, 'BE').has(`${p.m}-${p.d}`) && !U.holidays(p.y, 'BE').has(`${U.parisParts(U.addDays(new Date(), i - 1)).m}-${U.parisParts(U.addDays(new Date(), i - 1)).d}`)) return V.localToUtc(p.y, p.m, p.d, 10).toISOString(); } };
+  const tue = next('mar'), mon = next('lun');
+  const l = E.createLead(db, a, { first_name: 'Lotte', phone: '0478123456', consent: 1, visit_at: tue }, { notify: false });
   const rem = msgs(db, l.id).find((m) => m.kind === 'rappel_visite');
   assert.ok(rem);
-  assert.ok(new Date(rem.scheduled_at) < new Date(slot));
-  assert.ok(new Date(slot) - new Date(rem.scheduled_at) < 86400000 * 1.1);
+  assert.ok(new Date(rem.scheduled_at) < new Date(tue));
+  assert.ok(new Date(tue) - new Date(rem.scheduled_at) < 86400000 * 1.1);
+  assert.match(rem.body, /demain/);
   E.setVisit(db, a, l.id, null);
   assert.equal(msgs(db, l.id).filter((m) => m.kind === 'rappel_visite' && m.status === 'en_attente').length, 0);
+  // Visite un lundi : pas d'envoi le dimanche, le rappel part le samedi à 17 h et ne dit pas « demain ».
+  const l2 = E.createLead(db, a, { first_name: 'Jan', phone: '0478123457', consent: 1, visit_at: mon }, { notify: false });
+  const rem2 = msgs(db, l2.id).find((m) => m.kind === 'rappel_visite');
+  assert.ok(rem2, 'rappel prévu pour une visite du lundi');
+  const p2 = U.parisParts(new Date(rem2.scheduled_at));
+  assert.ok(p2.wd.startsWith('sam')); assert.equal(p2.h, 17);
+  assert.doesNotMatch(rem2.body, /demain/);
+  // Chantier un lundi : même règle (avant, le rappel « demain » partait le lundi matin, jour du chantier).
+  E.setJob(db, a, l2.id, mon, 1, { notifyClient: false });
+  const rem3 = msgs(db, l2.id).find((m) => m.kind === 'rappel_intervention' && m.status === 'en_attente');
+  assert.ok(rem3); assert.ok(U.parisParts(new Date(rem3.scheduled_at)).wd.startsWith('sam')); assert.doesNotMatch(rem3.body, /demain/);
 });

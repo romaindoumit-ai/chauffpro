@@ -442,9 +442,20 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
   // ---------- Abonnement (Stripe) ----------
   r.get('/abonnement', (req, res) => {
     const a = req.account, B = require('../billing'), p = B.PLANS[a.plan] || B.PLANS.complet;
-    const st = { actif: '✅ Actif', impaye: '⚠ Dernier paiement refusé : mettez à jour votre carte', resilie: 'Résilié' }[a.billing_status] || a.billing_status;
-    res.send(appLayout(req, 'Abonnement', `<h1>Abonnement</h1><div class="card" style="max-width:560px"><p>Formule <b>${p.name}</b> · ${a.monthly_price} €/mois HTVA</p><p>${U.esc(st)}</p>
-${a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonnement/portail"><button class="btn">Gérer ma carte, mes factures ou résilier</button></form>' : '<p class="muted small">Contactez-nous pour toute question sur votre abonnement.</p>'}</div>`, 'abonnement'));
+    const st = { actif: '✅ Actif', impaye: '⚠ Dernier paiement refusé : mettez à jour votre carte', resilie: 'Résilié', manuel: '✅ Actif' }[a.billing_status] || a.billing_status;
+    const pr = B.prices(a);
+    // Compte activé à la main (avant le branchement de Stripe) : l'artisan peut passer au paiement par carte.
+    const canStart = B.enabled() && !a.stripe_subscription_id && !a.is_demo;
+    res.send(appLayout(req, 'Abonnement', `<h1>Abonnement</h1><div class="card" style="max-width:560px"><p>Formule <b>${p.name}</b> · ${pr.monthly} €/mois</p><p>${U.esc(st)}</p>
+${canStart ? `<form method="post" action="/app/abonnement/activer"><button class="btn">Activer le paiement mensuel par carte</button></form><p class="small muted">${pr.monthly} €/mois${pr.setup ? ` + ${pr.setup} € de mise en place (une fois)` : ''}. Paiement sécurisé par Stripe, résiliable chaque mois.</p>`
+    : a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonnement/portail"><button class="btn">Gérer ma carte, mes factures ou résilier</button></form>' : '<p class="muted small">Contactez-nous pour toute question sur votre abonnement.</p>'}</div>`, 'abonnement'));
+  });
+  r.post('/abonnement/activer', async (req, res, next) => {
+    try {
+      const B = require('../billing');
+      if (!B.enabled() || req.account.stripe_subscription_id || req.account.is_demo || req.adminId) return res.redirect('/app/abonnement');
+      res.redirect(303, await B.checkoutUrl(db, req.account));
+    } catch (e) { next(e); }
   });
   r.post('/abonnement/portail', async (req, res, next) => {
     try {
@@ -467,6 +478,8 @@ ${a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonne
 <div class="row"><div><label>Téléphone (mobile pour les alertes SMS)</label><input name="phone" value="${U.esc(U.displayPhone(a.phone))}"></div><div><label>E-mail (reçoit les alertes)</label><input name="email" type="email" value="${v('email')}" required></div></div>
 <label>Métier</label><select name="trade">${TR.tradeOptions(a.trade)}</select>
 <p class="small muted">Le métier choisit les types de travaux du formulaire, les textes du mini-site et le délai du rappel d'entretien.</p>
+<label>Choix proposés au client dans le formulaire (un par ligne, facultatif)</label><textarea name="work_types" rows="4" placeholder="${U.esc(TR.tradeOf(a).work.map(([w]) => w).join('\n'))}">${U.esc(s.work_types || '')}</textarea>
+<p class="small muted">Laissez vide pour garder ceux du métier. Utile si vous faites plusieurs métiers (ex. réparation d'électroménager et déménagements).</p>
 ${CH.enabled(a) ? `<label>N° d'agrément technicien (imprimé sur les attestations d'entretien)</label><input name="agrement" value="${v('agrement')}">` : ''}
 <div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
 <label>Lien pour laisser un avis Google</label><input name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
@@ -520,6 +533,7 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     s.rapport = { enabled: !!b.rapport };
     s.window = { start: Math.min(20, Math.max(8, n(b.win_start, 9))), end: Math.min(20, Math.max(9, n(b.win_end, 19))) };
     s.sms_footer = String(b.sms_footer ?? s.sms_footer);
+    if (b.work_types !== undefined) s.work_types = String(b.work_types).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30).map((x) => x.slice(0, 80)).join('\n');
     for (const k of Object.keys(DEFAULT_SETTINGS.templates)) if (b[`tpl_${k}`] !== undefined) s.templates[k] = String(b[`tpl_${k}`]);
     for (const k of Object.keys(DEFAULT_SETTINGS.templates_nl)) if (b[`tplnl_${k}`] !== undefined) s.templates_nl[k] = String(b[`tplnl_${k}`]);
     const email = String(b.email || a.email).trim().toLowerCase();

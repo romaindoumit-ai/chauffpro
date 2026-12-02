@@ -52,7 +52,7 @@ const P = {
 };
 const icon = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[k] || ''}</svg>`;
 const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10.5V20h12v-9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 12v6M9 15h6" stroke="#7d9bff" stroke-width="2.4" stroke-linecap="round"/></svg>';
-const TRADE_ICON = { chauffagiste: 'flame', plombier: 'drop', electricien: 'bolt', couvreur: 'roof', menuisier: 'saw', peintre: 'brush', renovation: 'hammer' };
+const TRADE_ICON = { chauffagiste: 'flame', plombier: 'drop', electricien: 'bolt', couvreur: 'roof', menuisier: 'saw', peintre: 'brush', renovation: 'hammer', electromenager: 'tool', demenageur: 'home' };
 const initials = (s) => String(s || '').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '·';
 
 function appLayout(req, title, body, active = '') {

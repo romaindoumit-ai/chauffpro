@@ -1,4 +1,4 @@
-// Métiers du bâtiment : chaque compte artisan choisit le sien.
+// Métiers : chaque compte artisan choisit le sien (bâtiment, et quelques métiers de service à domicile).
 // Le métier règle le formulaire (types de travaux, question spécifique), le mini-site,
 // le délai du rappel d'entretien et les prestations proposées par défaut.
 // Les valeurs enregistrées restent en français ; la 2e colonne est le libellé néerlandais.
@@ -111,6 +111,36 @@ const TRADES = {
     site: { fr: ['Votre entreprise de rénovation', 'Rénovation de maisons et d\'appartements, de la salle de bain à la rénovation complète. Devis gratuit et rapide.'], nl: ['Uw renovatiebedrijf', 'Renovatie van huizen en appartementen, van badkamer tot totaalrenovatie. Snelle en gratis offerte.'] },
     entretien: 0,
   },
+  electromenager: {
+    label: 'Technicien électroménager', nl: 'Hersteller huishoudtoestellen', vat: 21,
+    work: [
+      ['Lave-linge / sèche-linge', 'Wasmachine / droogkast'],
+      ['Lave-vaisselle', 'Vaatwasser'],
+      ['Frigo / congélateur', 'Koelkast / diepvriezer'],
+      ['Four / cuisinière / taque', 'Oven / fornuis / kookplaat'],
+      ['Micro-ondes / hotte', 'Microgolfoven / dampkap'],
+      ['Installation / raccordement d\'un appareil', 'Plaatsing / aansluiting van een toestel'],
+    ],
+    extra: ['panne', 'Situation', 'Situatie', 'Situation', [['Ne fonctionne plus du tout', 'Werkt helemaal niet meer'], ['Fonctionne mal / bruit', 'Werkt slecht / lawaai'], ['Fuite d\'eau', 'Waterlek'], ['Code erreur affiché', 'Foutcode op het scherm'], ['Installation d\'un appareil neuf', 'Plaatsing van een nieuw toestel']]],
+    services: 'Réparation de lave-linge et sèche-linge\nLave-vaisselle, frigos et congélateurs\nFours, cuisinières et taques\nInstallation et raccordement d\'appareils',
+    site: { fr: ['Votre réparateur électroménager', 'Dépannage et réparation de vos appareils à domicile : lave-linge, lave-vaisselle, frigo, four. Devis clair avant intervention.'], nl: ['Uw hersteller van huishoudtoestellen', 'Herstelling van uw toestellen aan huis: wasmachine, vaatwasser, koelkast, oven. Duidelijke offerte vooraf.'] },
+    entretien: 0,
+  },
+  demenageur: {
+    label: 'Déménageur', nl: 'Verhuizer', vat: 21,
+    work: [
+      ['Déménagement complet', 'Volledige verhuis'],
+      ['Petit déménagement / studio', 'Kleine verhuis / studio'],
+      ['Transport d\'un meuble ou d\'un objet', 'Transport van een meubel of voorwerp'],
+      ['Monte-meubles / lift', 'Verhuislift'],
+      ['Débarras / évacuation', 'Ontruiming / afvoer'],
+      ['Garde-meubles', 'Meubelopslag'],
+    ],
+    extra: ['acces', 'Accès', 'Toegang', 'Accès', [['Rez-de-chaussée', 'Gelijkvloers'], ['Étage avec ascenseur', 'Verdieping met lift'], ['Étage sans ascenseur', 'Verdieping zonder lift'], ['Monte-meubles nécessaire', 'Verhuislift nodig']]],
+    services: 'Déménagements complets et petits volumes\nTransport de meubles et d\'objets\nMonte-meubles\nDébarras et garde-meubles',
+    site: { fr: ['Votre déménageur', 'Déménagements, transport de meubles et monte-meubles. Devis gratuit et rapide, équipe soigneuse.'], nl: ['Uw verhuizer', 'Verhuizen, meubeltransport en verhuislift. Snelle en gratis offerte, zorgvuldige ploeg.'] },
+    entretien: 0,
+  },
 };
 
 const OTHER = ['Autre demande', 'Andere aanvraag'];
@@ -119,7 +149,13 @@ const DEFAULT_TRADE = 'chauffagiste'; // comptes créés avant le choix du méti
 const tradeKey = (k) => (TRADES[k] ? k : DEFAULT_TRADE);
 const tradeOf = (account) => TRADES[tradeKey(account && account.trade)];
 /** Types de travaux du formulaire : [[valeur FR, libellé NL], …] */
-const workTypes = (account) => [...tradeOf(account).work, OTHER];
+function customWork(account) {
+  let s = {}; try { s = JSON.parse((account && account.settings) || '{}') || {}; } catch {}
+  const list = String(s.work_types || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+  return list.length ? list.map((w) => [w.slice(0, 80), WORK_NL[w] || w.slice(0, 80)]) : null;
+}
+// Prestations personnalisées (Réglages) si l'artisan en a saisi, sinon celles de son métier.
+const workTypes = (account) => [...(customWork(account) || tradeOf(account).work), OTHER];
 
 // Toutes les traductions, pour afficher un type de travaux enregistré quel que soit le métier.
 const WORK_NL = Object.fromEntries([...Object.values(TRADES).flatMap((t) => t.work), OTHER]);

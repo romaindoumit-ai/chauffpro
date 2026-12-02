@@ -551,3 +551,81 @@ test('agenda : visite et chantier planifié ; pack chauffagiste : appareil, entr
   // Pas de pack chauffage pour un plombier
   assert.equal(require('../src/routes/chauffage').enabled({ trade: 'plombier' }), false);
 });
+
+test('électroménager et déménagement : formulaire, TVA 21 % par défaut, démo ; prestations personnalisées pour plusieurs métiers', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Fix Ménager', email: 'fix@test.be', phone: '0470 99 88 77', country: 'BE', trade: 'electromenager' } });
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Move It', email: 'move@test.be', phone: '0470 99 88 76', country: 'BE', trade: 'demenageur' } });
+  const fix = s.db.prepare("SELECT * FROM accounts WHERE email='fix@test.be'").get();
+  assert.equal(fix.trade, 'electromenager');
+  assert.equal(require('../src/quotes').defaultRate(fix), 21);
+  assert.equal(require('../src/engine').settingsOf(fix).entretien.enabled, false);
+  s.resetCookie();
+  let r = await s.req('/f/fix-menager');
+  assert.match(r.text, /Lave-linge/); assert.doesNotMatch(r.text, /chaudière/);
+  r = await s.req('/f/move-it');
+  assert.match(r.text, /Déménagement complet/); assert.match(r.text, /Étage sans ascenseur/);
+  r = await s.req('/s/move-it');
+  assert.match(r.text, /Votre déménageur/);
+  // Démo des deux nouveaux métiers
+  for (const m of ['electromenager', 'demenageur']) {
+    s.resetCookie();
+    r = await s.req('/demo', { method: 'POST', form: { metier: m }, headers: { 'x-forwarded-for': `10.7.7.${m.length}` } });
+    assert.equal(r.status, 302);
+    assert.equal((await s.req('/app')).status, 200);
+  }
+  // Un artisan qui fait les deux : il saisit ses propres choix dans Réglages
+  s.resetCookie();
+  await s.login('admin@test.be', 'admin-secret');
+  const pw = new URL('http://x' + (await s.req('/admin/comptes/' + fix.id + '/mot-de-passe', { method: 'POST', form: {} })).location).searchParams.get('pw');
+  s.resetCookie();
+  await s.login('fix@test.be', pw);
+  r = await s.req('/app/reglages');
+  assert.match(r.text, /name="work_types"/);
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Fix Ménager', email: 'fix@test.be', trade: 'electromenager', work_types: 'Réparation lave-linge\nDéménagement\n\nTransport de meubles' } });
+  assert.equal(r.status, 302);
+  s.resetCookie();
+  r = await s.req('/f/fix-menager');
+  assert.match(r.text, /Réparation lave-linge/); assert.match(r.text, /Transport de meubles/); assert.match(r.text, /Autre demande/);
+  assert.doesNotMatch(r.text, /Lave-vaisselle/);
+});
+
+test('Stripe : mise en place offerte (0 €), compte validé à la main qui passe ensuite au paiement par carte', async (t) => {
+  const Stripe = require('stripe');
+  const B = require('../src/billing');
+  const created = [];
+  B._stripe = {
+    customers: { create: async () => ({ id: 'cus_9' }) },
+    checkout: { sessions: { create: async (p) => { if (p.customer === 'cus_test_ancien') throw Object.assign(new Error('No such customer'), { code: 'resource_missing', param: 'customer' }); created.push(p); return { url: 'https://checkout.stripe.test/c/pay/cs_test_9' }; },
+      retrieve: async (id) => ({ id, status: 'complete', payment_status: 'paid', client_reference_id: String(created[created.length - 1].client_reference_id), customer: 'cus_9', subscription: 'sub_9' }) } },
+    webhooks: new Stripe('sk_test_fake').webhooks,
+  };
+  const s = await boot();
+  t.after(() => { s.server.close(); B._stripe = null; });
+  // Artisan créé par l'admin avant Stripe (paiement « manuel »), mise en place offerte
+  await s.login('admin@test.be', 'admin-secret');
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', phone: '0470 11 11 11', country: 'BE', plan: 'essentiel', trade: 'electromenager' } });
+  const a = s.db.prepare("SELECT * FROM accounts WHERE email='premier@test.be'").get();
+  assert.equal(a.setup_fee, 290);
+  let r = await s.req(`/admin/comptes/${a.id}/tarif`, { method: 'POST', form: { monthly_price: '79', setup_fee: '0' } });
+  assert.match(decodeURIComponent(r.location), /Prix enregistrés/);
+  assert.equal(s.db.prepare('SELECT setup_fee FROM accounts WHERE id=?').get(a.id).setup_fee, 0);
+  // L'artisan se connecte et active le paiement par carte
+  const pw = new URL('http://x' + (await s.req('/admin/comptes/' + a.id + '/mot-de-passe', { method: 'POST', form: {} })).location).searchParams.get('pw');
+  s.resetCookie();
+  await s.login('premier@test.be', pw);
+  r = await s.req('/app/abonnement');
+  assert.match(r.text, /Activer le paiement mensuel par carte/); assert.doesNotMatch(r.text, /mise en place \(une fois\)/);
+  s.db.prepare("UPDATE accounts SET stripe_customer_id='cus_test_ancien' WHERE id=?").run(a.id); // client créé en mode test, clés réelles depuis
+  r = await s.req('/app/abonnement/activer', { method: 'POST', form: {}, headers: { origin: s.base } });
+  assert.equal(created[0].customer, 'cus_9'); // client Stripe recréé automatiquement
+  assert.match(r.location, /checkout\.stripe\.test/);
+  assert.deepEqual(created[0].line_items.map((l) => [l.price_data.unit_amount, !!l.price_data.recurring]), [[7900, true]]); // pas de ligne « mise en place »
+  r = await s.req('/inscription/merci?session_id=cs_test_9');
+  const after = s.db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
+  assert.equal(after.billing_status, 'actif'); assert.equal(after.stripe_subscription_id, 'sub_9');
+  r = await s.req('/app/abonnement');
+  assert.doesNotMatch(r.text, /Activer le paiement/);
+});

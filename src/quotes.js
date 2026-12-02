@@ -15,7 +15,12 @@ const VAT = {
   ],
 };
 const ratesFor = (account) => VAT[U.countryOf(account)] || VAT.BE;
-const defaultRate = (account) => (U.countryOf(account) === 'FR' ? 10 : 6);
+// Taux par défaut : 6 % (rénovation de logement) pour le bâtiment ; 21 % pour les métiers hors bâtiment (électroménager, déménagement).
+const defaultRate = (account) => {
+  const t = require('./trades').tradeOf(account);
+  if (U.countryOf(account) === 'FR') return t.vat ? 20 : 10;
+  return t.vat || 6;
+};
 const rateInfo = (account, rate) => ratesFor(account).find(([r]) => r === Number(rate)) || [Number(rate), `TVA ${rate} %`, ''];
 
 const num = (x) => { const n = parseFloat(String(x ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
