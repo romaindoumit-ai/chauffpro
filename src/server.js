@@ -30,7 +30,7 @@ function createApp(db) {
   app.get('/', (req, res) => res.redirect(req.account ? (req.account.is_admin ? '/admin' : '/app') : '/connexion'));
 
   const loginPage = (err = '') => publicLayout(`Connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>${U.esc(APP_NAME())}</h1><p class="muted">Espace artisan</p>
-${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus><label>Mot de passe</label><input name="password" type="password" required><p><button class="btn" style="width:100%">Se connecter</button></p></form><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true, legal: true });
+${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus autocomplete="username"><label>Mot de passe</label><input name="password" type="password" required autocomplete="current-password"><label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px"><input type="checkbox" name="remember" value="1" checked style="width:auto;margin:0"> Rester connecté sur cet appareil</label><p><button class="btn" style="width:100%">Se connecter</button></p></form><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true, legal: true });
   app.get('/connexion', (req, res) => res.send(loginPage()));
   const attempts = new Map();
   app.post('/connexion', (req, res) => {
@@ -42,7 +42,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     if (!a.active && a.billing_status === 'en_attente_paiement' && require('./billing').enabled()) return require('./billing').checkoutUrl(db, a).then((u) => res.redirect(303, u)).catch(() => res.status(503).send(loginPage('Paiement indisponible pour le moment, réessayez dans un instant.')));
     if (!a.active && a.billing_status === 'a_valider') return res.status(403).send(loginPage('Votre inscription est bien reçue : nous vous appelons très vite pour activer votre compte.'));
     if (!a.active) return res.status(403).send(loginPage('Compte suspendu. Contactez votre prestataire.'));
-    A.createSession(db, res, a.id);
+    A.createSession(db, res, a.id, null, { remember: req.body.remember === '1' });
     res.redirect(a.is_admin ? '/admin' : '/app');
   });
   // ---- Démo en ligne : chaque visiteur reçoit son propre compte fictif (effacé après 24 h) ----
@@ -69,7 +69,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
       if (arr.length >= 10) return res.status(429).send(publicLayout('Démo', '<div class="card">Trop de démos ouvertes depuis votre connexion. Réessayez dans une heure.</div>'));
       arr.push(t); demoHits.set(req.ip, arr);
       const a = await require('./demo').createDemoAccount(db, req.body && req.body.metier);
-      A.createSession(db, res, a.id);
+      A.createSession(db, res, a.id, null, { remember: false });
       res.redirect('/app');
     } catch (e) { next(e); }
   });

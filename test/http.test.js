@@ -360,6 +360,9 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   // Facture payée : copie envoyée à l'administrateur
   assert.equal(await post({ type: 'invoice.paid', data: { object: { subscription: 'sub_123', customer: 'cus_123', number: 'OUV-0002', amount_paid: 12900, invoice_pdf: 'https://pay.stripe.test/in_2/pdf' } } }), 200);
   const copy = s.db.prepare("SELECT * FROM messages WHERE subject LIKE 'Facture Ouvrago%' AND channel='email'").get();
+  // Paiement Stripe enregistré une seule fois dans les revenus, même si Stripe renvoie l'événement
+  await post({ type: 'invoice.paid', data: { object: { subscription: 'sub_123', customer: 'cus_123', number: 'OUV-0002', amount_paid: 12900, invoice_pdf: 'https://pay.stripe.test/in_2/pdf' } } });
+  assert.deepEqual(s.db.prepare('SELECT amount_cents, method FROM payments WHERE account_id=?').all(a.id).map((x) => ({ ...x })), [{ amount_cents: 12900, method: 'stripe' }]);
   assert.ok(copy); assert.match(copy.subject, /OUV-0002 : Thermo Plus/); assert.match(copy.body, /129,00 €/); assert.match(copy.body, /in_2\/pdf/);
   assert.equal(s.db.prepare('SELECT billing_status FROM accounts WHERE id=?').get(a.id).billing_status, 'actif');
   await post({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_123', customer: 'cus_123', status: 'canceled' } } });
@@ -747,4 +750,72 @@ test('pages légales : appli, liens en pied de page, case des conditions, copie 
     assert.ok(file.includes(L.render(slug, 'site').html), `site/${slug}.html pas à jour : lancez npm run pages-legales`);
   }
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8'), /href="mentions-legales\.html"/);
+});
+
+test('connexion : « Rester connecté » = 1 an prolongé à chaque visite, sinon cookie de navigateur', async (t) => {
+  const s = await boot(); t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Chauffage Long', email: 'long@test.be', country: 'BE' } });
+  const a = s.db.prepare("SELECT * FROM accounts WHERE email='long@test.be'").get();
+  s.db.prepare('UPDATE accounts SET password_hash=? WHERE id=?').run(U.hashPassword('motdepasse1'), a.id);
+  s.resetCookie();
+  // Case cochée (par défaut sur la page) : cookie d'un an
+  assert.match((await s.req('/connexion')).text, /name="remember" value="1" checked/);
+  let r = await s.req('/connexion', { method: 'POST', form: { email: 'long@test.be', password: 'motdepasse1', remember: '1' } });
+  assert.match(r.headers.get('set-cookie'), /Max-Age=31536000/);
+  let sess = s.db.prepare('SELECT * FROM sessions WHERE account_id=? AND admin_id IS NULL').get(a.id);
+  assert.equal(sess.days, 365);
+  // 200 jours plus tard (session à moitié écoulée), une visite la prolonge d'un an
+  s.db.prepare('UPDATE sessions SET expires_at=? WHERE id=?').run(U.iso(U.addDays(new Date(), 165)), sess.id);
+  r = await s.req('/app');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('set-cookie') || '', /Max-Age=31536000/);
+  sess = s.db.prepare('SELECT * FROM sessions WHERE id=?').get(sess.id);
+  assert.ok(new Date(sess.expires_at) > U.addDays(new Date(), 364));
+  assert.ok(s.db.prepare('SELECT last_seen_at FROM accounts WHERE id=?').get(a.id).last_seen_at);
+  // Case décochée : cookie sans durée (effacé à la fermeture du navigateur), 24 h au plus
+  s.resetCookie();
+  r = await s.req('/connexion', { method: 'POST', form: { email: 'long@test.be', password: 'motdepasse1' } });
+  assert.doesNotMatch(r.headers.get('set-cookie'), /Max-Age/);
+  assert.equal(s.db.prepare('SELECT days FROM sessions WHERE account_id=? ORDER BY rowid DESC').get(a.id).days, 1);
+});
+
+test('tableau de bord propriétaire : clients, prix spécial hors Stripe, paiements et revenus', async (t) => {
+  const s = await boot(); t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', country: 'BE', plan: 'essentiel', monthly_price: '49', setup_fee: '80' } });
+  const a = s.db.prepare("SELECT * FROM accounts WHERE email='premier@test.be'").get();
+  assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 80); assert.ok(a.activated_at);
+  let r = await s.req('/admin');
+  assert.match(r.text, /Premier Client/); assert.match(r.text, /Prix spécial/); assert.match(r.text, /Hors Stripe/);
+  assert.match(r.text, /49 €/); // revenu mensuel récurrent
+  assert.match(r.text, /abonnement à encaisser/); // rien payé encore
+  // Paiements reçus par virement : mise en place + 1 mois
+  r = await s.req(`/admin/comptes/${a.id}/paiements`, { method: 'POST', form: { paid_on: new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Brussels' }), amount: '80', kind: 'mise_en_place', method: 'virement' } });
+  assert.match(r.location, /ok=/);
+  await s.req(`/admin/comptes/${a.id}/paiements`, { method: 'POST', form: { amount: '49', kind: 'abonnement', months: '1', method: 'virement' } });
+  await s.req(`/admin/comptes/${a.id}/paiements`, { method: 'POST', form: { amount: '-5', kind: 'autre' } }); // refusé
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM payments WHERE account_id=?').get(a.id).n, 2);
+  r = await s.req('/admin');
+  assert.match(r.text, /129 €/); // encaissé
+  assert.doesNotMatch(r.text, /abonnement à encaisser/);
+  r = await s.req(`/admin/comptes/${a.id}`);
+  assert.match(r.text, /Payé jusqu/); assert.match(r.text, /Mise en place/); assert.match(r.text, /Virement/);
+  // Notes, prix, suspension depuis la fiche
+  await s.req(`/admin/comptes/${a.id}/notes`, { method: 'POST', form: { admin_notes: 'Accord : 80 € + 49 €/mois' } });
+  assert.match((await s.req(`/admin/comptes/${a.id}`)).text, /Accord : 80 €/);
+  r = await s.req(`/admin/comptes/${a.id}/actif`, { method: 'POST', form: { back: `/admin/comptes/${a.id}` } });
+  assert.match(r.location, new RegExp(`^/admin/comptes/${a.id}\\?ok=`));
+  r = await s.req('/admin?f=suspendus');
+  assert.match(r.text, /Premier Client/);
+  assert.doesNotMatch((await s.req('/admin?f=actifs')).text, /Premier Client<\/b>/);
+  // Suppression d'un paiement saisi à la main
+  const pid = s.db.prepare('SELECT id FROM payments WHERE account_id=? ORDER BY id LIMIT 1').get(a.id).id;
+  await s.req(`/admin/comptes/${a.id}/paiements/${pid}/supprimer`, { method: 'POST', form: {} });
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM payments WHERE account_id=?').get(a.id).n, 1);
+  // Un artisan n'a pas accès au tableau de bord
+  s.db.prepare('UPDATE accounts SET active=1, password_hash=? WHERE id=?').run(U.hashPassword('motdepasse1'), a.id);
+  s.resetCookie(); await s.login('premier@test.be', 'motdepasse1');
+  assert.equal((await s.req('/admin')).status, 403);
+  assert.equal((await s.req(`/admin/comptes/${a.id}`)).status, 403);
 });

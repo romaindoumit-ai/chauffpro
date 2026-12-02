@@ -121,6 +121,15 @@ function migrate(db) {
     co_ppm REAL, co2_pct REAL, o2_pct REAL, flue_temp REAL, efficiency REAL, draught_pa REAL, result TEXT, remarks TEXT, next_on TEXT, ref TEXT, token TEXT UNIQUE NOT NULL,
     created_at TEXT DEFAULT (datetime('now')));
   CREATE INDEX IF NOT EXISTS idx_maint_next ON maintenances(account_id, next_on);`);
+  // Sessions longues (« Rester connecté ») prolongées à chaque utilisation ; suivi d'activité pour l'administration.
+  addColumns(db, 'sessions', { days: 'INTEGER DEFAULT 30', persist: 'INTEGER DEFAULT 1' });
+  addColumns(db, 'accounts', { last_seen_at: 'TEXT', activated_at: 'TEXT', admin_notes: 'TEXT' });
+  // Paiements reçus par Ouvrago : ceux de Stripe (automatiques) et ceux encaissés à la main (virement, espèces).
+  db.exec(`CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    paid_on TEXT NOT NULL, amount_cents INTEGER NOT NULL, kind TEXT DEFAULT 'abonnement', months INTEGER DEFAULT 1,
+    method TEXT DEFAULT 'virement', note TEXT, stripe_invoice_id TEXT UNIQUE, created_at TEXT DEFAULT (datetime('now')));
+  CREATE INDEX IF NOT EXISTS idx_payments_account ON payments(account_id, paid_on);`);
   addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
 }
 
