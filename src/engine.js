@@ -156,19 +156,43 @@ function scheduleRelances(db, account, lead, from = now()) {
   return n;
 }
 
-function scheduleReview(db, account, lead, from = now()) {
+/** Client déjà sollicité pour un avis (même e-mail ou même mobile, sur une autre fiche) depuis moins d'un an ? */
+function reviewAskedRecently(db, account, lead, at = now()) {
+  const since = U.iso(U.addDays(at, -365));
+  return db.prepare(`SELECT review_requested_at FROM leads WHERE account_id=? AND id<>? AND review_requested_at>=?
+    AND ((email<>'' AND email=?) OR (phone<>'' AND phone=?)) ORDER BY review_requested_at DESC LIMIT 1`)
+    .get(account.id, lead.id, since, (lead.email || '-').toLowerCase(), lead.phone || '-');
+}
+
+/**
+ * Demande d'avis Google après « Chantier terminé » : e-mail (gratuit) et SMS si l'artisan l'a activé,
+ * puis un seul rappel (par e-mail si possible). `manual` : bouton « Demander un avis » de la fiche
+ * (envoi immédiat, même si l'automatisme est coupé ou si le client a déjà été sollicité).
+ * Renvoie le nombre de messages programmés ; la raison d'un refus est notée dans l'historique.
+ */
+function scheduleReview(db, account, lead, from = now(), { manual = false } = {}) {
   const s = settingsOf(account).avis;
   cancelPending(db, lead.id, 'avis', 'replanifié');
-  if (!s.enabled) return 0;
-  if (!account.google_review_url) { logEvent(db, account.id, lead.id, 'alerte', "Demande d'avis non envoyée : lien Google manquant dans les réglages"); return 0; }
-  let n = 0;
-  const at = U.addHours(from, Number(s.delay_hours) || 0);
-  if (s.sms && schedule(db, account, lead, 'avis', 'sms', at)) n++;
-  if (s.email && schedule(db, account, lead, 'avis', 'email', at)) n++;
+  const skip = (why) => { logEvent(db, account.id, lead.id, 'alerte', `Demande d'avis non envoyée : ${why}`); return 0; };
+  if (!s.enabled && !manual) return 0;
+  if (!account.google_review_url) return skip('lien Google manquant dans les réglages');
+  if (!manual) {
+    const prev = reviewAskedRecently(db, account, lead, from);
+    if (prev) return skip(`ce client a déjà reçu une demande le ${U.frDate(prev.review_requested_at, false)} (une par an au maximum)`);
+  }
+  const at = manual ? from : U.addHours(from, Number(s.delay_hours) || 0);
+  const useEmail = s.email || manual;
+  const sms = s.sms ? schedule(db, account, lead, 'avis', 'sms', at) : null;
+  const email = useEmail ? schedule(db, account, lead, 'avis', 'email', at) : null;
+  if (!sms && !email) {
+    return skip(lead.email || U.isMobile(lead.phone || '') ? 'le client est désinscrit ou le canal est désactivé dans les réglages'
+      : "pas d'e-mail ni de mobile pour ce client");
+  }
+  let n = (sms ? 1 : 0) + (email ? 1 : 0);
   if (Number(s.reminder_days) > 0) {
     const r = U.addDays(at, Number(s.reminder_days));
-    if (!(s.sms && schedule(db, account, lead, 'avis_relance', 'sms', r)) && s.email) schedule(db, account, lead, 'avis_relance', 'email', r, { tplKey: 'avis' });
-    n++;
+    // Un seul rappel : par e-mail si le client en a un (gratuit, jamais bloqué faute de crédits SMS), sinon par SMS.
+    if ((email && schedule(db, account, lead, 'avis_relance', 'email', r, { tplKey: 'avis' })) || (sms && schedule(db, account, lead, 'avis_relance', 'sms', r))) n++;
   }
   updateLead(db, lead.id, { review_requested_at: U.iso(now()) });
   return n;
@@ -458,6 +482,12 @@ async function processDue(db, at = now()) {
       } catch (e) {
         db.prepare(`UPDATE messages SET status='echec', error=? WHERE id=?`).run(String(e.message).slice(0, 500), m.id);
         if (lead) logEvent(db, account.id, lead.id, 'erreur', `Échec d'envoi ${m.channel} : ${e.message}`.slice(0, 300));
+        // Demande d'avis : si le SMS ne part pas (crédits SMS épuisés…), on la fait partir par e-mail.
+        if (lead && m.channel === 'sms' && m.kind.startsWith('avis') && lead.email
+          && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind=? AND channel='email' AND status<>'annule'`).get(lead.id, m.kind)
+          && schedule(db, account, lead, m.kind, 'email', at, { tplKey: 'avis' })) {
+          logEvent(db, account.id, lead.id, 'message', "SMS impossible : la demande d'avis part par e-mail");
+        }
       }
     }
   } finally { running = false; }
@@ -470,4 +500,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };

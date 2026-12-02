@@ -812,3 +812,32 @@ test('pages légales : appli, liens en pied de page, case des conditions, copie 
   }
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8'), /href="mentions-legales\.html"/);
 });
+
+test("avis Google : lien vérifié dans les réglages, carte sur la fiche, envoi à la main", async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  await s.login('admin@test.be', 'admin-secret');
+  let r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', country: 'BE' } });
+  const pw = new URL(r.location, s.base).searchParams.get('pw');
+  await s.login('avis@test.be', pw);
+  r = await s.req('/app/reglages');
+  assert.match(r.text, /Demander des avis/);
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', google_review_url: 'mon avis', avis_enabled: '1', avis_email: '1' } });
+  assert.match(decodeURIComponent(r.location), /doit commencer par https/);
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', google_review_url: 'https://g.page/r/abc/review', avis_enabled: '1', avis_email: '1', avis_delay: '3', avis_rem: '4' } });
+  assert.match(decodeURIComponent(r.location), /Réglages enregistrés/);
+  r = await s.req('/app/reglages/avis-test', { method: 'POST', form: {} });
+  assert.match(decodeURIComponent(r.location), /Exemple envoyé à avis@test.be/);
+
+  r = await s.req('/app/demandes', { method: 'POST', form: { first_name: 'Inès', email: 'ines@test.be', work_type: 'Fuite', consent: '1' } });
+  const lead = s.db.prepare("SELECT * FROM leads WHERE email='ines@test.be'").get();
+  r = await s.req(`/app/demandes/${lead.id}/statut`, { method: 'POST', form: { status: 'termine' } });
+  assert.match(decodeURIComponent(r.location), /la demande d'avis Google part par e-mail/);
+  r = await s.req(`/app/demandes/${lead.id}`);
+  assert.match(r.text, /Demande programmée/);
+  r = await s.req(`/app/demandes/${lead.id}/avis`, { method: 'POST', form: {} });
+  assert.match(decodeURIComponent(r.location), /Demande d'avis Google envoyée/);
+  s.resetCookie();
+  r = await s.req(`/avis/${lead.token}`);
+  assert.equal(r.location, 'https://g.page/r/abc/review');
+});
