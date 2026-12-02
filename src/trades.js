@@ -281,6 +281,16 @@ const DEFAULT_TRADE = 'chauffagiste'; // comptes créés avant le choix du méti
 
 const tradeKey = (k) => (TRADES[k] ? k : DEFAULT_TRADE);
 const tradeOf = (account) => TRADES[tradeKey(account && account.trade)];
+// Autres métiers de l'artisan (jusqu'à 3), en plus du métier principal : leurs prestations s'ajoutent au formulaire et au mini-site.
+const MAX_EXTRA = 3;
+const extraKeys = (account) => [...new Set(String((account && account.trades_extra) || '').split(',').map((x) => x.trim()))]
+  .filter((k) => TRADES[k] && k !== tradeKey(account && account.trade)).slice(0, MAX_EXTRA);
+const cleanExtra = (list, primary) => [...new Set([].concat(list || []).flatMap((x) => String(x).split(',')).map((x) => x.trim()))].filter((k) => TRADES[k] && k !== tradeKey(primary)).slice(0, MAX_EXTRA).join(',');
+const allTrades = (account) => [tradeOf(account), ...extraKeys(account).map((k) => TRADES[k])];
+/** « Technicien électroménager + Déménageur » */
+const tradeLabel = (account, lang = 'fr') => allTrades(account).map((t) => (lang === 'nl' ? t.nl : t.label)).join(' + ');
+/** Prestations par défaut du mini-site : celles de tous les métiers de l'artisan. */
+const servicesOf = (account) => (account && account.services) || allTrades(account).map((t) => t.services).join('\n');
 /** Types de travaux du formulaire : [[valeur FR, libellé NL], …] */
 function customWork(account) {
   let s = {}; try { s = JSON.parse((account && account.settings) || '{}') || {}; } catch {}
@@ -288,7 +298,10 @@ function customWork(account) {
   return list.length ? list.map((w) => [w.slice(0, 80), WORK_NL[w] || w.slice(0, 80)]) : null;
 }
 // Prestations personnalisées (Réglages) si l'artisan en a saisi, sinon celles de son métier.
-const workTypes = (account) => [...(customWork(account) || tradeOf(account).work), OTHER];
+const workTypes = (account) => {
+  const seen = new Set();
+  return [...(customWork(account) || allTrades(account).flatMap((t) => t.work)), OTHER].filter(([w]) => !seen.has(w) && seen.add(w));
+};
 
 // Toutes les traductions, pour afficher un type de travaux enregistré quel que soit le métier.
 const WORK_NL = Object.fromEntries([...Object.values(TRADES).flatMap((t) => t.work), OTHER]);
@@ -296,4 +309,4 @@ const EXTRA_NL = Object.fromEntries(Object.values(TRADES).flatMap((t) => (t.extr
 
 const tradeOptions = (selected) => Object.entries(TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<option value="${k}" ${k === tradeKey(selected) ? 'selected' : ''}>${t.label}</option>`).join('');
 
-module.exports = { TRADES, DEFAULT_TRADE, tradeKey, tradeOf, workTypes, WORK_NL, EXTRA_NL, tradeOptions };
+module.exports = { TRADES, DEFAULT_TRADE, MAX_EXTRA, tradeKey, tradeOf, extraKeys, cleanExtra, allTrades, tradeLabel, servicesOf, workTypes, WORK_NL, EXTRA_NL, tradeOptions };

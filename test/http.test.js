@@ -679,3 +679,32 @@ test('tous les métiers : formulaire, mini-site et démo fonctionnent ; adresse 
   assert.equal((await s.req('/s/karim-depannage')).status, 200);
   assert.equal((await s.req('/f/karim-services')).status, 404);
 });
+
+test('plusieurs métiers : électroménager + déménagement dans le formulaire, le mini-site et l\'inscription', async (t) => {
+  const s = await boot();
+  t.after(() => s.server.close());
+  // Inscription avec un 2e métier
+  let r = await s.req('/inscription');
+  assert.match(r.text, /name="trade2"/);
+  r = await s.req('/inscription', { method: 'POST', headers: { 'x-forwarded-for': '10.5.5.5' }, form: { plan: 'essentiel', company_name: 'Karim Multi', owner_name: 'Karim', email: 'multi@test.be', phone: '0478 11 22 44', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0403170701', trade: 'electromenager', trade2: 'demenageur' } });
+  assert.equal(r.status, 200);
+  let a = s.db.prepare("SELECT * FROM accounts WHERE email='multi@test.be'").get();
+  assert.equal(a.trade, 'electromenager'); assert.equal(a.trades_extra, 'demenageur');
+  s.db.prepare('UPDATE accounts SET active=1 WHERE id=?').run(a.id);
+  r = await s.req('/f/karim-multi');
+  assert.match(r.text, /Lave-linge/); assert.match(r.text, /Déménagement complet/);
+  assert.equal((r.text.match(/>Autre demande</g) || []).length, 1);
+  r = await s.req('/s/karim-multi');
+  assert.match(r.text, /Technicien électroménager \+ Déménageur/);
+  assert.match(r.text, /Réparation de lave-linge/); assert.match(r.text, /Monte-meubles/);
+  // Réglages : on change les autres métiers (le métier principal n'est jamais compté deux fois, 3 maximum)
+  await s.login('multi@test.be', 'motdepasse1');
+  r = await s.req('/app/reglages');
+  assert.match(r.text, /name="trades_extra" value="demenageur" checked/);
+  await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Multi', email: 'multi@test.be', trade: 'electromenager', trades_extra_sent: '1', trades_extra: ['electromenager', 'demenageur', 'nettoyage', 'vitrier', 'serrurier'] } });
+  a = s.db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
+  assert.equal(a.trades_extra, 'demenageur,nettoyage,vitrier');
+  assert.match((await s.req('/app')).text, /Technicien électroménager \+ Déménageur \+ Nettoyage \+ Vitrier/);
+  await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Multi', email: 'multi@test.be', trade: 'electromenager', trades_extra_sent: '1' } });
+  assert.equal(s.db.prepare('SELECT trades_extra FROM accounts WHERE id=?').get(a.id).trades_extra, '');
+});

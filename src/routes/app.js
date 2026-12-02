@@ -478,10 +478,13 @@ ${canStart ? `<form method="post" action="/app/abonnement/activer"><button class
 <div class="grid g2"><div class="card"><h3>Entreprise</h3>
 <div class="row"><div><label>Nom de l'entreprise</label><input name="company_name" value="${v('company_name')}" required></div><div><label>Votre nom (signature)</label><input name="owner_name" value="${v('owner_name')}"></div></div>
 <div class="row"><div><label>Téléphone (mobile pour les alertes SMS)</label><input name="phone" value="${U.esc(U.displayPhone(a.phone))}"></div><div><label>E-mail (reçoit les alertes)</label><input name="email" type="email" value="${v('email')}" required></div></div>
-<label>Métier</label><select name="trade">${TR.tradeOptions(a.trade)}</select>
+<label>Métier principal</label><select name="trade">${TR.tradeOptions(a.trade)}</select>
+<details ${TR.extraKeys(a).length ? 'open' : ''} style="margin:8px 0"><summary class="small">Vous faites aussi d'autres métiers ? (jusqu'à ${TR.MAX_EXTRA})</summary><input type="hidden" name="trades_extra_sent" value="1">
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;margin-top:6px">${Object.entries(TR.TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<label class="chk small" style="margin:0"><input type="checkbox" name="trades_extra" value="${k}" ${TR.extraKeys(a).includes(k) ? 'checked' : ''}> ${U.esc(t.label)}</label>`).join('')}</div>
+<p class="small muted">Leurs prestations s'ajoutent au formulaire et au mini-site.</p></details>
 <p class="small muted">Le métier choisit les types de travaux du formulaire, les textes du mini-site et le délai du rappel d'entretien.</p>
-<label>Choix proposés au client dans le formulaire (un par ligne, facultatif)</label><textarea name="work_types" rows="4" placeholder="${U.esc(TR.tradeOf(a).work.map(([w]) => w).join('\n'))}">${U.esc(s.work_types || '')}</textarea>
-<p class="small muted">Laissez vide pour garder ceux du métier. Utile si vous faites plusieurs métiers (ex. réparation d'électroménager et déménagements).</p>
+<label>Choix proposés au client dans le formulaire (un par ligne, facultatif)</label><textarea name="work_types" rows="4" placeholder="${U.esc(TR.allTrades(a).flatMap((t) => t.work).map(([w]) => w).join('\n'))}">${U.esc(s.work_types || '')}</textarea>
+<p class="small muted">Laissez vide pour garder ceux de vos métiers (liste en gris). Remplissez seulement pour utiliser vos propres mots.</p>
 ${CH.enabled(a) ? `<label>N° d'agrément technicien (imprimé sur les attestations d'entretien)</label><input name="agrement" value="${v('agrement')}">` : ''}
 <div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
 <label>Lien pour laisser un avis Google</label><input name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
@@ -552,6 +555,7 @@ ${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g
     db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=?, agrement=? WHERE id=?`)
       .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
         (b.google_review_url || '').trim(), (b.booking_url || '').trim(), b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
+    if (b.trades_extra_sent) db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra(b.trades_extra, TR.tradeKey(b.trade || a.trade)), a.id);
     if (slug !== a.slug) { db.prepare('UPDATE accounts SET slug=? WHERE id=?').run(slug, a.id); E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`); }
     back(res, '/app/reglages', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
   });

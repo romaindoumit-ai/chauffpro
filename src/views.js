@@ -76,7 +76,7 @@ function appLayout(req, title, body, active = '') {
   const inMore = !['home', 'demandes', 'agenda', 'rapport'].includes(active);
   return `${head(`${title} · ${APP_NAME()}`, null, { app: true })}<body><div class="shell"><nav class="side" aria-label="Menu">
 <div class="brand"><span class="mark">${MARK}</span>${esc(APP_NAME())}</div>
-<div class="company"><span class="ico">${icon(TRADE_ICON[tk] || 'tool')}</span><div><strong>${esc(a.company_name)}</strong><small>${esc(TR.TRADES[tk].label)}${a.city ? ` · ${esc(a.city)}` : ''}</small></div></div>
+<div class="company"><span class="ico">${icon(TRADE_ICON[tk] || 'tool')}</span><div><strong>${esc(a.company_name)}</strong><small>${esc(TR.tradeLabel(a))}${a.city ? ` · ${esc(a.city)}` : ''}</small></div></div>
 ${main.map(link).join('')}<div class="navlbl">Configuration</div>${conf.map(link).join('')}
 <div class="foot">${logout}</div></nav>
 <div class="workspace"><header class="top"><a class="mob-brand" href="/app"><span class="mark">${MARK}</span></a>
