@@ -119,8 +119,8 @@ function activateFromSession(db, session) {
   const paid = session.status === 'complete' || session.payment_status === 'paid';
   if (!paid) return null;
   const first = a.billing_status !== 'actif';
-  db.prepare(`UPDATE accounts SET active=1, billing_status='actif', stripe_customer_id=?, stripe_subscription_id=? WHERE id=?`)
-    .run(String(session.customer || a.stripe_customer_id || ''), String(session.subscription || a.stripe_subscription_id || ''), a.id);
+  db.prepare(`UPDATE accounts SET active=1, billing_status='actif', activated_at=COALESCE(activated_at, ?), stripe_customer_id=?, stripe_subscription_id=? WHERE id=?`)
+    .run(U.iso(new Date()), String(session.customer || a.stripe_customer_id || ''), String(session.subscription || a.stripe_subscription_id || ''), a.id);
   if (first) notifyAdmin(db, `🎉 Nouveau client payé : ${a.company_name}`, `${a.company_name} (${a.email}) vient de payer la formule ${(PLANS[a.plan] || PLANS.complet).name}. Le compte est actif.`);
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
 }
@@ -142,6 +142,13 @@ function handleEvent(db, event) {
     case 'invoice.paid': {
       const a = bySub(o.subscription, o.customer); if (!a) return false;
       if (a.billing_status === 'impaye') db.prepare(`UPDATE accounts SET billing_status='actif', active=1 WHERE id=?`).run(a.id);
+      // Enregistré dans les revenus du tableau de bord (une seule fois par facture, même si Stripe renvoie l'événement).
+      if (o.amount_paid > 0) {
+        const paidAt = new Date((((o.status_transitions && o.status_transitions.paid_at) || o.created || Date.now() / 1000)) * 1000);
+        db.prepare(`INSERT OR IGNORE INTO payments (account_id, paid_on, amount_cents, kind, method, note, stripe_invoice_id) VALUES (?,?,?,?,?,?,?)`)
+          .run(a.id, paidAt.toLocaleDateString('fr-CA', { timeZone: 'Europe/Brussels' }), Math.round(o.amount_paid), 'abonnement', 'stripe',
+            `Facture ${o.number || ''}${o.billing_reason === 'subscription_create' ? ' (1er mois + mise en place)' : ''}`.trim(), String(o.id || o.number || `${a.id}-${o.amount_paid}-${paidAt.getTime()}`));
+      }
       // Copie de chaque facture payée dans la boîte mail de l'administrateur (libellé Gmail « Factures Ouvrago »).
       if (o.amount_paid > 0) notifyAdmin(db, `Facture Ouvrago ${o.number || ''} : ${a.company_name}`.replace(/\s+/g, ' '),
         `Facture ${o.number || ''} payée par ${a.company_name} : ${euros(o.amount_paid)}.\nPDF : ${o.invoice_pdf || o.hosted_invoice_url || '(voir Stripe)'}\nToutes les factures : ${BASE()}/admin/factures`);
