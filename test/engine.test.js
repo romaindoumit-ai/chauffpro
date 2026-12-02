@@ -94,14 +94,63 @@ test('devis envoyé -> 3 relances SMS + e-mail, arrêtées si le client accepte'
 
 test('chantier terminé -> avis Google + rappel annulé si le lien est cliqué', async () => {
   const { db, a } = setup();
-  const l = E.createLead(db, a, { first_name: 'Léa', phone: '0712345678', consent: 1 }, { notify: false, confirm: false });
+  const l = E.createLead(db, a, { first_name: 'Léa', phone: '0712345678', email: 'lea@test.fr', consent: 1 }, { notify: false, confirm: false });
   E.setStatus(db, a, l.id, 'termine');
   const av = msgs(db, l.id).filter((m) => m.kind.startsWith('avis'));
   assert.deepEqual(av.map((m) => m.kind), ['avis', 'avis_relance']);
-  assert.match(av[0].body, /\/avis\//);
+  assert.match(av[0].html, /\/avis\//);
   E.updateLead(db, l.id, { review_clicked_at: U.iso(new Date()) });
   await E.processDue(db, U.addDays(new Date(), 30));
   assert.equal(msgs(db, l.id).find((m) => m.kind === 'avis_relance').status, 'annule');
+});
+
+test("avis : e-mail par défaut, SMS seulement si activé, une demande par client et par an", () => {
+  const { db, a } = setup();
+  const l = E.createLead(db, a, { first_name: 'Léa', phone: '0712345678', email: 'lea@x.fr', consent: 1 }, { notify: false, confirm: false });
+  E.setStatus(db, a, l.id, 'termine');
+  let av = msgs(db, l.id).filter((m) => m.kind.startsWith('avis'));
+  assert.deepEqual(av.map((m) => `${m.kind}/${m.channel}`), ['avis/email', 'avis_relance/email']);
+  // même client, nouveau chantier : pas de deuxième demande dans l'année
+  const l2 = E.createLead(db, a, { first_name: 'Léa', email: 'LEA@x.fr', consent: 1 }, { notify: false, confirm: false });
+  E.setStatus(db, a, l2.id, 'termine');
+  assert.equal(msgs(db, l2.id).filter((m) => m.kind.startsWith('avis')).length, 0);
+  assert.ok(db.prepare("SELECT 1 FROM events WHERE lead_id=? AND detail LIKE '%déjà reçu une demande%'").get(l2.id));
+  // … sauf à la main depuis la fiche
+  assert.equal(E.scheduleReview(db, a, E.getLead(db, l2.id), new Date(), { manual: true }), 2);
+  // SMS activé : SMS + e-mail, un seul rappel (par e-mail)
+  db.prepare('UPDATE accounts SET settings=? WHERE id=?').run(JSON.stringify({ avis: { sms: true } }), a.id);
+  const a2 = db.prepare('SELECT * FROM accounts').get();
+  const l3 = E.createLead(db, a2, { first_name: 'Max', phone: '0798765432', email: 'max@x.fr', consent: 1 }, { notify: false, confirm: false });
+  E.setStatus(db, a2, l3.id, 'termine');
+  av = msgs(db, l3.id).filter((m) => m.kind.startsWith('avis'));
+  assert.deepEqual(av.map((m) => `${m.kind}/${m.channel}`), ['avis/sms', 'avis/email', 'avis_relance/email']);
+});
+
+test("avis : sans e-mail ni mobile, rien n'est programmé et la raison est notée", () => {
+  const { db, a } = setup();
+  const l = E.createLead(db, a, { first_name: 'Paul', phone: '0412345678', consent: 1 }, { notify: false, confirm: false });
+  E.setStatus(db, a, l.id, 'termine');
+  assert.equal(msgs(db, l.id).filter((m) => m.kind.startsWith('avis')).length, 0);
+  assert.ok(db.prepare("SELECT 1 FROM events WHERE lead_id=? AND detail LIKE '%pas d''e-mail ni de mobile%'").get(l.id));
+  assert.equal(E.getLead(db, l.id).review_requested_at, null);
+});
+
+test("avis : un SMS en échec (pas de crédits) repart par e-mail", async () => {
+  const { db, a } = setup();
+  db.prepare("UPDATE accounts SET settings=?").run(JSON.stringify({ avis: { sms: true, email: false, delay_hours: 0, reminder_days: 0 } }));
+  const a2 = db.prepare('SELECT * FROM accounts').get();
+  const l = E.createLead(db, a2, { first_name: 'Ana', phone: '0712345678', email: 'ana@x.fr', consent: 1 }, { notify: false, confirm: false });
+  E.setStatus(db, a2, l.id, 'termine');
+  const P = require('../src/providers');
+  const orig = P.sendSms;
+  P.sendSms = async () => { throw new Error('Brevo SMS 402: Not enough credits'); };
+  try {
+    const at = U.addDays(new Date(), 2); at.setHours(11);
+    await E.processDue(db, at);
+    await E.processDue(db, at);
+  } finally { P.sendSms = orig; }
+  const av = msgs(db, l.id).filter((m) => m.kind === 'avis');
+  assert.deepEqual(av.map((m) => `${m.channel}/${m.status}`), ['sms/echec', 'email/simule']);
 });
 
 test('appel manqué -> SMS immédiat, pas de doublon, pas de SMS vers un fixe', () => {
