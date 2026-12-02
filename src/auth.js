@@ -22,7 +22,15 @@ const loadSession = (db) => (req, res, next) => {
     const s = db.prepare('SELECT * FROM sessions WHERE id=? AND expires_at>?').get(sid, U.iso(new Date()));
     if (s) {
       const a = db.prepare('SELECT * FROM accounts WHERE id=?').get(s.account_id);
-      if (a && (a.active || s.admin_id)) { req.account = a; req.sessionId = sid; req.adminId = s.admin_id; }
+      if (a && (a.active || s.admin_id)) {
+        req.account = a; req.sessionId = sid; req.adminId = s.admin_id;
+        // Session glissante : l'appli installée sur le téléphone ne doit pas déconnecter l'artisan
+        // tous les 30 jours. Tant qu'il l'ouvre au moins une fois par mois, il reste connecté.
+        if (!s.admin_id && s.expires_at < U.iso(U.addDays(new Date(), 23))) {
+          db.prepare('UPDATE sessions SET expires_at=? WHERE id=?').run(U.iso(U.addDays(new Date(), 30)), sid);
+          res.append('Set-Cookie', `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure() ? '; Secure' : ''}`);
+        }
+      }
     }
   }
   const m = providers.providerMode();

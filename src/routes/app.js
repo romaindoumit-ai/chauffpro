@@ -73,7 +73,7 @@ ${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source 
     const card = (title, link, inner) => `<div class="card flush"><div class="ch"><h3>${title}</h3>${link || ''}</div>${inner}</div>`;
 
     res.send(appLayout(req, 'Tableau de bord', `${pageHead(`Bonjour ${U.esc((a.owner_name || '').split(' ')[0])}`, U.esc(sub), `<a class="btn sec" target="_blank" href="/f/${U.esc(a.slug)}">${icon('eye')}Voir le formulaire client</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
-${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
+${a.is_demo ? '' : '<div id="pwa-nudge" class="nudge" hidden></div>'}${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
 <div class="strip">${k(`Demandes reçues`, `${st.demandes}<small>${period}</small>`, st.appels ? `dont ${st.appels} appel${st.appels > 1 ? 's' : ''} manqué${st.appels > 1 ? 's' : ''} rattrapé${st.appels > 1 ? 's' : ''}` : 'formulaire, site et appels manqués')}
 ${k('Devis envoyés', `${st.devis}<small>${enRelance} en relance</small>`, `${st.relances} relances parties toutes seules`)}
 ${k('Chiffre signé', U.euros(st.ca) || '0 €', st.signesApresRelance ? `<b>${st.signesApresRelance}</b> devis signé${st.signesApresRelance > 1 ? 's' : ''} après relance (${U.euros(st.caApresRelance)})` : `${st.signes} devis signé${st.signes > 1 ? 's' : ''}`)}
@@ -456,23 +456,27 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
   const push = require('../push');
   r.get('/appli', (req, res) => {
     const n = push.count(db, req.account.id);
-    res.send(appLayout(req, 'Appli & notifications', `<h1>Appli & notifications</h1>
+    const share = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M7 11H5v10h14V11h-2"/></svg>';
+    res.send(appLayout(req, 'Appli & notifications', `${pageHead('Appli & notifications', `${U.esc(APP_NAME())} s'installe sur le téléphone comme une vraie application, sans passer par l'App Store ni Google Play.`)}
 <div class="grid g2"><div class="card" id="pwa"><h3>${icon('bell')}Être prévenu tout de suite</h3>
-<p>Recevez une notification sur ce téléphone à chaque nouvelle demande, appel manqué, devis accepté ou client à rappeler.</p>
+<p>Une notification sur ce téléphone à chaque nouvelle demande, appel manqué, rendez-vous réservé, devis ouvert ou accepté par le client.</p>
 <p id="pwa-status" class="small muted">Vérification…</p>
 <p class="row"><button class="btn" id="pwa-on" style="flex:0 0 auto">Activer les notifications</button><button class="btn sec" id="pwa-test" style="display:none;flex:0 0 auto">Envoyer un test</button><button class="btn sm grey" id="pwa-off" style="display:none;flex:0 0 auto">Désactiver sur cet appareil</button></p>
-<p class="small muted">${n ? `${n} appareil(s) reçoivent déjà vos notifications.` : 'Aucun appareil ne reçoit encore vos notifications.'} À faire sur chaque téléphone ou ordinateur où vous voulez être prévenu.</p></div>
+<p class="small muted">${n ? `${n} appareil${n > 1 ? 's reçoivent' : ' reçoit'} déjà vos notifications.` : 'Aucun appareil ne reçoit encore vos notifications.'} À faire sur chaque téléphone ou ordinateur où vous voulez être prévenu.</p></div>
 <div class="card"><h3>${icon('phone')}Installer ${U.esc(APP_NAME())} sur l'écran d'accueil</h3>
+<p id="pwa-installed" class="banner info" style="display:none">C'est fait : vous utilisez l'appli installée.</p>
 <p><button class="btn" id="pwa-install" style="display:none">Installer l'appli</button></p>
-<p><b>Android (Chrome) :</b> menu ⋮ en haut à droite, puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »).</p>
-<p><b>iPhone (Safari) :</b> bouton Partager <span aria-hidden="true">⬆️</span> en bas, puis « Sur l'écran d'accueil ». Ouvrez ensuite ${U.esc(APP_NAME())} depuis l'icône et activez les notifications ici.</p>
-<p id="pwa-ios" class="banner" style="display:none">Sur iPhone, les notifications ne marchent qu'une fois l'appli installée sur l'écran d'accueil (iOS 16.4 ou plus récent).</p>
-<p class="small muted">L'appli s'ouvre directement sur votre tableau de bord, en plein écran, comme une vraie application.</p></div></div>`, 'appli'));
+<p><b>iPhone (Safari)</b></p>
+<ol class="steps"><li>Ouvrez <b>${U.esc(E.BASE().replace(/^https?:\/\//, ''))}</b> dans Safari et connectez-vous.</li><li>Touchez ${share} <b>Partager</b>, puis <b>Sur l'écran d'accueil</b> et <b>Ajouter</b>.</li><li>Ouvrez ${U.esc(APP_NAME())} depuis l'icône, revenez sur cette page et touchez <b>Activer les notifications</b>.</li></ol>
+<p id="pwa-ios" class="small muted" style="display:none">Sur iPhone, les notifications ne marchent que dans l'appli installée (iOS 16.4 ou plus récent). Il faudra vous connecter une fois dans l'appli.</p>
+<p><b>Android (Chrome)</b></p>
+<ol class="steps"><li>Touchez le menu ⋮ en haut à droite.</li><li>Choisissez <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).</li><li>Ouvrez ${U.esc(APP_NAME())} depuis l'icône et activez les notifications.</li></ol>
+<p class="small muted">L'appli s'ouvre sur votre tableau de bord, en plein écran. Vous restez connecté tant que vous l'ouvrez au moins une fois par mois. Les mises à jour se font toutes seules.</p></div></div>`, 'appli'));
   });
   r.get('/push/cle', (req, res) => res.type('text/plain').send(push.publicKey(db)));
   r.post('/push/abonner', (req, res) => res.json({ ok: push.subscribe(db, req.account.id, req.body) }));
   r.post('/push/desabonner', (req, res) => { push.unsubscribe(db, req.account.id, req.body && req.body.endpoint); res.json({ ok: true }); });
-  r.post('/push/test', async (req, res) => res.json({ ok: true, sent: await push.notify(db, req.account, { title: `🔔 ${APP_NAME()}`, body: 'Les notifications fonctionnent ! Vous serez prévenu à chaque nouvelle demande.', url: '/app' }) }));
+  r.post('/push/test', async (req, res) => res.json({ ok: true, sent: await push.notify(db, req.account, { title: `${APP_NAME()} : notifications activées`, body: 'Tout fonctionne. Vous serez prévenu ici à chaque nouvelle demande.', tag: 'test', url: '/app' }) }));
 
   // ---------- Abonnement (Stripe) ----------
   r.get('/abonnement', (req, res) => {
