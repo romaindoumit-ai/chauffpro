@@ -5,11 +5,11 @@ const U = require('./util');
 
 const PLANS = {
   essentiel: {
-    name: 'Essentiel', monthly: 79, setup: 290,
+    name: 'Essentiel', monthly: 79, setup: 149,
     features: ['Formulaire de devis et tableau de bord', 'Relances automatiques des devis (SMS + e-mail)', "Demandes d'avis Google", "Rappel d'entretien annuel", 'Appli sur le téléphone + notifications', 'Bilan mensuel'],
   },
   complet: {
-    name: 'Complet', monthly: 129, setup: 490,
+    name: 'Complet', monthly: 129, setup: 215,
     features: ['Tout Essentiel', 'Mini-site vitrine', 'SMS automatique après un appel manqué', 'Réservation de visites en ligne', 'Formulaire et messages en néerlandais', 'Assistant IA (si activé)'],
   },
 };
@@ -93,7 +93,7 @@ async function checkoutUrl(db, account, retried = false) {
     client_reference_id: String(account.id),
     metadata: { account_id: String(account.id) },
     subscription_data: { metadata: { account_id: String(account.id) } },
-    // Prix du compte (modifiable dans l'administration : ex. mise en place offerte aux premiers clients = 0 €).
+    // Prix du compte (modifiable dans l'administration : ex. prix spécial ou mise en place à 0 €).
     line_items: [
       { quantity: 1, price_data: { currency: 'eur', unit_amount: Math.round(monthly * 100), recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} (abonnement mensuel)` } } },
       ...(setup > 0 ? [{ quantity: 1, price_data: { currency: 'eur', unit_amount: Math.round(setup * 100), product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} : mise en place` } } }] : []),
