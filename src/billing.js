@@ -5,11 +5,11 @@ const U = require('./util');
 
 const PLANS = {
   essentiel: {
-    name: 'Essentiel', monthly: 79, setup: 149,
+    name: 'Essentiel', monthly: 59, setup: 149,
     features: ['Formulaire de devis et tableau de bord', 'Relances automatiques des devis (SMS + e-mail)', "Demandes d'avis Google", "Rappel d'entretien annuel", 'Appli sur le téléphone + notifications', 'Bilan mensuel'],
   },
   complet: {
-    name: 'Complet', monthly: 129, setup: 215,
+    name: 'Complet', monthly: 109, setup: 215,
     features: ['Tout Essentiel', 'Mini-site vitrine', 'SMS automatique après un appel manqué', 'Réservation de visites en ligne', 'Formulaire et messages en néerlandais', 'Assistant IA (si activé)'],
   },
 };

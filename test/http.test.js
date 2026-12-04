@@ -340,7 +340,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   t.after(() => s.server.close());
   let r = await s.req('/inscription');
   assert.match(r.text, /Essentiel/);
-  assert.match(r.text, /79 €/);
+  assert.match(r.text, /59 €/);
   assert.match(r.text, /215 €/);
   const form = { plan: 'essentiel', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123.456.789' };
   r = await s.req('/inscription', { method: 'POST', form });
@@ -351,7 +351,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.equal(s.db.prepare("SELECT siret FROM accounts WHERE email='ali@thermo.be'").get().siret, '0123.456.749');
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.match(a.cgv_accepted, /version du /); // acceptation des conditions enregistrée
-  assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'essentiel'); assert.equal(a.monthly_price, 79); assert.equal(a.setup_fee, 149);
+  assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'essentiel'); assert.equal(a.monthly_price, 59); assert.equal(a.setup_fee, 149);
   assert.ok(s.db.prepare("SELECT 1 FROM messages WHERE subject LIKE 'Nouvelle inscription%'").get());
   r = await s.login('ali@thermo.be', 'motdepasse1');
   assert.match(r.text, /nous vous appelons très vite/);
@@ -399,7 +399,7 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   const p = created[0];
   assert.equal(p.mode, 'subscription');
   assert.equal(p.customer, 'cus_123'); assert.equal(p.customer_email, undefined); assert.equal(p.billing_address_collection, 'required');
-  assert.deepEqual(p.line_items.map((l) => [l.price_data.unit_amount, !!l.price_data.recurring]), [[12900, true], [21500, false]]);
+  assert.deepEqual(p.line_items.map((l) => [l.price_data.unit_amount, !!l.price_data.recurring]), [[10900, true], [21500, false]]);
   let a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.equal(a.active, 0);
   // Connexion avant d'avoir payé -> renvoyé vers le paiement
@@ -863,7 +863,7 @@ test('tableau de bord propriétaire : clients, prix spécial hors Stripe, paieme
   await s.req(`/admin/comptes/${a.id}/paiements`, { method: 'POST', form: { amount: '-5', kind: 'autre' } }); // refusé
   assert.equal(s.db.prepare('SELECT COUNT(*) n FROM payments WHERE account_id=?').get(a.id).n, 2);
   r = await s.req('/admin');
-  assert.match(r.text, /129 €/); // encaissé
+  assert.match(r.text, /129\s€/); // encaissé (80 € + 49 €, espace insécable)
   assert.doesNotMatch(r.text, /abonnement à encaisser/);
   r = await s.req(`/admin/comptes/${a.id}`);
   assert.match(r.text, /Payé jusqu/); assert.match(r.text, /Mise en place/); assert.match(r.text, /Virement/);
