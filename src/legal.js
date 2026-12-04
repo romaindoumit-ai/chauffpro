@@ -17,7 +17,7 @@ const EDITEUR = {
   site: 'https://ouvrago.be',
   appli: 'https://app.ouvrago.be',
 };
-const VERSION = '2 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
+const VERSION = '4 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
 
 const todo = (txt) => `<mark class="todo">[À compléter : ${esc(txt)}]</mark>`;
 const adresse = () => (EDITEUR.adresse ? esc(EDITEUR.adresse) : todo('adresse postale'));
@@ -116,7 +116,8 @@ const PAGES = {
 <h2>3. Formules et prix</h2>
 <ul>
 <li>Essentiel : 79 € par mois ; Complet : 129 € par mois, sauf prix particulier convenu par écrit.</li>
-<li>Frais de mise en place, payés une seule fois au démarrage : 290 € (Essentiel) ou 490 € (Complet), sauf offre de lancement ou accord écrit.</li>
+<li>Frais de mise en place, payés une seule fois au démarrage : 149 € (Essentiel) ou 215 € (Complet), sauf accord écrit.</li>
+<li>Offre de lancement : le premier mois d'abonnement est offert aux trois premiers clients. L'abonnement est alors facturé à partir du deuxième mois ; la mise en place reste due au démarrage.</li>
 <li>${EDITEUR.nomCommercial} est soumis au régime de la franchise TVA : les prix sont des montants finaux, aucune TVA n'est ajoutée. Si ce régime change, la TVA due sera ajoutée et l'artisan prévenu à l'avance.</li>
 <li>Les prix peuvent être modifiés avec un préavis d'au moins 30 jours par e-mail. L'artisan qui refuse le nouveau prix peut résilier avant son entrée en vigueur.</li>
 </ul>

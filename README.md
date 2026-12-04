@@ -72,7 +72,7 @@ L'IA ne fait que proposer des textes : rien n'est envoyé au client sans que l'a
 
 ## Inscription en ligne et paiement (Stripe)
 
-Un artisan peut s'inscrire seul sur **`/inscription`** : il choisit son métier, puis **Essentiel** (79 €/mois + 290 € de mise en place) ou **Complet** (129 €/mois + 490 €), crée son compte, puis paie.
+Un artisan peut s'inscrire seul sur **`/inscription`** : il choisit son métier, puis **Essentiel** (79 €/mois + 149 € de mise en place) ou **Complet** (129 €/mois + 215 €), crée son compte, puis paie.
 
 - **Sans Stripe** (variable `STRIPE_SECRET_KEY` vide) : rien n'est encaissé. Le compte arrive « À valider » dans votre administration et vous recevez un e-mail. Vous l'appelez, puis vous cliquez sur « Valider ».
 - **Stripe en mode test** (en attendant votre numéro d'entreprise) : créez un compte sur [stripe.com](https://stripe.com), restez en « mode test », copiez la clé `sk_test_…` dans `STRIPE_SECRET_KEY` sur Render. Le parcours de paiement est complet, avec la fausse carte `4242 4242 4242 4242`.
