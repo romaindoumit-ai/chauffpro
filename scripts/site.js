@@ -70,7 +70,7 @@ ${body}
 `;
 }
 
-const CTA = `<aside class="cta"><h2>Ouvrago fait tout ça pour vous</h2><p>Ouvrago est un logiciel pour les artisans du bâtiment en Belgique : SMS au client quand vous ratez son appel, formulaire de devis à votre nom, relances J+2, J+7, J+14 et demande d'avis Google après le chantier. Dès 79 € HTVA par mois, sans engagement.</p><div class="btns"><a class="btn" href="https://app.ouvrago.be/demo">Essayer la démo</a><a class="btn sec" href="/">Découvrir Ouvrago</a></div></aside>`;
+const CTA = `<aside class="cta"><h2>Ouvrago fait tout ça pour vous</h2><p>Ouvrago est un logiciel pour les artisans du bâtiment en Belgique : SMS au client quand vous ratez son appel, formulaire de devis à votre nom, relances J+2, J+7, J+14 et demande d'avis Google après le chantier. Dès 59 € HTVA par mois, sans engagement.</p><div class="btns"><a class="btn" href="https://app.ouvrago.be/demo">Essayer la démo</a><a class="btn sec" href="/">Découvrir Ouvrago</a></div></aside>`;
 
 fs.mkdirSync(path.join(out, 'conseils'), { recursive: true });
 const sorted = [...ARTICLES].sort((a, b) => b.date.localeCompare(a.date));

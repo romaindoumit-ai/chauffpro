@@ -147,7 +147,7 @@ ${L('p-app', 'Tableau de bord', 'à traiter, prochaines visites')}${L('p-demande
 ${L('p-formulaire', 'Formulaire de devis', 'avec choix du créneau de visite')}${L('p-formulaire-nl', 'Formulaire en néerlandais', 'Offerteaanvraag')}${L('p-site', 'Mini-site du chauffagiste', 'FR · NL')}${L('p-devis-client', 'Réponse au devis', 'accepter en un clic')}${L('p-rdv', 'Rappel après un appel manqué', '')}
 </div>
 <h3>Les formules</h3>
-<div class="tiles">${L('p-inscription', 'Formules et inscription', 'Essentiel 79 €/mois · Complet 129 €/mois')}</div>
+<div class="tiles">${L('p-inscription', 'Formules et inscription', 'Essentiel 59 €/mois · Complet 109 €/mois')}</div>
 <p class="small muted foot">Aperçu généré le ${new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'long', year: 'numeric' })}. Les dates de visite proposées sont celles de ce jour-là.</p>
 </div></section>`;
 
