@@ -84,6 +84,40 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
       res.redirect('/app');
     } catch (e) { next(e); }
   });
+  // ---- Démo au nom d'un prospect (lien créé par Romain dans /admin/demos) ----
+  // Page d'accueil puis bouton : les robots qui affichent un aperçu du lien (WhatsApp, Gmail…) ne créent rien et ne comptent pas comme une ouverture.
+  app.get('/demo/p/:token', (req, res) => {
+    const D = require('./demo'), link = D.getDemoLink(db, req.params.token);
+    if (!link) return res.status(404).send(publicLayout('Démo', `<div class="card"><h1>Ce lien de démo a expiré</h1><p>Vous pouvez ouvrir la démo générale : <a href="/demo">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/demo</a>, ou appeler Romain au 0478 75 36 18.</p></div>`, { legal: true }));
+    const { icon } = require('./views');
+    const first = (link.owner_name || '').split(' ')[0];
+    const T = require('./trades').tradeOf({ trade: link.trade });
+    const meta = `<meta name="robots" content="noindex"><meta property="og:title" content="${U.esc(`${link.company_name} avec ${APP_NAME()} : votre démo`)}"><meta property="og:description" content="Vos demandes, vos devis relancés automatiquement et vos avis Google, au nom de ${U.esc(link.company_name)}.">`;
+    res.send(publicLayout(`Démo ${link.company_name} · ${APP_NAME()}`, `<div class="card"><div class="muted small">${U.esc(APP_NAME())} · démo préparée pour vous</div>
+<h1>${first ? `Bonjour ${U.esc(first)}, voici` : 'Voici'} ${U.esc(link.company_name)} avec ${U.esc(APP_NAME())}</h1>
+<p>Un espace déjà au nom de ${U.esc(link.company_name)} (${U.esc(T.label.toLowerCase())}${link.city ? `, ${U.esc(link.city)}` : ''}) : votre mini-site, votre formulaire « Demander un devis », des devis relancés tout seuls, l'agenda et les avis Google.</p>
+<ul class="small" style="line-height:1.8;padding-left:18px"><li>Les clients et les montants sont fictifs.</li><li>Aucun SMS ni e-mail n'est envoyé : cliquez partout sans risque.</li><li>Rien à installer, aucune inscription.</li></ul>
+<form method="post"><button class="btn" style="width:100%">Ouvrir ma démo ${icon('right')}</button></form>
+<p class="small muted" style="margin-top:14px">Une question ? Romain, ${U.esc(APP_NAME())} : <a href="tel:+32478753618">0478 75 36 18</a> (appel ou WhatsApp).</p></div>`, { meta, legal: true }));
+  });
+  app.post('/demo/p/:token', async (req, res, next) => {
+    try {
+      const D = require('./demo'), link = D.getDemoLink(db, req.params.token);
+      if (!link) return res.redirect(`/demo/p/${encodeURIComponent(req.params.token)}`);
+      if (demoHits.blocked(req.ip)) return res.status(429).send(publicLayout('Démo', '<div class="card">Trop de démos ouvertes depuis votre connexion. Réessayez dans une heure.</div>'));
+      demoHits.add(req.ip);
+      const a = await D.personalDemoAccount(db, link);
+      const t = U.iso(new Date());
+      db.prepare('UPDATE demo_links SET opens=COALESCE(opens,0)+1, first_opened_at=COALESCE(first_opened_at, ?), last_opened_at=? WHERE token=?').run(t, t, link.token);
+      // Romain est prévenu (e-mail + téléphone) : bon moment pour appeler. Au plus une fois toutes les 6 heures par lien.
+      if (!link.last_opened_at || new Date(link.last_opened_at) < U.addHours(new Date(), -6)) {
+        const admin = db.prepare('SELECT * FROM accounts WHERE is_admin=1 ORDER BY id LIMIT 1').get();
+        if (admin) E.notifyArtisan(db, admin, null, `${link.company_name} a ouvert sa démo`, `${link.owner_name || link.company_name} vient d'ouvrir la démo préparée à son nom (${link.opens ? `${link.opens + 1}e ouverture` : 'première ouverture'}).${link.phone ? `\nTél : ${U.displayPhone(link.phone)}` : ''}${link.note ? `\nNote : ${link.note}` : ''}\nC'est le bon moment pour appeler.`);
+      }
+      A.createSession(db, res, a.id, null, { remember: false });
+      res.redirect('/app');
+    } catch (e) { next(e); }
+  });
   app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };

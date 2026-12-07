@@ -61,7 +61,8 @@ const DEMO_NAMES = { carreleur: 'Dupont Carrelage', macon: 'Dupont Maçonnerie',
 
 /** Crée un compte rempli d'exemples. Renvoie le compte. */
 // isDemo : 1 = démo jetable (effacée après 24 h), 2 = démo permanente. Dans les deux cas, rien n'est vraiment envoyé.
-async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
+// perso : démo au nom d'un prospect { company_name, owner_name, city, phone } (appliqué avant de créer les clients, pour que les messages portent son nom).
+async function seedDemo(db, { email, slug, password, isDemo = 1, trade, perso } = {}) {
   const tk = TR.tradeKey(trade), T = TR.tradeOf({ trade: tk });
   // Métiers sans profil écrit à la main : profil construit à partir des prix types du métier.
   const prof = PROFILES[tk] || (tk === 'chauffagiste' ? null : { prices: T.demo || T.work.map(() => 500), company: DEMO_NAMES[tk] || `Dupont ${T.label}`, about: `${T.site.fr[1]} Basé à Bruxelles depuis 15 ans.`, msg: 'Logement : Maison · Délai : Dans le mois', jobs: [] });
@@ -71,6 +72,13 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade } = {}) {
       prof ? prof.about : 'Chauffagiste agréé à Bruxelles depuis 15 ans : pompes à chaleur, chaudières, entretien et dépannage. Devis gratuit sous 48 h.',
       prof ? T.services : 'Installation de pompes à chaleur\nRemplacement de chaudières gaz et mazout\nEntretien et attestation de contrôle périodique\nDépannage rapide',
       isDemo, U.iso(new Date()), tk);
+  if (perso) {
+    const city = perso.city || '';
+    const cur = db.prepare('SELECT * FROM accounts WHERE slug=?').get(slug);
+    const about = city && !/bruxelles/i.test(city) ? String(cur.about || '').replace(/Bruxelles/g, city) : cur.about;
+    db.prepare('UPDATE accounts SET company_name=?, owner_name=?, city=?, zone=?, about=?, address=?, phone=COALESCE(?, phone) WHERE id=?')
+      .run(perso.company_name, perso.owner_name || 'Marc Dupont', city || cur.city, city ? `${city} et environs` : cur.zone, about, city ? '' : cur.address, perso.phone || null, cur.id);
+  }
   const a = db.prepare('SELECT * FROM accounts WHERE slug=?').get(slug);
   const ago = (d) => U.iso(U.addDays(new Date(), -d));
   let rdvCount = 0;
@@ -162,9 +170,45 @@ async function createDemoAccount(db, trade) {
   return seedDemo(db, { email: `demo-${id}@demo.invalid`, slug: `demo-${id}`, trade });
 }
 
+// ---------- Démo au nom d'un prospect ----------
+// Romain crée un lien (/admin/demos) avec le nom de l'entreprise, le prénom du patron, le métier et la ville.
+// Le prospect qui l'ouvre entre dans une démo à son nom : son mini-site, son formulaire, ses devis (clients fictifs).
+// Le lien reste valable 60 jours ; le compte démo derrière est recréé s'il a été effacé (24 h).
+const LINK_DAYS = 60;
+function ensureDemoLinks(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS demo_links (
+    token TEXT PRIMARY KEY, company_name TEXT NOT NULL, owner_name TEXT, trade TEXT, city TEXT, phone TEXT, note TEXT,
+    account_id INTEGER, opens INTEGER DEFAULT 0, first_opened_at TEXT, last_opened_at TEXT, created_at TEXT DEFAULT (datetime('now')))`);
+}
+function createDemoLink(db, { company_name, owner_name, trade, city, phone, note }) {
+  ensureDemoLinks(db);
+  const token = U.token(9).replace(/[^A-Za-z0-9]/g, 'x');
+  db.prepare('INSERT INTO demo_links (token, company_name, owner_name, trade, city, phone, note, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(token, String(company_name).trim().slice(0, 80), String(owner_name || '').trim().slice(0, 60), TR.tradeKey(trade), String(city || '').trim().slice(0, 60),
+      U.normalizePhone(phone, 'BE') || '', String(note || '').trim().slice(0, 300), U.iso(new Date()));
+  return token;
+}
+function getDemoLink(db, token) {
+  ensureDemoLinks(db);
+  const l = db.prepare('SELECT * FROM demo_links WHERE token=?').get(String(token || ''));
+  return l && new Date(l.created_at) > U.addDays(new Date(), -LINK_DAYS) ? l : null;
+}
+/** Compte démo du lien : celui déjà créé s'il existe encore, sinon un nouveau, au nom du prospect. */
+async function personalDemoAccount(db, link) {
+  const prev = link.account_id && db.prepare('SELECT * FROM accounts WHERE id=? AND is_demo=1').get(link.account_id);
+  if (prev) return prev;
+  if (db.prepare('SELECT COUNT(*) n FROM accounts WHERE is_demo=1').get().n >= MAX_DEMOS) purgeDemos(db, new Date(), 0);
+  let slug = `${U.slugify(link.company_name).slice(0, 30)}-demo`, i = 1;
+  while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(link.company_name).slice(0, 30)}-demo-${++i}`;
+  const a = await seedDemo(db, { email: `demo-${U.token(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}@demo.invalid`, slug, trade: link.trade, perso: link });
+  db.prepare('UPDATE demo_links SET account_id=? WHERE token=?').run(a.id, link.token);
+  return a;
+}
+const linkOfAccount = (db, accountId) => { ensureDemoLinks(db); return db.prepare('SELECT * FROM demo_links WHERE account_id=?').get(accountId); };
+
 /** Supprime les comptes démo de plus de `hours` heures (avec toutes leurs données). */
 function purgeDemos(db, at = new Date(), hours = DEMO_TTL_HOURS) {
   return Number(db.prepare('DELETE FROM accounts WHERE is_demo=1 AND created_at<=?').run(U.iso(U.addHours(at, -hours))).changes);
 }
 
-module.exports = { seedDemo, createDemoAccount, purgeDemos, DEMO_TTL_HOURS };
+module.exports = { seedDemo, createDemoAccount, purgeDemos, DEMO_TTL_HOURS, LINK_DAYS, ensureDemoLinks, createDemoLink, getDemoLink, personalDemoAccount, linkOfAccount };

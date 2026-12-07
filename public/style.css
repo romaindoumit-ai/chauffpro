@@ -162,6 +162,7 @@ td{overflow-wrap:anywhere}
 .btn.sm{padding:5px 10px;font-size:12.5px;border-radius:7px}
 .btn.danger{background:#fff;color:var(--err);border-color:#f2c9c9}.btn.danger:hover{background:var(--err-soft)}
 .btn.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--mut)}.btn.ghost:hover{background:var(--surface-2);color:var(--ink)}
+.btn.wa{color:#0f7a55;border-color:#bfe3d3}.btn.wa:hover{background:#eefaf4}.btn.wa svg.i{color:#1fa463}
 
 /* formulaires */
 label{display:block;font-weight:500;font-size:13px;margin:12px 0 5px;color:var(--ink-2)}
@@ -186,6 +187,7 @@ code,pre.code{background:var(--surface-2);border:1px solid var(--line-2);border-
 
 /* ---------- pages publiques (formulaire client, devis, mini-site) ---------- */
 .pub{max-width:640px;margin:0 auto;padding:28px 18px}.pub .card{padding:26px;box-shadow:0 1px 3px rgba(15,17,21,.05)}.pub h1{font-size:22px}.hp{position:absolute;left:-9999px}
+.pub .btn{white-space:normal;text-align:center}
 .pub .btn{background:var(--c);border-color:var(--c)}.pub .btn.sec{background:#fff;color:var(--ink);border-color:var(--line)}.pub .btn.ok{background:var(--ok);border-color:var(--ok)}
 .pub .btn.grey{background:var(--surface-2);color:var(--ink-2);border-color:var(--line)}
 .site-hero{background:var(--c);color:#fff;padding:56px 20px}.site-hero .in,.site-sec .in{max-width:980px;margin:0 auto}.site-hero h1{font-size:34px;margin:0 0 10px}.site-hero p{font-size:18px;opacity:.95;max-width:620px}

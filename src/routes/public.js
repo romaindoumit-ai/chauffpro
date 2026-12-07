@@ -7,6 +7,7 @@ const V = require('../visits');
 const I = require('../i18n');
 const TR = require('../trades');
 const Q = require('../quotes');
+const QF = require('../quotefiles');
 
 // En-tête du devis détaillé : artisan, client, numéro et date.
 function quoteHead(a, lead, lang) {
@@ -211,15 +212,22 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     const done = lead.client_response;
     const pre = req.query.choix;
     const detailed = Q.parse(lead).length > 0;
+    const file = QF.info(db, lead.id); // devis fait dans un autre logiciel (PDF ou photo joint par l'artisan)
     // L'artisan qui regarde son propre devis ne compte pas comme une ouverture du client.
-    if (detailed && lead.quote_sent_at && !(req.account && req.account.id === lead.account_id)) E.quoteViewed(db, lead);
+    if ((detailed || file) && lead.quote_sent_at && !(req.account && req.account.id === lead.account_id)) E.quoteViewed(db, lead);
+    const fileBtn = file ? `<p><a class="btn sec" style="width:100%" href="/c/${U.esc(lead.token)}/devis" target="_blank" rel="noopener">${t(file.mime === 'application/pdf' ? 'see_pdf' : 'see_photo')}</a></p>` : '';
     const btn = (v, label, cls) => `<form method="post" style="margin:6px 0"><input type="hidden" name="choix" value="${v}"><input type="hidden" name="lang" value="${lang}"><button class="btn ${cls}" style="width:100%;${pre === v ? 'outline:3px solid #000' : ''}">${label}</button></form>`;
     res.send(publicLayout(`${t('quote')} · ${a.company_name}`, `<div class="card"><div class="muted small">${U.esc(a.company_name)}</div><h1>${t('quote')}${lead.work_type ? ' : ' + U.esc(I.workLabel(lead.work_type, lang)) : ''}</h1>
-${detailed ? quoteHead(a, lead, lang) + Q.table(a, lead, lang) : lead.quote_amount ? `<p>${t('amount')} : <b>${U.euros(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
-${done ? `<div class="flash">${t('answered')}</div>` : `<p class="noprint">${t('where')}</p>`}
+${detailed ? quoteHead(a, lead, lang) + Q.table(a, lead, lang) : lead.quote_amount ? `<p>${t('amount')} : <b>${Number.isInteger(lead.quote_amount) ? U.euros(lead.quote_amount) : Q.eur2(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
+${fileBtn}${done ? `<div class="flash">${t('answered')}</div>` : `<p class="noprint">${t('where')}</p>`}
 <div class="noprint">${btn('ok', t('c_ok'), 'ok')}${detailed ? `<p class="small muted">${t('accept_note')}</p>` : ''}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
 ${detailed ? `<p class="small"><a href="#" onclick="print();return false">${t('print')}</a></p>` : ''}</div>
 ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a></p>` : ''}</div>`, { color: a.primary_color, lang }));
+  });
+  r.get('/c/:token/devis', (req, res) => {
+    const lead = byToken(req.params.token); const f = lead && QF.get(db, lead.id);
+    if (!f) return notFound(res, I.pickLang(req));
+    QF.send(res, f);
   });
   r.post('/c/:token', (req, res) => {
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));

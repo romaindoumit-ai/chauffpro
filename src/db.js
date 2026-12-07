@@ -130,6 +130,10 @@ function migrate(db) {
     paid_on TEXT NOT NULL, amount_cents INTEGER NOT NULL, kind TEXT DEFAULT 'abonnement', months INTEGER DEFAULT 1,
     method TEXT DEFAULT 'virement', note TEXT, stripe_invoice_id TEXT UNIQUE, created_at TEXT DEFAULT (datetime('now')));
   CREATE INDEX IF NOT EXISTS idx_payments_account ON payments(account_id, paid_on);`);
+  // Devis fait dans un autre logiciel (Trust Up, Excel, papier…) : le PDF ou la photo joint, montré au client avec ses relances.
+  db.exec(`CREATE TABLE IF NOT EXISTS quote_files (
+    lead_id INTEGER PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    filename TEXT, mime TEXT NOT NULL, size INTEGER, data BLOB NOT NULL, created_at TEXT DEFAULT (datetime('now')))`);
   addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
 }
 
