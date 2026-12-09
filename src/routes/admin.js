@@ -101,7 +101,7 @@ module.exports = (db) => {
     const kpi = (v, l, sub = '') => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div>${sub ? `<div class="small muted" style="margin-top:4px">${sub}</div>` : ''}</div>`;
     const todayFr = new Date().toLocaleDateString('fr-BE', { ...TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     res.send(appLayout(req, 'Tableau de bord Ouvrago', `<style>.bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:190px;margin-top:14px}.bar{display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}.bs{flex:1;width:100%;max-width:34px;display:flex;flex-direction:column-reverse;justify-content:flex-start;background:var(--surface-2);border-radius:5px;overflow:hidden}.bs i{display:block;width:100%}.bv{font-size:10.5px;color:var(--mut);height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}.bl{font-size:11px;color:var(--mut);margin-top:4px}i.lg{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 8px}.todo li{margin:4px 0}@media (max-width:640px){.bv{display:none}.bars{gap:3px;height:150px}table.clients tr:first-child{display:none}table.clients tr{display:block;padding:10px 0;border-bottom:1px solid var(--line-2)}table.clients td{display:block;border:0;padding:3px 14px}table.clients td>div[style*=flex-end]{justify-content:flex-start!important;margin-top:4px}}</style>
-${pageHead('Tableau de bord', `Vos clients et vos revenus · ${U.esc(todayFr)}`, '<a class="btn sec" href="/admin/sauvegarde" title="Copie complète de la base (à garder en lieu sûr, chiffrée)">Télécharger une sauvegarde</a> <a class="btn sec" href="/admin/factures">Factures Stripe</a> <a class="btn" href="#ajouter">Ajouter un artisan</a>')}${pw}
+${pageHead('Tableau de bord', `Vos clients et vos revenus · ${U.esc(todayFr)}`, '<a class="btn sec" href="/admin/demos">Démos prospects</a> <a class="btn sec" href="/admin/sauvegarde" title="Copie complète de la base (à garder en lieu sûr, chiffrée)">Télécharger une sauvegarde</a> <a class="btn sec" href="/admin/factures">Factures Stripe</a> <a class="btn" href="#ajouter">Ajouter un artisan</a>')}${pw}
 <div class="grid g4">${kpi(actifs.length, 'clients actifs', `${actifs.filter((a) => !viaStripe(a)).length} hors Stripe · ${week} connectés cette semaine`)}${kpi(U.euros(mrr), 'revenu mensuel récurrent', `soit ${U.euros(mrr * 12)} par an`)}${kpi(eur(thisMonth), 'encaissé ce mois-ci')}${kpi(eur(total), 'encaissé depuis le début')}</div>
 <div class="grid g4" style="margin-top:16px">${kpi(signups, 'inscriptions ce mois-ci', `${accounts.length} comptes au total`)}${kpi(waiting.length, 'en attente', 'validation ou paiement')}${kpi(suspended.length, 'suspendus ou résiliés')}${kpi(`${sms} · ${mails}`, 'SMS · e-mails envoyés ce mois')}</div>
 ${todo.length ? `<div class="banner" style="margin-top:16px"><b>À faire</b><ul class="todo" style="margin:6px 0 0;padding-left:18px">${todo.join('')}</ul></div>` : ''}
@@ -114,6 +114,45 @@ ${todo.length ? `<div class="banner" style="margin-top:16px"><b>À faire</b><ul 
 <div class="row"><div><label>Prix spécial (€/mois, facultatif)</label><input name="monthly_price" type="number" min="0" placeholder="prix de la formule"></div><div><label>Mise en place (€, facultatif)</label><input name="setup_fee" type="number" min="0" placeholder="prix de la formule"></div></div>
 <label>Lien avis Google</label><input name="google_review_url">
 <p><button class="btn">Créer le compte</button></p></form></div>`, 'admin'));
+  });
+
+  // ---------- Démos au nom d'un prospect ----------
+  // Un lien à envoyer par mail ou WhatsApp : le prospect se voit déjà avec Ouvrago, et Romain est prévenu quand il l'ouvre.
+  const D = require('../demo');
+  r.get('/demos', (req, res) => {
+    D.ensureDemoLinks(db);
+    const links = db.prepare('SELECT * FROM demo_links ORDER BY created_at DESC LIMIT 200').all();
+    const url = (l) => `${E.BASE()}/demo/p/${l.token}`;
+    const fresh = req.query.lien && links.find((l) => l.token === req.query.lien);
+    const phrase = (l) => `Je vous ai préparé une démo d'Ouvrago au nom de ${l.company_name} : ${url(l)} (clients fictifs, rien n'est envoyé, 2 minutes suffisent).`;
+    const rows = links.map((l) => {
+      const expired = new Date(l.created_at) < U.addDays(new Date(), -D.LINK_DAYS);
+      return `<tr><td><b>${U.esc(l.company_name)}</b>${l.owner_name ? ` <span class="small muted">${U.esc(l.owner_name)}</span>` : ''}<div class="small muted">${U.esc(TR.tradeOf({ trade: l.trade }).label)}${l.city ? ` · ${U.esc(l.city)}` : ''}${l.note ? ` · ${U.esc(l.note)}` : ''}</div></td>
+<td class="small">${l.opens ? `<span class="badge st-ok">Ouverte ${l.opens} fois</span><div class="muted" style="margin-top:4px">dernière fois ${dateFr(l.last_opened_at)}</div>` : '<span class="badge st-mut">Pas encore ouverte</span>'}</td>
+<td class="small">${expired ? '<span class="muted">Expiré</span>' : `<input readonly value="${U.esc(url(l))}" onclick="this.select()" style="min-width:260px"><div class="muted" style="margin-top:4px">créé le ${dateFr(l.created_at)}</div>`}</td>
+<td><form method="post" action="/admin/demos/${U.esc(l.token)}/supprimer" onsubmit="return confirm('Supprimer ce lien de démo ?')"><button class="btn sm sec">Supprimer</button></form></td></tr>`;
+    }).join('');
+    res.send(appLayout(req, 'Démos prospects', `${pageHead('Démos au nom des prospects', "Un lien vers une démo déjà au nom de l'artisan : son mini-site, son formulaire, ses devis relancés. Vous êtes prévenu quand il l'ouvre.", '<a class="btn sec" href="/admin">Tableau de bord</a>')}
+${fresh ? `<div class="flash">Lien prêt pour <b>${U.esc(fresh.company_name)}</b> : <input readonly value="${U.esc(url(fresh))}" onclick="this.select()" style="width:100%;margin:6px 0"><span class="small">Phrase à coller dans un mail ou un WhatsApp :</span><textarea readonly onclick="this.select()" style="width:100%;margin-top:4px" rows="2">${U.esc(phrase(fresh))}</textarea></div>` : ''}
+<div class="card" style="max-width:760px"><form method="post" action="/admin/demos">
+<div class="row"><div><label>Entreprise *</label><input name="company_name" required placeholder="Ex. Dalicia"></div><div><label>Prénom et nom du patron</label><input name="owner_name" placeholder="Ex. Alain Dehaemers"></div></div>
+<div class="row"><div><label>Métier</label><select name="trade">${TR.tradeOptions('renovation')}</select></div><div><label>Ville</label><input name="city" placeholder="Ex. Bruxelles"></div><div><label>Téléphone (affiché sur son mini-site)</label><input name="phone"></div></div>
+<label>Note pour vous (facultatif)</label><input name="note" placeholder="Ex. utilise Trust Up Pro, a répondu le 5/12">
+<p><button class="btn">Créer le lien de démo</button></p></form>
+<p class="small muted">Le lien reste valable ${D.LINK_DAYS} jours. La démo derrière est effacée 24 h après chaque ouverture puis recréée : le prospect retrouve toujours une démo propre. Clients fictifs, aucun SMS ni e-mail envoyé.</p></div>
+<h2>Liens créés</h2>${rows ? `<div class="tbl-wrap" style="overflow-x:auto"><table><tr><th>Prospect</th><th>Ouverture</th><th>Lien</th><th></th></tr>${rows}</table></div>` : '<div class="card muted">Aucun lien pour l\'instant.</div>'}`, 'demos'));
+  });
+  r.post('/demos', (req, res) => {
+    const b = req.body || {};
+    if (!String(b.company_name || '').trim()) return res.redirect('/admin/demos?err=' + encodeURIComponent("Indiquez le nom de l'entreprise."));
+    res.redirect(`/admin/demos?lien=${D.createDemoLink(db, b)}`);
+  });
+  r.post('/demos/:token/supprimer', (req, res) => {
+    D.ensureDemoLinks(db);
+    const l = db.prepare('SELECT * FROM demo_links WHERE token=?').get(req.params.token);
+    if (l && l.account_id) db.prepare('DELETE FROM accounts WHERE id=? AND is_demo=1').run(l.account_id);
+    db.prepare('DELETE FROM demo_links WHERE token=?').run(req.params.token);
+    res.redirect('/admin/demos?ok=' + encodeURIComponent('Lien supprimé.'));
   });
 
   // Fiche d'un client : formule, prix, paiements, activité, notes.

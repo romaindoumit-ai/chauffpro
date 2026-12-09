@@ -142,17 +142,26 @@ function updateLead(db, id, fields) {
   db.prepare(`UPDATE leads SET ${keys.map((k) => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...keys.map((k) => fields[k]), U.iso(now()), id);
 }
 
-function scheduleRelances(db, account, lead, from = now()) {
+/**
+ * Relances J+2/7/14 comptées depuis `from`. `skipPast` : devis envoyé il y a quelques jours (ex. fait dans un autre logiciel) :
+ * les relances dont la date est déjà passée sont sautées (pas de rafale de messages) ; si toutes sont passées, une seule relance part.
+ */
+function scheduleRelances(db, account, lead, from = now(), { skipPast = false } = {}) {
   const s = settingsOf(account).relances;
   cancelPending(db, lead.id, 'relance', 'replanifié');
   if (!s.enabled) return 0;
-  let n = 0;
-  (s.days || []).slice(0, 3).forEach((d, i) => {
-    const at = U.addDays(from, Number(d));
-    const kind = `relance_${i + 1}`;
+  let n = 0, kept = 0;
+  const plan = (kind, at) => {
     if (s.sms && schedule(db, account, lead, kind, 'sms', at)) n++;
     if (s.email && schedule(db, account, lead, kind, 'email', at)) n++;
+  };
+  (s.days || []).slice(0, 3).forEach((d, i) => {
+    const at = U.addDays(from, Number(d));
+    if (skipPast && at < now()) return;
+    kept++;
+    plan(`relance_${i + 1}`, at);
   });
+  if (skipPast && !kept && (s.days || []).length) plan('relance_1', now());
   return n;
 }
 
@@ -313,18 +322,19 @@ function quoteViewed(db, lead) {
 }
 
 /** Changement de statut d'une demande : déclenche ou arrête les automatisations. */
-function setStatus(db, account, leadId, status, extra = {}) {
+// sentAt : date d'envoi réelle d'un devis fait ailleurs (les relances sont comptées depuis cette date).
+function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = {}) {
   const lead = getLead(db, leadId);
   if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
   const fields = { status, ...extra };
   const t = U.iso(now());
-  if (status === 'devis_envoye') { fields.quote_sent_at = t; fields.decided_at = null; fields.client_response = null; }
+  if (status === 'devis_envoye') { fields.quote_sent_at = sentAt ? U.iso(sentAt) : t; fields.decided_at = null; fields.client_response = null; }
   if (['accepte', 'refuse', 'perdu'].includes(status)) fields.decided_at = t;
   if (status === 'termine') { fields.completed_at = t; if (!lead.decided_at) fields.decided_at = t; }
   updateLead(db, leadId, fields);
   const fresh = getLead(db, leadId);
   let info = '';
-  if (status === 'devis_envoye') info = `${scheduleRelances(db, account, fresh)} relance(s) programmée(s)`;
+  if (status === 'devis_envoye') info = `${scheduleRelances(db, account, fresh, sentAt || now(), { skipPast: !!sentAt })} relance(s) programmée(s)`;
   else cancelPending(db, leadId, 'relance', 'statut changé');
   if (status === 'termine') {
     info = `${scheduleReview(db, account, fresh)} demande(s) d'avis programmée(s)`;

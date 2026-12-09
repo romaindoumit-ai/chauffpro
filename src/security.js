@@ -44,7 +44,7 @@ const csp = (frameable) => [
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://checkout.stripe.com https://billing.stripe.com",
+  "form-action 'self' https://checkout.stripe.com https://billing.stripe.com https://wa.me https://api.whatsapp.com", // WhatsApp : bouton « Envoyer par WhatsApp »
   `frame-ancestors ${frameable ? '*' : "'self'"}`,
 ].join('; ');
 

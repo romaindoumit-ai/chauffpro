@@ -7,7 +7,7 @@ const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
 // meta = balises en plus pour Google (description, canonical, robots, données structurées), déjà échappées.
 const head = (title, color, { app, lang = 'fr', meta = '' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
-<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=5">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=6">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -68,6 +68,7 @@ function appLayout(req, title, body, active = '') {
     ...(a.stripe_customer_id ? [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']] : []), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
   if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
   if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
+  if (a.is_admin) conf.push(['/admin/demos', 'Démos prospects', 'demos', 'eye']);
   const link = ([h, l, k, ic, n]) => `<a class="nav${k === active ? ' on' : ''}" href="${h}">${icon(ic)}${l}${n ? `<span class="count">${n}</span>` : ''}</a>`;
   const logout = `<form method="post" action="/deconnexion"><button>${icon('out')}Se déconnecter</button></form>`;
   const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à l'administration</button></form></div>` : '';
