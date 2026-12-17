@@ -134,7 +134,7 @@ module.exports = [
 
 <h2>Quoi écrire</h2>
 <p>Court, personnel, avec le lien direct. Par exemple :</p>
-<blockquote>« Bonjour Monsieur Janssens, merci encore pour votre confiance pour le remplacement de la chaudière. Votre avis sur Google, quel qu'il soit, m'aiderait beaucoup : [lien]. Ça prend une minute. Bonne soirée, Thomas. »</blockquote>
+<blockquote>« Bonjour Monsieur Janssens, merci encore pour votre confiance pour le remplacement de la chaudière. Votre avis sur Google m'aiderait beaucoup, qu'il soit court ou détaillé : [lien]. Ça prend une minute. Bonne soirée, Thomas. »</blockquote>
 <p>Si le client n'a pas réagi après quelques jours, un seul rappel suffit. Au-delà, ça devient insistant.</p>
 
 <h2>Ce que Google interdit</h2>

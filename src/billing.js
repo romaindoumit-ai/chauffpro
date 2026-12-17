@@ -3,14 +3,12 @@
 // Avec une clé de test (sk_test_…) : vrai parcours de paiement, avec de fausses cartes (4242 4242 4242 4242).
 const U = require('./util');
 
+// Une seule formule depuis le 17/12/2026 (décision de Romain) : tout compris à 49 €/mois.
+// Les comptes créés avec l'ancienne formule « essentiel » gardent leur prix et leur formule enregistrés (rien ne change pour eux).
 const PLANS = {
-  essentiel: {
-    name: 'Essentiel', monthly: 59, setup: 149,
-    features: ['Formulaire de devis et tableau de bord', 'Relances automatiques des devis (SMS + e-mail)', "Demandes d'avis Google", "Rappel d'entretien annuel", 'Appli sur le téléphone + notifications', 'Bilan mensuel'],
-  },
   complet: {
-    name: 'Complet', monthly: 109, setup: 215,
-    features: ['Tout Essentiel', 'Mini-site vitrine', 'SMS automatique après un appel manqué', 'Réservation de visites en ligne', 'Formulaire et messages en néerlandais', 'Assistant IA (si activé)'],
+    name: 'Complet', monthly: 49, setup: 45,
+    features: ['Formulaire de devis et mini-site à votre nom (FR/NL)', 'Devis dans l\'appli ou faits ailleurs, acceptés en un clic', 'Relances automatiques des devis', "Demandes d'avis Google", 'Agenda, rendez-vous et rappels d\'entretien', 'Pack métier inclus', 'Appli sur le téléphone + notifications', 'Bilan mensuel en euros'],
   },
 };
 
