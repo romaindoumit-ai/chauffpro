@@ -17,7 +17,7 @@ const EDITEUR = {
   site: 'https://ouvrago.be',
   appli: 'https://app.ouvrago.be',
 };
-const VERSION = '4 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
+const VERSION = '17 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
 
 const todo = (txt) => `<mark class="todo">[À compléter : ${esc(txt)}]</mark>`;
 const adresse = () => (EDITEUR.adresse ? esc(EDITEUR.adresse) : todo('adresse postale'));
@@ -115,9 +115,9 @@ const PAGES = {
 <p>L'artisan accepte ces conditions en cochant la case prévue lors de l'inscription ou en signant le bon de commande. Une condition particulière convenue par écrit (prix, mise en place offerte, durée d'essai) prévaut sur ces conditions générales. Les conditions générales de l'artisan ne s'appliquent pas.</p>
 <h2>3. Formules et prix</h2>
 <ul>
-<li>Essentiel : 59 € par mois ; Complet : 109 € par mois, sauf prix particulier convenu par écrit.</li>
-<li>Frais de mise en place, payés une seule fois au démarrage : 149 € (Essentiel) ou 215 € (Complet), sauf accord écrit.</li>
-<li>Offre de lancement : le premier mois d'abonnement est offert aux trois premiers clients. L'abonnement est alors facturé à partir du deuxième mois ; la mise en place reste due au démarrage.</li>
+<li>Formule unique (Complet) : 49 € par mois, sauf prix particulier convenu par écrit.</li>
+<li>Frais de mise en place, payés une seule fois au démarrage : 45 €, sauf accord écrit.</li>
+<li>Programme Pionniers : pour les cinq premiers clients, la mise en place est offerte et le prix de 49 € par mois est garanti pendant les douze premiers mois, même si les tarifs augmentent. L'abonnement reste sans engagement. Le témoignage ou les recommandations éventuellement demandés au client restent libres et ne conditionnent pas ce prix.</li>
 <li>${EDITEUR.nomCommercial} est soumis au régime de la franchise TVA : les prix sont des montants finaux, aucune TVA n'est ajoutée. Si ce régime change, la TVA due sera ajoutée et l'artisan prévenu à l'avance.</li>
 <li>Les prix peuvent être modifiés avec un préavis d'au moins 30 jours par e-mail. L'artisan qui refuse le nouveau prix peut résilier avant son entrée en vigueur.</li>
 </ul>

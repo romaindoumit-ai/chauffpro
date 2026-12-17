@@ -339,10 +339,10 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   const s = await boot();
   t.after(() => s.server.close());
   let r = await s.req('/inscription');
-  assert.match(r.text, /Essentiel/);
-  assert.match(r.text, /59 €/);
-  assert.match(r.text, /215 €/);
-  const form = { plan: 'essentiel', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123.456.789' };
+  assert.match(r.text, /Complet/);
+  assert.match(r.text, /49 €/);
+  assert.match(r.text, /45 €/);
+  const form = { plan: 'complet', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123.456.789' };
   r = await s.req('/inscription', { method: 'POST', form });
   assert.match(r.text, /\(BCE\) semble incorrect/); // 0123.456.789 : clé de contrôle fausse
   form.siret = 'BE 0123.456.749';
@@ -351,7 +351,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.equal(s.db.prepare("SELECT siret FROM accounts WHERE email='ali@thermo.be'").get().siret, '0123.456.749');
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.match(a.cgv_accepted, /version du /); // acceptation des conditions enregistrée
-  assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'essentiel'); assert.equal(a.monthly_price, 59); assert.equal(a.setup_fee, 149);
+  assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'complet'); assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 45);
   assert.ok(s.db.prepare("SELECT 1 FROM messages WHERE subject LIKE 'Nouvelle inscription%'").get());
   r = await s.login('ali@thermo.be', 'motdepasse1');
   assert.match(r.text, /nous vous appelons très vite/);
@@ -399,7 +399,7 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   const p = created[0];
   assert.equal(p.mode, 'subscription');
   assert.equal(p.customer, 'cus_123'); assert.equal(p.customer_email, undefined); assert.equal(p.billing_address_collection, 'required');
-  assert.deepEqual(p.line_items.map((l) => [l.price_data.unit_amount, !!l.price_data.recurring]), [[10900, true], [21500, false]]);
+  assert.deepEqual(p.line_items.map((l) => [l.price_data.unit_amount, !!l.price_data.recurring]), [[4900, true], [4500, false]]);
   let a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.equal(a.active, 0);
   // Connexion avant d'avoir payé -> renvoyé vers le paiement
@@ -513,7 +513,7 @@ test('démo par métier et inscription avec choix du métier', async (t) => {
   s.resetCookie();
   r = await s.req('/inscription?metier=couvreur');
   assert.match(r.text, /<option value="couvreur" selected>/);
-  r = await s.req('/inscription', { method: 'POST', form: { plan: 'essentiel', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', siret: '0456789034', password: 'motdepasse1', cgv: '1' } });
+  r = await s.req('/inscription', { method: 'POST', form: { plan: 'complet', trade: 'couvreur', company_name: 'Toitures Leroy', owner_name: 'Paul Leroy', email: 'leroy@test.be', phone: '0471 22 33 44', country: 'BE', siret: '0456789034', password: 'motdepasse1', cgv: '1' } });
   assert.equal(s.db.prepare("SELECT trade FROM accounts WHERE email='leroy@test.be'").get().trade, 'couvreur');
 });
 
@@ -677,9 +677,9 @@ test('Stripe : mise en place offerte (0 €), compte validé à la main qui pass
   t.after(() => { s.server.close(); B._stripe = null; });
   // Artisan créé par l'admin avant Stripe (paiement « manuel »), mise en place offerte
   await s.login('admin@test.be', 'admin-secret');
-  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', phone: '0470 11 11 11', country: 'BE', plan: 'essentiel', trade: 'electromenager' } });
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', phone: '0470 11 11 11', country: 'BE', plan: 'complet', trade: 'electromenager' } });
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='premier@test.be'").get();
-  assert.equal(a.setup_fee, 149);
+  assert.equal(a.setup_fee, 45);
   let r = await s.req(`/admin/comptes/${a.id}/tarif`, { method: 'POST', form: { monthly_price: '79', setup_fee: '0' } });
   assert.match(decodeURIComponent(r.location), /Prix enregistrés/);
   assert.equal(s.db.prepare('SELECT setup_fee FROM accounts WHERE id=?').get(a.id).setup_fee, 0);
@@ -756,7 +756,7 @@ test('plusieurs métiers : électroménager + déménagement dans le formulaire,
   // Inscription avec un 2e métier
   let r = await s.req('/inscription');
   assert.match(r.text, /name="trade2"/);
-  r = await s.req('/inscription', { method: 'POST', headers: { 'x-forwarded-for': '10.5.5.5' }, form: { plan: 'essentiel', company_name: 'Karim Multi', owner_name: 'Karim', email: 'multi@test.be', phone: '0478 11 22 44', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0403170701', trade: 'electromenager', trade2: 'demenageur' } });
+  r = await s.req('/inscription', { method: 'POST', headers: { 'x-forwarded-for': '10.5.5.5' }, form: { plan: 'complet', company_name: 'Karim Multi', owner_name: 'Karim', email: 'multi@test.be', phone: '0478 11 22 44', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0403170701', trade: 'electromenager', trade2: 'demenageur' } });
   assert.equal(r.status, 200);
   let a = s.db.prepare("SELECT * FROM accounts WHERE email='multi@test.be'").get();
   assert.equal(a.trade, 'electromenager'); assert.equal(a.trades_extra, 'demenageur');
@@ -807,7 +807,7 @@ test('pages légales : appli, liens en pied de page, case des conditions, copie 
   const ins = (await s.req('/inscription')).text;
   assert.match(ins, /name="cgv" value="1" required/);
   assert.match(ins, /href="\/conditions-generales"/);
-  const form = { plan: 'essentiel', company_name: 'Sans CG', owner_name: 'X', email: 'sanscg@test.be', phone: '0478 11 22 55', password: 'motdepasse1', country: 'BE', siret: '0403170701' };
+  const form = { plan: 'complet', company_name: 'Sans CG', owner_name: 'X', email: 'sanscg@test.be', phone: '0478 11 22 55', password: 'motdepasse1', country: 'BE', siret: '0403170701' };
   assert.match((await s.req('/inscription', { method: 'POST', form })).text, /accepter les conditions/);
   // Les pages du site vitrine sont générées depuis src/legal.js : elles doivent être à jour.
   const fs = require('node:fs'); const path = require('node:path'); const L = require('../src/legal');
@@ -849,7 +849,7 @@ test('connexion : « Rester connecté » = 1 an prolongé à chaque visite, sino
 test('tableau de bord propriétaire : clients, prix spécial hors Stripe, paiements et revenus', async (t) => {
   const s = await boot(); t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
-  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', country: 'BE', plan: 'essentiel', monthly_price: '49', setup_fee: '80' } });
+  await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', country: 'BE', plan: 'complet', monthly_price: '49', setup_fee: '80' } });
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='premier@test.be'").get();
   assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 80); assert.ok(a.activated_at);
   let r = await s.req('/admin');

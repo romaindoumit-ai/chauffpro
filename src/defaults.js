@@ -32,9 +32,9 @@ const DEFAULT_SETTINGS = {
     relance_3_email_subject: "Votre projet est-il toujours d'actualité ?",
     relance_3_email: "Bonjour {prenom},\n\nC'est mon dernier message au sujet du devis {ref} ({travaux}).\nSi votre projet est toujours d'actualité, nous pouvons fixer une date d'intervention. S'il a été reporté ou confié à quelqu'un d'autre, dites-le-moi simplement en un clic, je ne vous relancerai plus.\n\nMerci et bonne journée,\n{artisan}\n{entreprise} · {tel}",
 
-    avis_sms: "Bonjour {prenom}, merci pour votre confiance ! Si vous êtes satisfait de l'intervention, un avis Google nous aiderait beaucoup (1 minute) : {lien_avis} {artisan}, {entreprise}",
+    avis_sms: "Bonjour {prenom}, merci pour votre confiance ! Votre avis sur notre intervention nous aiderait beaucoup, sur Google (1 minute) : {lien_avis} {artisan}, {entreprise}",
     avis_email_subject: "Merci ! Votre avis compte pour nous",
-    avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} ({travaux}).\nSi vous êtes satisfait de notre travail, pourriez-vous prendre une minute pour laisser un avis Google ? Cela aide énormément une entreprise locale comme la nôtre.\n\nMerci beaucoup,\n{artisan}",
+    avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} ({travaux}).\nPourriez-vous prendre une minute pour donner votre avis sur notre travail, sur Google ? Cela aide énormément une entreprise locale comme la nôtre.\n\nMerci beaucoup,\n{artisan}",
     avis_relance_sms: "Bonjour {prenom}, petit rappel : si vous avez une minute, votre avis Google nous aiderait vraiment : {lien_avis} Merci ! {entreprise}",
 
     visite_sms: "Bonjour {prenom}, c'est noté : {entreprise} passera chez vous {visite} ({travaux}). Un empêchement ? Appelez le {tel}.",
@@ -75,9 +75,9 @@ DEFAULT_SETTINGS.templates_nl = {
   relance_3_sms: 'Beste {prenom}, nog een laatste berichtje over onze offerte voor {travaux}. Is het project nog actueel? Dan plannen we een datum: {lien}. Zo niet, geen probleem! {entreprise}',
   relance_3_email_subject: 'Is uw project nog actueel?',
   relance_3_email: 'Beste {prenom},\n\nDit is mijn laatste bericht over offerte {ref} ({travaux}).\nIs uw project nog actueel, dan kunnen we een datum voor de werken vastleggen. Werd het uitgesteld of aan iemand anders toevertrouwd, laat het me dan gewoon weten met één klik: ik stuur u dan geen herinneringen meer.\n\nBedankt en nog een fijne dag,\n{artisan}\n{entreprise} · {tel}',
-  avis_sms: 'Beste {prenom}, bedankt voor uw vertrouwen! Bent u tevreden over de werken? Een Google-review helpt ons enorm (1 minuut): {lien_avis} {artisan}, {entreprise}',
+  avis_sms: 'Beste {prenom}, bedankt voor uw vertrouwen! Uw mening over de werken helpt ons enorm, via een Google-review (1 minuut): {lien_avis} {artisan}, {entreprise}',
   avis_email_subject: 'Bedankt! Uw mening telt voor ons',
-  avis_email: 'Beste {prenom},\n\nBedankt dat u {entreprise} gekozen heeft voor {travaux}.\nBent u tevreden over ons werk, zou u dan even de tijd willen nemen voor een Google-review? Dat helpt een lokaal bedrijf als het onze enorm.\n\nHartelijk dank,\n{artisan}',
+  avis_email: 'Beste {prenom},\n\nBedankt dat u {entreprise} gekozen heeft voor {travaux}.\nZou u even de tijd willen nemen om uw mening over ons werk te geven via een Google-review? Dat helpt een lokaal bedrijf als het onze enorm.\n\nHartelijk dank,\n{artisan}',
   avis_relance_sms: 'Beste {prenom}, een kleine herinnering: als u even tijd heeft, zou uw Google-review ons echt helpen: {lien_avis} Bedankt! {entreprise}',
   visite_sms: 'Beste {prenom}, genoteerd: {entreprise} komt langs op {visite} ({travaux}). Verhinderd? Bel {tel}.',
   visite_email_subject: 'Uw bezoek is bevestigd: {visite}',

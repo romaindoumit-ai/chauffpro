@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ouvrago · Logiciel pour artisans du bâtiment, Bruxelles et Wallonie</title>
-<meta name="description" content="Logiciel pour artisans du bâtiment en Belgique : demandes de devis en ligne, SMS au client quand vous ratez son appel, relances de devis et avis Google. Dès 59 € HTVA par mois, sans engagement.">
+<meta name="description" content="Ouvrago aide les artisans du bâtiment en Belgique à ne plus perdre de chantiers : demandes de devis en ligne, relance automatique des devis (même faits dans un autre logiciel) et avis Google. 49 € par mois, tout compris, sans engagement.">
 <link rel="canonical" href="https://ouvrago.be/">
 <meta name="theme-color" content="#2b54d4">
-<meta property="og:title" content="Ouvrago · Plus de devis signés, sans y passer vos soirées">
-<meta property="og:description" content="Demandes en ligne, SMS après un appel manqué, devis acceptés en un clic, relances automatiques et avis Google. Pour les artisans du bâtiment en Belgique.">
+<meta property="og:title" content="Ouvrago · Ne perdez plus les chantiers que vous avez déjà">
+<meta property="og:description" content="Devis sans réponse relancés, demandes reçues au même endroit, avis Google demandés après chaque chantier. Vous gardez votre logiciel de factures. Pour les artisans du bâtiment en Belgique.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_BE">
 <meta property="og:site_name" content="Ouvrago">
@@ -25,7 +25,7 @@
 <script type="application/ld+json">
 [{"@context":"https://schema.org","@type":"WebSite","name":"Ouvrago","alternateName":"ouvrago.be","url":"https://ouvrago.be/"},
 {"@context":"https://schema.org","@type":"Organization","name":"Ouvrago","url":"https://ouvrago.be/","logo":"https://ouvrago.be/logo-ouvrago.png","email":"contact@ouvrago.be","telephone":"+32478753618","areaServed":[{"@type":"AdministrativeArea","name":"Région de Bruxelles-Capitale"},{"@type":"AdministrativeArea","name":"Wallonie"}],"founder":{"@type":"Person","name":"Romain Doumit"},"contactPoint":{"@type":"ContactPoint","contactType":"sales","telephone":"+32478753618","email":"contact@ouvrago.be","availableLanguage":["French","Dutch"]}},
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ouvrago","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS","url":"https://ouvrago.be/","description":"Logiciel en ligne pour les artisans du bâtiment : demandes de devis, SMS après un appel manqué, devis en ligne, relances automatiques, agenda et avis Google.","offers":[{"@type":"Offer","name":"Essentiel","price":"59","priceCurrency":"EUR"},{"@type":"Offer","name":"Complet","price":"109","priceCurrency":"EUR"}]},
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ouvrago","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS","url":"https://ouvrago.be/","description":"Logiciel en ligne pour les artisans du bâtiment : demandes de devis, relance automatique des devis (même faits dans un autre logiciel), devis en ligne, agenda, rappels d'entretien et avis Google.","offers":[{"@type":"Offer","name":"Complet","price":"49","priceCurrency":"EUR"}]},
 {"@context":"https://schema.org","@type":"VideoObject","name":"Ouvrago en 75 secondes","description":"Tour du logiciel Ouvrago dans la démo en ligne : demande de devis, tableau de bord, SMS après un appel manqué, devis accepté en un clic, relances, agenda, avis Google, import de contacts et bilan du mois.","thumbnailUrl":"https://ouvrago.be/demo/ouvrago-demo-affiche.jpg","contentUrl":"https://ouvrago.be/demo/ouvrago-demo.mp4","uploadDate":"2026-12-02","duration":"PT1M16S","inLanguage":"fr"}]
 </script>
 <style>
@@ -159,6 +159,37 @@ details p{color:var(--mut);margin:10px 0 0}
 footer{padding:28px 0;color:var(--mut);font-size:14px}
 footer .in{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px 24px}
 footer p{margin:0}
+.soon{display:inline-block;vertical-align:middle;margin-left:6px;background:var(--todo);color:#7a5a00;border:1px solid #f0d36b;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700;letter-spacing:.01em}
+.plan li.later{color:var(--mut)}
+.plan li.later:before{content:"…";color:var(--mut)}
+.lead b{color:var(--txt)}
+.diag{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;list-style:none;padding:0;margin:0}
+.diag li{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column}
+.diag .q{font-size:18px;font-weight:700;margin:0 0 12px;line-height:1.35}
+.diag .a{margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--mut);font-size:15px}
+.diag .a b{color:var(--c)}
+.calc{display:grid;grid-template-columns:1.3fr 1fr;gap:28px;align-items:center;background:var(--txt);color:#fff;border-radius:16px;padding:28px;margin-top:24px}
+.calc h3{margin:0 0 8px;font-size:22px}
+.calc p{margin:0;color:#c9ced6;font-size:15.5px}
+.calc .n{font-size:15px;color:#c9ced6}
+.calc .n strong{display:block;font-size:34px;color:#fff;line-height:1.15}
+.calc a{color:#fff}
+.vs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.vs div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
+.vs h3{margin:0 0 6px;font-size:18px}
+.vs p{margin:0;color:var(--mut);font-size:15.5px}
+.vs .key{grid-column:1/-1;background:var(--soft);border-color:#cdd8f8}
+.vs .key p{color:var(--txt)}
+.pion{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:900px}
+.pion>div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px}
+.pion h3{margin:0 0 10px;font-size:19px}
+.pion ul{margin:0;padding:0;list-style:none}
+.pion li{padding:6px 0 6px 26px;position:relative;font-size:15.5px}
+.pion .get li:before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
+.pion .give li:before{content:"→";position:absolute;left:0;color:var(--c);font-weight:800}
+.seats{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 24px}
+.seats .count{background:var(--c);color:#fff;border-radius:12px;padding:8px 16px;font-weight:800;font-size:18px}
+.seats p{margin:0;color:var(--mut);font-size:15px}
 @media(max-width:860px){
   .hero{padding:44px 0 56px}
   .panel{grid-template-columns:1fr;padding:18px;gap:18px}
@@ -167,7 +198,7 @@ footer p{margin:0}
   .hero .in{grid-template-columns:1fr;gap:32px}
   h1{font-size:34px}
   .lead{font-size:18px}
-  .pain,.steps,.plans,.who,.contact .grid{grid-template-columns:1fr}
+  .pain,.steps,.plans,.who,.contact .grid,.diag,.vs,.pion,.calc{grid-template-columns:1fr}
   nav a.hide{display:none}
   section{padding:52px 0}
   h2{font-size:27px}
@@ -177,7 +208,7 @@ footer p{margin:0}
 </head>
 <body>
 
-<div class="launch">Ouvrago est en cours de lancement : <strong>1<sup>er</sup> mois offert</strong> pour les 3 premiers clients. <a href="#tarifs">Voir l'offre</a></div>
+<div class="launch">Programme Pionniers : <strong>5 places</strong>, mise en place offerte et prix garanti pendant 12 mois. <a href="#pionniers">Voir les conditions</a></div>
 
 <header>
   <div class="in">
@@ -185,8 +216,8 @@ footer p{margin:0}
     <nav aria-label="Navigation principale">
       <a class="hide" href="#comment">Comment ça marche</a>
       <a class="hide" href="#video">Vidéo</a>
+      <a class="hide" href="#pionniers">Pionniers</a>
       <a class="hide" href="#tarifs">Tarifs</a>
-      <a class="hide" href="#securite">Sécurité</a>
       <a class="hide" href="conseils.html">Conseils</a>
       <a class="hide" href="#contact">Contact</a>
       <a class="btn" href="#contact">Demander une démo</a>
@@ -198,14 +229,14 @@ footer p{margin:0}
 <div class="hero">
   <div class="in">
     <div>
-      <span class="kicker">Logiciel pour les artisans du bâtiment à Bruxelles et en Wallonie</span>
-      <h1>Plus de devis signés, <em>sans y passer vos soirées.</em></h1>
-      <p class="lead">Quand vous êtes sur le chantier, Ouvrago s'occupe du bureau. Il reçoit les demandes de devis, envoie un SMS au client quand vous ratez son appel, relance vos devis et demande un avis Google à la fin du chantier.</p>
+      <span class="kicker">Pour les artisans du bâtiment à Bruxelles et en Wallonie</span>
+      <h1>Ne perdez plus les chantiers <em>que vous avez déjà.</em></h1>
+      <p class="lead"><b>Devis sans réponse ?</b> Le client est relancé, même si le devis vient d'un autre logiciel. <b>Nouvelle demande ?</b> Elle arrive sur votre téléphone, avec les photos. <b>Chantier fini ?</b> Le client reçoit une demande d'avis Google.</p>
       <div class="ctas">
         <a class="btn" href="mailto:contact@ouvrago.be?subject=Demande%20de%20d%C3%A9mo%20Ouvrago&amp;body=Bonjour%2C%0A%0AJe%20suis%20%5Bm%C3%A9tier%5D%20%C3%A0%20%5Bcommune%5D.%20Je%20voudrais%20voir%20Ouvrago.%0AMon%20num%C3%A9ro%20%3A%20">Demander une démo de 15 min</a>
         <a class="btn sec" href="https://app.ouvrago.be/demo">Essayer la démo en ligne</a>
       </div>
-      <p class="reassure"><b>Dès 59 € HTVA par mois</b>, sans engagement. On installe tout avec vous, en français ou en néerlandais. Une question ? <a href="tel:+32478753618">0478 75 36 18</a></p>
+      <p class="reassure"><b>Vous gardez votre logiciel de devis et de factures.</b> 49 € par mois, tout compris, sans engagement. On installe tout pour vous, en français ou en néerlandais. Une question ? <a href="tel:+32478753618">0478 75 36 18</a></p>
     </div>
     <figure class="shots" style="margin:0">
       <div class="frame"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>app.ouvrago.be</span></div>
@@ -230,14 +261,22 @@ footer p{margin:0}
   </div>
 </section>
 
-<section class="alt">
+<section class="alt" id="test">
   <div class="in">
-    <h2>Vous connaissez sûrement ça</h2>
-    <p class="sub">Vous êtes sur un toit ou sous un évier quand le téléphone sonne. Le soir, il reste les devis à faire et à relancer.</p>
-    <div class="pain">
-      <div><h3>L'appel manqué</h3><p>Vous ne pouvez pas décrocher. Le client tombe sur la messagerie et appelle l'artisan suivant.</p></div>
-      <div><h3>Le devis sans réponse</h3><p>Vous n'avez pas le temps de relancer. Le client qui hésitait finit par oublier.</p></div>
-      <div><h3>L'avis jamais demandé</h3><p>Le client est content, mais personne ne pense à lui demander un avis Google.</p></div>
+    <h2>Combien de chantiers vous échappent ?</h2>
+    <p class="sub">Faites le test en trois minutes, téléphone en main. Ce sont souvent des clients qui vous avaient déjà choisi.</p>
+    <ol class="diag">
+      <li><p class="q">Ouvrez votre journal d'appels. Combien d'appels de numéros inconnus avez-vous manqués cette semaine ?</p><p class="a">Chaque demande, d'où qu'elle vienne, arrive dans une seule liste. <b>Bientôt :</b> un SMS part tout seul au client que vous n'avez pas pu prendre.</p></li>
+      <li><p class="q">Combien de devis envoyés il y a plus de dix jours n'ont toujours pas de réponse ?</p><p class="a"><b>Ouvrago les relance</b> à J+2, J+7 et J+14, même s'ils sont faits dans votre logiciel habituel. Tout s'arrête dès que le client répond.</p></li>
+      <li><p class="q">Combien d'avis Google avez-vous ? Et votre concurrent le plus proche ?</p><p class="a"><b>Après chaque chantier,</b> le client reçoit une demande d'avis, avec un rappel. Les avis vont sur votre fiche Google et restent à vous.</p></li>
+    </ol>
+    <div class="calc">
+      <div>
+        <h3>Le calcul qui compte</h3>
+        <p>À 49 € par mois, Ouvrago coûte 147 € par trimestre. Un seul chantier de 1 500 € récupéré, avec 30 % de marge, en rapporte 450 €. Un chantier par trimestre suffit donc à le rembourser trois fois.</p>
+        <p style="margin-top:10px;font-size:13.5px">Exemple de calcul, à adapter à votre métier et à vos marges.</p>
+      </div>
+      <div class="n">Pour couvrir l'abonnement<strong>1 chantier par trimestre</strong>récupéré grâce à une relance ou à un avis.</div>
     </div>
   </div>
 </section>
@@ -245,32 +284,32 @@ footer p{margin:0}
 <section id="comment">
   <div class="in">
     <h2>Ce que fait Ouvrago</h2>
-    <p class="sub">Tout se passe dans un seul tableau de bord, sur votre téléphone ou votre ordinateur.</p>
+    <p class="sub">Tout se passe dans un seul tableau de bord, sur votre téléphone ou votre ordinateur. Vous ne changez rien à vos habitudes : Ouvrago s'ajoute à ce que vous faites déjà.</p>
     <ol class="steps">
-      <li class="step"><div class="ico" aria-hidden="true">1</div><h3>Les demandes arrivent toutes seules</h3><p>Un formulaire « Demander un devis » à votre nom, en français et en néerlandais, relié à votre site et à votre fiche Google. Le client peut joindre des photos.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">2</div><h3>Un appel manqué n'est plus perdu</h3><p>Vous ne pouvez pas décrocher ? Le client reçoit un SMS avec un lien pour décrire son besoin ou demander à être rappelé.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">3</div><h3>Le devis en quelques minutes</h3><p>Vous le faites dans l'appli, avec TVA à 21 %, 6 % ou autoliquidation. Il part par SMS et par e-mail. Le client l'accepte en un clic.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">4</div><h3>Les relances partent sans vous</h3><p>À J+2, J+7 et J+14, le client reçoit un rappel poli. Tout s'arrête dès qu'il répond.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">5</div><h3>Les rendez-vous se calent seuls</h3><p>Le client choisit son créneau dans votre agenda. Il reçoit un rappel la veille.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">6</div><h3>Avis Google et entretiens</h3><p>Après le chantier, la demande d'avis part toute seule. Pour les entretiens, le client reçoit un rappel au bon moment.</p></li>
+      <li class="step"><div class="ico" aria-hidden="true">1</div><h3>Les demandes arrivent au même endroit</h3><p>Un formulaire « Demander un devis » à votre nom, en français et en néerlandais, relié à votre site et à votre fiche Google. Le client peut joindre des photos. Vous êtes prévenu sur votre téléphone.</p></li>
+      <li class="step"><div class="ico" aria-hidden="true">2</div><h3>Votre devis, d'où qu'il vienne</h3><p>Vous faites vos devis dans un autre logiciel ? Ajoutez le montant et le PDF, c'est tout. Sinon, faites-le dans Ouvrago (TVA 21 %, 6 % ou autoliquidation) : le client l'accepte en un clic.</p></li>
+      <li class="step"><div class="ico" aria-hidden="true">3</div><h3>Les relances partent sans vous</h3><p>À J+2, J+7 et J+14, le client reçoit un rappel poli par e-mail. Vous pouvez aussi l'envoyer par WhatsApp depuis votre téléphone, message déjà écrit. Tout s'arrête dès qu'il répond.</p></li>
+      <li class="step"><div class="ico" aria-hidden="true">4</div><h3>L'avis Google, à chaque chantier</h3><p>Quand vous cliquez sur « Chantier terminé », la demande d'avis part, avec un rappel. Elle part à tous vos clients, sans filtre ni contrepartie, comme Google l'exige : aucun risque pour votre fiche.</p></li>
+      <li class="step"><div class="ico" aria-hidden="true">5</div><h3>Le bilan du mois, en euros</h3><p>Chaque mois, vous recevez ce qu'Ouvrago a fait pour vous : demandes reçues, devis relancés, devis signés après une relance et leur montant, avis demandés.</p></li>
+      <li class="step"><div class="ico" aria-hidden="true">6</div><h3>Un appel manqué n'est plus perdu <span class="soon">Bientôt</span></h3><p>Vous ne pouvez pas décrocher ? Le client recevra un SMS avec un lien pour décrire son besoin. Cette fonction est en préparation : nous ne la vendons pas tant qu'elle n'est pas fiable.</p></li>
     </ol>
     <div class="tour">
       <h3 class="t">À quoi ça ressemble, en vrai</h3>
       <div class="tabs" role="tablist" aria-label="Écrans d'Ouvrago"><button type="button" role="tab" id="t0" aria-controls="p0" aria-selected="true">Demandes</button><button type="button" role="tab" id="t1" aria-controls="p1" aria-selected="false" tabindex="-1">Devis</button><button type="button" role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Relances</button><button type="button" role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">Avis Google</button><button type="button" role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">Import</button></div>
       <div class="panel" role="tabpanel" id="p0" aria-labelledby="t0">
-        <div><h4>Les demandes, au même endroit</h4><p>Formulaire de votre site, fiche Google, appel manqué rattrapé par SMS : chaque demande arrive dans la même liste, avec son statut et le montant du devis.</p><p>Le client remplit le formulaire sur son téléphone, en français ou en néerlandais.</p></div>
+        <div><h4>Les demandes, au même endroit</h4><p>Formulaire de votre site, fiche Google, contact importé : chaque demande arrive dans la même liste, avec son statut et le montant du devis.</p><p>Le client remplit le formulaire sur son téléphone, en français ou en néerlandais.</p></div>
         <div class="pics"><div class="frame"><img src="captures/demandes.webp" width="1600" height="1000" alt="Liste des demandes et devis, avec statut (nouvelle demande, devis envoyé, devis signé), montant et date" loading="lazy"></div><div class="mob"><img src="captures/formulaire-mobile.webp" width="780" height="1328" alt="Formulaire de demande de devis vu par le client sur téléphone" loading="lazy"></div></div>
       </div>
       <div class="panel" role="tabpanel" id="p1" aria-labelledby="t1" hidden>
-        <div><h4>Le devis, fait dans l'appli</h4><p>Lignes, quantités, prix HTVA, TVA à 21 %, 6 % ou autoliquidation. Les totaux se calculent seuls.</p><p>Le client le reçoit par SMS et par e-mail, et répond en un clic : « J'accepte », « Rappelez-moi » ou « Je ne donne pas suite ».</p></div>
+        <div><h4>Le devis, fait dans l'appli</h4><p>Lignes, quantités, prix HTVA, TVA à 21 %, 6 % ou autoliquidation. Les totaux se calculent seuls.</p><p>Le client le reçoit par e-mail (ou par WhatsApp depuis votre téléphone) et répond en un clic : « J'accepte », « Rappelez-moi » ou « Je ne donne pas suite ». Un devis fait ailleurs ? Joignez son PDF, Ouvrago le relance pareil.</p></div>
         <div class="pics"><div class="frame"><img src="captures/devis-saisie.webp" width="1600" height="1000" alt="Écran de saisie d'un devis : lignes, quantités, prix, choix de la TVA et totaux" loading="lazy"></div><div class="mob"><img src="captures/devis-client-mobile.webp" width="780" height="1328" alt="Le devis tel que le client le voit sur son téléphone" loading="lazy"></div></div>
       </div>
       <div class="panel" role="tabpanel" id="p2" aria-labelledby="t2" hidden>
         <div><h4>Les relances partent sans vous</h4><p>À J+2, J+7 et J+14, un message poli part au client qui n'a pas répondu. Vous voyez chaque message avant son départ et pouvez l'annuler.</p><p>Tout s'arrête dès que le client répond. Les messages partent du lundi au samedi, de 9 h à 19 h.</p></div>
-        <div class="pics"><div class="frame"><img src="captures/relances.webp" width="1600" height="1000" alt="Liste des messages programmés : SMS après un appel manqué, relances de devis, rappels de visite la veille" loading="lazy"></div></div>
+        <div class="pics"><div class="frame"><img src="captures/relances.webp" width="1600" height="1000" alt="Liste des messages programmés : relances de devis, rappels de visite la veille, demandes d'avis" loading="lazy"></div></div>
       </div>
       <div class="panel" role="tabpanel" id="p3" aria-labelledby="t3" hidden>
-        <div><h4>L'avis Google, sans y penser</h4><p>Quand vous cliquez sur « Chantier terminé », la demande d'avis part toute seule, avec un rappel. Vous voyez si le client a ouvert votre page Google.</p><p>Le rappel d'entretien est programmé au même moment.</p></div>
+        <div><h4>L'avis Google, sans y penser</h4><p>Quand vous cliquez sur « Chantier terminé », la demande d'avis part toute seule, avec un rappel. Vous voyez si le client a ouvert votre page Google.</p><p>La demande part à tous vos clients, sans tri entre contents et mécontents, comme l'exigent les règles de Google. Le rappel d'entretien est programmé au même moment.</p></div>
         <div class="pics"><div class="frame"><img src="captures/avis-google.webp" width="1600" height="1169" alt="Fiche d'un client au chantier terminé : avis Google demandé et ouvert, rappel d'entretien programmé" loading="lazy"></div></div>
       </div>
       <div class="panel" role="tabpanel" id="p4" aria-labelledby="t4" hidden>
@@ -278,6 +317,20 @@ footer p{margin:0}
         <div class="pics"><div class="frame"><img src="captures/import.webp" width="1600" height="1000" alt="Page d'import de contacts : choix du fichier Excel, CSV ou vCard et aide pour Gmail, Outlook, iPhone et Android" loading="lazy"></div></div>
       </div>
       <p class="cap">Captures du compte de démonstration (clients fictifs). Rien n'est retouché : c'est ce que vous voyez dans la <a href="https://app.ouvrago.be/demo">démo en ligne</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="avant">
+  <div class="in">
+    <h2>Ouvrago s'occupe de tout ce qui vient avant la facture</h2>
+    <p class="sub">Ouvrago ne remplace pas vos outils. Il comble le trou entre le premier appel du client et sa signature.</p>
+    <div class="vs">
+      <div><h3>Vous avez un logiciel de devis et de factures ?</h3><p>Gardez-le. Ouvrago ne fait pas vos factures (ni Peppol). Il relance les devis que vous y faites et vous prévient quand le client répond.</p></div>
+      <div><h3>Vous achetez des demandes sur des plateformes ?</h3><p>Avant d'en acheter d'autres, ne perdez plus celles que vous recevez déjà : par téléphone, par votre site ou par votre fiche Google.</p></div>
+      <div><h3>Vous avez déjà un site ?</h3><p>On y ajoute un bouton « Demander un devis ». Vous n'en avez pas ? Le mini-site à votre nom est inclus, simple et lisible sur téléphone.</p></div>
+      <div><h3>Vous gérez tout au téléphone, au carnet, sur WhatsApp ?</h3><p>Vous ne changez rien. Ouvrago s'ajoute à votre téléphone, et on fait l'installation à votre place.</p></div>
+      <div class="key"><h3>Vos avis restent à vous</h3><p>Les avis demandés par Ouvrago sont publiés sur votre fiche Google, pas sur une plateforme. Si vous arrêtez Ouvrago, ils restent sur votre fiche.</p></div>
     </div>
   </div>
 </section>
@@ -309,44 +362,63 @@ footer p{margin:0}
   </div>
 </section>
 
-<section id="tarifs">
+<section id="pionniers">
   <div class="in">
-    <h2>Tarifs</h2>
-    <p class="sub">Abonnement au mois, sans engagement. On configure tout avec vous à la mise en place.</p>
+    <h2>Programme Pionniers : 5 places</h2>
+    <p class="sub">Ouvrago démarre. Plutôt que d'inventer des témoignages, je cherche cinq artisans qui l'utilisent pour de vrai, avec un vrai avantage en échange.</p>
+    <div class="seats"><span class="count">5 places sur 5 libres</span><p>Une place par entreprise. Sans engagement : vous arrêtez quand vous voulez.</p></div>
+    <div class="pion">
+      <div class="get">
+        <h3>Ce que vous recevez</h3>
+        <ul>
+          <li><b>Mise en place offerte</b> (au lieu de 45 €)</li>
+          <li><b>Prix garanti pendant 12 mois :</b> 49 € par mois, même si les tarifs augmentent</li>
+          <li>Tout installé pour vous : formulaire et mini-site en ligne, anciens clients importés, demande d'avis prête à partir</li>
+          <li>Une ligne directe avec le fondateur, au téléphone ou sur WhatsApp</li>
+          <li>Votre avis compte dans les prochaines fonctions</li>
+        </ul>
+      </div>
+      <div class="give">
+        <h3>Ce que je vous demande</h3>
+        <ul>
+          <li>Deux échanges de 20 minutes pour me dire ce qui marche et ce qui coince : après deux semaines, puis après deux mois</li>
+          <li>Si vous êtes content, un témoignage et le nom de deux collègues à qui en parler. Si vous ne l'êtes pas, dites-le-moi : c'est tout aussi utile</li>
+        </ul>
+        <p class="note" style="margin-top:14px">Le témoignage et les recommandations restent libres : ils ne conditionnent pas le prix.</p>
+      </div>
+    </div>
+    <div class="ctas" style="margin-top:24px">
+      <a class="btn" href="mailto:contact@ouvrago.be?subject=Place%20Pionnier%20Ouvrago&amp;body=Bonjour%20Romain%2C%0A%0AJe%20suis%20%5Bm%C3%A9tier%5D%20%C3%A0%20%5Bcommune%5D%20et%20je%20voudrais%20une%20place%20Pionnier.%0AMon%20num%C3%A9ro%20%3A%20">Réserver une place Pionnier</a>
+      <a class="btn sec" href="https://wa.me/32478753618">En parler sur WhatsApp</a>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="tarifs">
+  <div class="in">
+    <h2>Une seule formule, tout compris</h2>
+    <p class="sub">Pas d'options à choisir ni de supplément par métier. Abonnement au mois, sans engagement.</p>
     <p class="note" style="max-width:820px;margin:-20px 0 24px"><b>Ouvrago n'est pas encore lancé officiellement.</b> Aucun paiement n'est demandé pour l'instant. La facturation commencera quand l'entreprise sera enregistrée, et vous serez prévenu avant.</p>
-    <div class="offer">
-      <h3>Offre de lancement : le 1<sup>er</sup> mois d'abonnement offert aux 3 premiers clients</h3>
-      <p>Vous testez Ouvrago pendant un mois complet sur vos vrais chantiers sans payer l'abonnement. Si ça ne vous convient pas, vous arrêtez, sans engagement. Vous connaissez un collègue que ça pourrait aider ? Parlez-lui-en avant que les 3 places soient prises.</p>
-    </div>
-    <div class="plans">
-      <div class="plan">
-        <h3>Essentiel</h3>
-        <div class="price">59 € <small>HTVA / mois</small></div>
-        <div class="setup">Mise en place : 149 € HTVA (une fois)<br><b>1<sup>er</sup> mois offert</b> aux 3 premiers clients</div>
-        <ul>
-          <li>Formulaire de devis et mini-site à votre nom</li>
-          <li>SMS automatique après un appel manqué</li>
-          <li>Relances de devis à J+2, J+7 et J+14</li>
-          <li>Demande d'avis Google après le chantier</li>
-          <li>Tableau de bord et bilan du mois</li>
-        </ul>
-        <a class="btn sec" href="mailto:contact@ouvrago.be?subject=Formule%20Essentiel%20Ouvrago">Je suis intéressé par Essentiel</a>
-      </div>
+    <div class="plans" style="grid-template-columns:1fr;max-width:560px">
       <div class="plan best">
-        <h3>Complet</h3>
-        <div class="price">109 € <small>HTVA / mois</small></div>
-        <div class="setup">Mise en place : 215 € HTVA (une fois)<br><b>1<sup>er</sup> mois offert</b> aux 3 premiers clients</div>
+        <h3>Ouvrago Complet</h3>
+        <div class="price">49 € <small>/ mois</small></div>
+        <div class="setup">Mise en place : 45 € (une fois), <b>offerte aux 5 Pionniers</b><br>Ouvrago est en franchise de TVA : aucune TVA n'est ajoutée.</div>
         <ul>
-          <li>Tout ce qu'il y a dans Essentiel</li>
-          <li>Devis faits dans l'appli, acceptés en un clic</li>
-          <li>Agenda et prise de rendez-vous, rappel la veille</li>
-          <li>Rappels d'entretien automatiques</li>
-          <li>Pack métier inclus (par exemple chauffagiste)</li>
+          <li>Formulaire « Demander un devis » et mini-site à votre nom, en français et en néerlandais</li>
+          <li>Devis faits dans l'appli ou dans votre logiciel habituel, acceptés en un clic</li>
+          <li>Relances des devis à J+2, J+7 et J+14, arrêtées dès que le client répond</li>
+          <li>Demande d'avis Google après chaque chantier, conforme aux règles de Google</li>
+          <li>Agenda, prise de rendez-vous et rappel la veille</li>
+          <li>Rappels d'entretien et pack métier (par exemple chauffagiste : appareils, attestation d'entretien)</li>
+          <li>Import de vos anciens clients, appli sur le téléphone</li>
+          <li>Tableau de bord et bilan du mois en euros</li>
+          <li class="later">SMS automatique après un appel manqué <span class="soon">Bientôt</span></li>
         </ul>
-        <a class="btn" href="mailto:contact@ouvrago.be?subject=Formule%20Compl%C3%A8te%20Ouvrago">Je suis intéressé par Complet</a>
+        <a class="btn" href="#pionniers">Voir le programme Pionniers</a>
       </div>
     </div>
-    <p class="note">Un devis signé en plus par mois suffit en général à payer l'abonnement.</p>
+    <p class="note">Un seul chantier récupéré par trimestre rembourse l'abonnement (voir <a href="#test">le calcul</a>).</p>
   </div>
 </section>
 
@@ -356,6 +428,7 @@ footer p{margin:0}
       <h2>Qui est derrière Ouvrago</h2>
       <p>Je m'appelle Romain Doumit. J'ai lancé Ouvrago à Bruxelles en 2026, pour les artisans qui passent leurs journées sur les chantiers et leurs soirées sur la paperasse.</p>
       <p>Ouvrago est un jeune projet. Si vous m'écrivez, c'est moi qui vous réponds. Et c'est moi qui installe tout avec vous.</p>
+      <p>Vous ne trouverez pas encore de témoignages ici : je préfère ne rien inventer. Les premiers viendront des <a href="#pionniers">Pionniers</a>. Les images du site viennent du compte de démonstration, avec des clients fictifs.</p>
     </div>
     <div class="card">
       <h3>Vous êtes artisan et vous avez un avis ?</h3>
@@ -368,9 +441,14 @@ footer p{margin:0}
 <section>
   <div class="in faq">
     <h2>Questions fréquentes</h2>
-    <details><summary>Je ne suis pas à l'aise avec l'informatique. C'est compliqué ?</summary><p>Non. On installe tout avec vous : le formulaire, les textes des SMS, le lien vers votre fiche Google. Ensuite, vous utilisez surtout deux boutons : « J'ai envoyé le devis » et « Chantier terminé ».</p></details>
+    <details><summary>Je dois changer de logiciel de devis ou de factures ?</summary><p>Non. Ouvrago ne fait pas les factures et ne remplace pas votre outil Peppol. Il s'occupe de ce qui vient avant : recevoir les demandes, relancer les devis, demander les avis. Vous gardez votre logiciel actuel.</p></details>
+    <details><summary>Mes devis sont faits dans un autre logiciel. Ouvrago peut les relancer ?</summary><p>Oui. Vous indiquez le montant et la date d'envoi, et vous joignez le PDF ou une photo. Ouvrago relance le client à J+2, J+7 et J+14, et le client peut répondre en un clic.</p></details>
+    <details><summary>Je ne suis pas à l'aise avec l'informatique. C'est compliqué ?</summary><p>Non. On installe tout pour vous : le formulaire, les textes des messages, le lien vers votre fiche Google, l'import de vos anciens clients. Ensuite, vous utilisez surtout deux boutons : « J'ai envoyé le devis » et « Chantier terminé ».</p></details>
     <details><summary>J'ai déjà un site internet. Je dois le changer ?</summary><p>Non. On ajoute un bouton « Demander un devis » sur votre site actuel. Si vous n'avez pas de site, Ouvrago vous en fait un, simple et lisible sur téléphone.</p></details>
     <details><summary>Mes clients parlent néerlandais.</summary><p>Le formulaire et les messages envoyés à vos clients existent en français et en néerlandais.</p></details>
+    <details><summary>Demander des avis Google, c'est autorisé ?</summary><p>Oui, à condition de le demander à tous vos clients, sans les trier et sans rien offrir en échange. C'est ce que fait Ouvrago : la demande part à chaque chantier terminé, que le client soit ravi ou non. Votre fiche ne risque rien.</p></details>
+    <details><summary>Et le SMS après un appel manqué ?</summary><p>Il est en préparation. Nous l'activerons quand il sera fiable, et les Pionniers l'auront en premier, sans supplément.</p></details>
+    <details><summary>Pourquoi seulement 5 places Pionniers ?</summary><p>Parce que j'installe tout moi-même et que je veux suivre chaque Pionnier de près pendant ses premiers mois. Ensuite, la mise en place redevient payante.</p></details>
     <details><summary>Mes données et celles de mes clients ?</summary><p>Elles restent à vous. Vous pouvez les exporter quand vous voulez, et on ne les revend à personne. Elles sont hébergées à Francfort (Allemagne) et sauvegardées chaque jour. Le détail est dans la partie <a href="#securite">Sécurité et données</a>.</p></details>
     <details><summary>Je dois payer maintenant ?</summary><p>Non. Ouvrago est en cours de lancement et rien n'est encaissé pour l'instant. La facturation commencera quand l'entreprise sera enregistrée. Vous serez prévenu avant, et libre de continuer ou non.</p></details>
     <details><summary>Je peux arrêter quand je veux ?</summary><p>Oui. L'abonnement est mensuel, sans durée minimale.</p></details>
@@ -380,7 +458,7 @@ footer p{margin:0}
 <section class="contact" id="contact">
   <div class="in">
     <h2>Parlons de votre activité</h2>
-    <p class="sub">Une démo de 15 minutes, au téléphone ou chez vous, avec un de vos vrais devis. Dites-nous votre métier, votre commune et le meilleur moment pour vous appeler.</p>
+    <p class="sub">Une démo de 15 minutes sur votre cas : votre métier, votre commune, un de vos vrais devis. Envoyez aussi le nom de votre entreprise : je vous montre où en est votre fiche Google face aux trois premiers de votre commune.</p>
     <div class="grid">
       <div><span>E-mail</span><a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a></div>
       <div><span>Téléphone / WhatsApp</span><a href="tel:+32478753618">0478 75 36 18</a><br><a href="https://wa.me/32478753618" style="font-size:14px;font-weight:600">Écrire sur WhatsApp</a></div>
