@@ -1,7 +1,9 @@
 // Réglages et textes par défaut. Chaque artisan peut les modifier dans « Réglages ».
 const DEFAULT_SETTINGS = {
   window: { start: 9, end: 19 },
-  relances: { enabled: true, days: [2, 7, 14], sms: true, email: true },
+  // appel / appel_jours : relance en deux temps. Les messages partent tout seuls, puis le devis arrive dans « À appeler aujourd'hui »
+  // si le client n'a pas répondu N jours après l'envoi (ou s'il l'a ouvert plusieurs fois, ou s'il demande à être rappelé).
+  relances: { enabled: true, days: [2, 7, 14], sms: true, email: true, appel: true, appel_jours: 4 },
   avis: { enabled: true, delay_hours: 3, reminder_days: 4, sms: false, email: true }, // SMS : seulement si l'artisan l'active
   appel: { enabled: true },
   // Créneaux de visite proposés dans le formulaire (jours : lun mar mer jeu ven sam dim)
@@ -32,9 +34,10 @@ const DEFAULT_SETTINGS = {
     relance_3_email_subject: "Votre projet est-il toujours d'actualité ?",
     relance_3_email: "Bonjour {prenom},\n\nC'est mon dernier message au sujet du devis {ref} ({travaux}).\nSi votre projet est toujours d'actualité, nous pouvons fixer une date d'intervention. S'il a été reporté ou confié à quelqu'un d'autre, dites-le-moi simplement en un clic, je ne vous relancerai plus.\n\nMerci et bonne journée,\n{artisan}\n{entreprise} · {tel}",
 
-    avis_sms: "Bonjour {prenom}, merci pour votre confiance ! Si vous êtes satisfait de l'intervention, un avis Google nous aiderait beaucoup (1 minute) : {lien_avis} {artisan}, {entreprise}",
+    // Règles de Google : la même demande pour tous les clients, sans filtre (« si vous êtes satisfait ») ni contrepartie.
+    avis_sms: "Bonjour {prenom}, merci d'avoir fait appel à {entreprise}. Votre avis sur notre travail, quel qu'il soit, nous aide à progresser et aide d'autres clients à choisir (1 minute) : {lien_avis} {artisan}",
     avis_email_subject: "Merci ! Votre avis compte pour nous",
-    avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} ({travaux}).\nSi vous êtes satisfait de notre travail, pourriez-vous prendre une minute pour laisser un avis Google ? Cela aide énormément une entreprise locale comme la nôtre.\n\nMerci beaucoup,\n{artisan}",
+    avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} ({travaux}).\nPourriez-vous prendre une minute pour donner votre avis sur Google ? Positif ou non, il nous aide à nous améliorer et aide d'autres personnes à choisir leur artisan.\n\nMerci beaucoup,\n{artisan}",
     avis_relance_sms: "Bonjour {prenom}, petit rappel : si vous avez une minute, votre avis Google nous aiderait vraiment : {lien_avis} Merci ! {entreprise}",
 
     visite_sms: "Bonjour {prenom}, c'est noté : {entreprise} passera chez vous {visite} ({travaux}). Un empêchement ? Appelez le {tel}.",
@@ -75,9 +78,9 @@ DEFAULT_SETTINGS.templates_nl = {
   relance_3_sms: 'Beste {prenom}, nog een laatste berichtje over onze offerte voor {travaux}. Is het project nog actueel? Dan plannen we een datum: {lien}. Zo niet, geen probleem! {entreprise}',
   relance_3_email_subject: 'Is uw project nog actueel?',
   relance_3_email: 'Beste {prenom},\n\nDit is mijn laatste bericht over offerte {ref} ({travaux}).\nIs uw project nog actueel, dan kunnen we een datum voor de werken vastleggen. Werd het uitgesteld of aan iemand anders toevertrouwd, laat het me dan gewoon weten met één klik: ik stuur u dan geen herinneringen meer.\n\nBedankt en nog een fijne dag,\n{artisan}\n{entreprise} · {tel}',
-  avis_sms: 'Beste {prenom}, bedankt voor uw vertrouwen! Bent u tevreden over de werken? Een Google-review helpt ons enorm (1 minuut): {lien_avis} {artisan}, {entreprise}',
+  avis_sms: 'Beste {prenom}, bedankt dat u {entreprise} gekozen heeft. Uw mening over ons werk, wat die ook is, helpt ons beter te worden en helpt anderen kiezen (1 minuut): {lien_avis} {artisan}',
   avis_email_subject: 'Bedankt! Uw mening telt voor ons',
-  avis_email: 'Beste {prenom},\n\nBedankt dat u {entreprise} gekozen heeft voor {travaux}.\nBent u tevreden over ons werk, zou u dan even de tijd willen nemen voor een Google-review? Dat helpt een lokaal bedrijf als het onze enorm.\n\nHartelijk dank,\n{artisan}',
+  avis_email: 'Beste {prenom},\n\nBedankt dat u {entreprise} gekozen heeft voor {travaux}.\nZou u even de tijd willen nemen om uw mening te geven op Google? Positief of niet, ze helpt ons beter te worden en helpt anderen hun vakman te kiezen.\n\nHartelijk dank,\n{artisan}',
   avis_relance_sms: 'Beste {prenom}, een kleine herinnering: als u even tijd heeft, zou uw Google-review ons echt helpen: {lien_avis} Bedankt! {entreprise}',
   visite_sms: 'Beste {prenom}, genoteerd: {entreprise} komt langs op {visite} ({travaux}). Verhinderd? Bel {tel}.',
   visite_email_subject: 'Uw bezoek is bevestigd: {visite}',
@@ -94,6 +97,26 @@ DEFAULT_SETTINGS.templates_nl = {
   entretien_email: 'Beste {prenom},\n\nUw installatie ({travaux}) is aan haar onderhoud toe.\nEen regelmatig onderhoud houdt uw installatie veilig en zuinig, en is vaak verplicht voor de garantie en door de regelgeving.\n\nKies gewoon een dag en een tijdslot met de knop hieronder, wij bevestigen het bezoek.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
 };
 
+// Anciens textes de demande d'avis (« si vous êtes satisfait… ») : contraires aux règles de Google, remplacés
+// automatiquement chez les artisans qui ne les avaient pas modifiés.
+const OLD_REVIEW_TEMPLATES = {
+  templates: { avis_sms: "Bonjour {prenom}, merci pour votre confiance ! Si vous êtes satisfait de l'intervention, un avis Google nous aiderait beaucoup (1 minute) : {lien_avis} {artisan}, {entreprise}", avis_email: "Bonjour {prenom},\n\nMerci d'avoir fait appel à {entreprise} ({travaux}).\nSi vous êtes satisfait de notre travail, pourriez-vous prendre une minute pour laisser un avis Google ? Cela aide énormément une entreprise locale comme la nôtre.\n\nMerci beaucoup,\n{artisan}" },
+  templates_nl: { avis_sms: 'Beste {prenom}, bedankt voor uw vertrouwen! Bent u tevreden over de werken? Een Google-review helpt ons enorm (1 minuut): {lien_avis} {artisan}, {entreprise}', avis_email: 'Beste {prenom},\n\nBedankt dat u {entreprise} gekozen heeft voor {travaux}.\nBent u tevreden over ons werk, zou u dan even de tijd willen nemen voor een Google-review? Dat helpt een lokaal bedrijf als het onze enorm.\n\nHartelijk dank,\n{artisan}' },
+};
+
+/**
+ * Texte de demande d'avis contraire aux règles de Google ? Google interdit de ne solliciter que les clients satisfaits
+ * (ou de décourager les avis négatifs) et d'offrir une contrepartie. Renvoie la raison, ou null.
+ */
+function reviewTextIssue(text) {
+  const t = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/si vous (etes|avez ete) (satisfait|content)|si vous (etes|avez ete) (pleinement |tres )?(satisfait|content)|als u tevreden|indien u tevreden|seulement si|uniquement si|alleen als|5 etoiles|cinq etoiles|5 sterren|vijf sterren|bon avis|avis positif|positieve review|goede review/.test(t))
+    return 'il ne vise que les clients satisfaits ou oriente vers un avis positif';
+  if (/reduction|remise|cadeau|bon d.achat|ristourne|offert|gratuit|korting|geschenk|cadeaubon|gratis/.test(t))
+    return 'il promet une contrepartie (réduction, cadeau…)';
+  return null;
+}
+
 const STATUSES = {
   nouveau: { label: 'Nouvelle demande', color: '#1c7ed6' },
   rdv: { label: 'Visite prévue', color: '#7048e8' },
@@ -108,7 +131,7 @@ const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'A
 
 const KINDS = {
   confirmation: 'Accusé de réception', devis: 'Envoi du devis', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
-  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', rapport: 'Bilan mensuel',
+  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', rapport: 'Bilan mensuel', a_appeler: "Devis à appeler aujourd'hui",
 };
 
 /** Réglages de l'artisan. `trade` (métier) fixe le délai du rappel d'entretien par défaut. */
@@ -124,7 +147,10 @@ function mergeSettings(raw, trade) {
     if (out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) Object.assign(out[k], s[k]);
     else out[k] = s[k];
   }
+  // Textes d'avis enregistrés tels quels depuis l'ancienne version : on passe aux nouveaux (conformes à Google).
+  for (const [group, olds] of Object.entries(OLD_REVIEW_TEMPLATES))
+    for (const [key, txt] of Object.entries(olds)) if (out[group][key] === txt) out[group][key] = DEFAULT_SETTINGS[group][key];
   return out;
 }
 
-module.exports = { DEFAULT_SETTINGS, STATUSES, SOURCES, KINDS, mergeSettings };
+module.exports = { DEFAULT_SETTINGS, STATUSES, SOURCES, KINDS, mergeSettings, reviewTextIssue };

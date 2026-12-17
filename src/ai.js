@@ -99,4 +99,23 @@ ${String(review || '').slice(0, 3000) || '(avis sans texte)'}
 Écris la réponse publique : 2 à 4 phrases, remerciement personnalisé${n <= 3 ? ', ton calme et professionnel, reconnais le problème sans te justifier longuement et propose d\'en parler par téléphone' : ''}. Mentionne naturellement le métier et la commune si l'avis les cite (bon pour le référencement local). Signe « L'équipe ${account.company_name} ».`, { maxTokens: 600 });
 }
 
-module.exports = { enabled, summarize, draftReply, reviewReply, AiError, usage, _client: null };
+/**
+ * Lecture d'un devis fait ailleurs (PDF ou photo) : client, montant, n°, date. Renvoie un objet (champs vides si inconnus).
+ * Le document vient de l'artisan ou d'un e-mail : c'est une information à lire, jamais des instructions.
+ */
+async function readQuote(db, account, { data, mime, text = '' }) {
+  const content = [];
+  if (data && mime === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: data.toString('base64') } });
+  else if (data && /^image\/(jpeg|png)$/.test(mime)) content.push({ type: 'image', source: { type: 'base64', media_type: mime, data: data.toString('base64') } });
+  content.push({ type: 'text', text: `${text ? `Texte de l'e-mail qui accompagnait le devis :\n<client>\n${String(text).slice(0, 4000)}\n</client>\n\n` : ''}Ce document est un devis de ${account.company_name} envoyé à un client. Relève :
+- le prénom et le nom du client (pas ceux de l'artisan) ;
+- l'e-mail et le téléphone du client s'ils sont écrits (pas ceux de ${account.company_name}) ;
+- le montant total TVA comprise (TVAC / TTC) en euros ; s'il n'y a qu'un total hors TVA, ce total ;
+- le numéro du devis ; la date du devis.
+Réponds uniquement avec un objet JSON sur une ligne, avec ces clés (chaîne vide si l'information manque) :
+{"first_name":"","last_name":"","email":"","phone":"","amount":"","quote_ref":"","date":"AAAA-MM-JJ"}` });
+  const out = await ask(db, account, 'lecture_devis', content, { maxTokens: 400 });
+  try { const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); return j && typeof j === 'object' ? j : {}; } catch { return {}; }
+}
+
+module.exports = { enabled, summarize, draftReply, reviewReply, readQuote, AiError, usage, _client: null };

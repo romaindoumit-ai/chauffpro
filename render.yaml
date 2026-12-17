@@ -49,7 +49,10 @@ services:
       - key: APP_NAME
         value: Ouvrago
       - key: INBOUND_KEY
-        generateValue: true  # secret des SMS entrants (STOP), généré par Render
+        generateValue: true  # secret des SMS et e-mails entrants (STOP, devis en copie cachée), généré par Render
+      - key: INBOUND_EMAIL_DOMAIN
+        sync: false          # facultatif : domaine de réception des devis en Cci (ex. in.ouvrago.be, réglé dans Brevo › Inbound parsing
+                             # vers https://app.ouvrago.be/webhooks/email-entrant?key=INBOUND_KEY). Vide = fonction masquée.
 
   - type: web
     name: ouvrago-site

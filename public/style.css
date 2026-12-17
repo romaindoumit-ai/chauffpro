@@ -370,3 +370,16 @@ ol.steps svg.i{color:var(--accent-text);vertical-align:-3px}
 /* « Propulsé par Ouvrago » en bas des mini-sites et formulaires */
 .powered{margin:10px 0 0;text-align:center;font-size:12px;color:var(--mut)}.powered a{color:inherit;font-weight:600}
 .pub>.powered{margin-top:14px}
+/* Relance en deux temps, bilan en euros, devis lu automatiquement */
+.banner.err{background:var(--err-soft);border-color:#f2c9c9;color:#8f1d1d}
+.rows.calls li{flex-wrap:wrap}
+.call-out{display:flex;gap:6px;align-items:center;margin:0}
+.call-out select{width:auto;padding:6px 8px;font-size:13px;margin:0}
+.card.call-due{border-color:#f3dfbd;background:var(--warn-soft)}
+.gain{background:var(--ok-soft);border:1px solid #c6e6d1;border-radius:var(--r);padding:18px 20px;margin:14px 0}
+.gain .big{font-size:30px;font-weight:700;color:#0f5a2b;letter-spacing:-.5px}
+.gain ul{margin:10px 0 0;padding-left:18px;line-height:1.7;font-size:14px}
+.readbox{border:1px dashed var(--line);border-radius:var(--r);padding:12px 14px;margin:6px 0 14px;background:var(--canvas)}
+.health{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.health.ok{background:var(--ok-soft);color:#0f5a2b}.health.warn{background:var(--warn-soft);color:#5c3a00}.health.err{background:var(--err-soft);color:#8f1d1d}.health.off{background:var(--canvas);color:#666}
+@media (max-width:640px){.rows.calls .call-out{width:100%}.rows.calls .call-out select{flex:1}}
