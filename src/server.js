@@ -22,6 +22,17 @@ function createApp(db) {
     try { event = B.client().webhooks.constructEvent(req.body, req.headers['stripe-signature'], process.env.STRIPE_WEBHOOK_SECRET); } catch (e) { return res.status(400).json({ ok: false, error: 'signature' }); }
     try { res.json({ ok: true, handled: B.handleEvent(db, event) }); } catch (e) { console.error('[stripe]', e); res.status(500).json({ ok: false }); }
   });
+  // Devis reçus par e-mail (copie cachée ou transfert) : le service de réception envoie l'e-mail en JSON, pièces jointes comprises.
+  app.post('/webhooks/email-entrant', express.json({ limit: '20mb' }), async (req, res) => {
+    if (process.env.INBOUND_KEY && req.query.key !== process.env.INBOUND_KEY) return res.status(403).json({ ok: false });
+    const IN = require('./inbound');
+    const out = [];
+    for (const mail of IN.normalize(req.body)) {
+      try { out.push(await IN.handle(db, mail)); } catch (e) { console.error('[e-mail entrant]', e); out.push({ ok: false, reason: 'erreur' }); }
+    }
+    E.processDue(db).catch(() => {});
+    res.json({ ok: true, results: out }); // toujours 200 : sinon le service renverrait le même e-mail en boucle
+  });
   app.use(express.urlencoded({ extended: false, limit: '200kb' }));
   app.use(express.json({ limit: '200kb' }));
   app.use(express.static(path.join(__dirname, '..', 'public'), {

@@ -134,6 +134,12 @@ function migrate(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS quote_files (
     lead_id INTEGER PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     filename TEXT, mime TEXT NOT NULL, size INTEGER, data BLOB NOT NULL, created_at TEXT DEFAULT (datetime('now')))`);
+  // Relance en deux temps (après la relance automatique, l'artisan appelle) et nouvelles tentatives d'envoi.
+  addColumns(db, 'leads', { call_next_at: 'TEXT', call_done_at: 'TEXT', call_attempts: 'INTEGER DEFAULT 0' });
+  addColumns(db, 'messages', { attempts: 'INTEGER DEFAULT 0' });
+  addColumns(db, 'accounts', { last_call_digest: 'TEXT', inbound_token: 'TEXT' });
+  // Devis reçus par e-mail (copie cachée ou transfert) : chaque e-mail n'est traité qu'une fois.
+  db.exec(`CREATE TABLE IF NOT EXISTS inbound_emails (message_id TEXT PRIMARY KEY, account_id INTEGER, lead_id INTEGER, created_at TEXT DEFAULT (datetime('now')))`);
   addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
 }
 

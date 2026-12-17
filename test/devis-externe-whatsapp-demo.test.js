@@ -98,7 +98,8 @@ test('devis fait ailleurs : refus des fichiers non PDF/photo et devis très anci
   for (const [k, v] of Object.entries({ first_name: 'Paul', phone: '0476 00 11 22', quote_amount: '900', sent_on: old })) fd.append(k, v);
   r = await s.req('/app/devis-externe', { method: 'POST', multipart: fd });
   const l = s.db.prepare('SELECT * FROM leads WHERE account_id=?').get(a.id);
-  const pending = s.db.prepare("SELECT kind FROM messages WHERE lead_id=? AND status='en_attente' AND kind LIKE 'relance%'").all(l.id);
+  // (en journée, elle part tout de suite : on compte les relances programmées ou déjà parties, pas seulement « en attente »)
+  const pending = s.db.prepare("SELECT kind FROM messages WHERE lead_id=? AND status<>'annule' AND kind LIKE 'relance%'").all(l.id);
   assert.deepEqual(pending.map((m) => m.kind), ['relance_1']);
   // Le formulaire de la fiche (devis déjà suivi) accepte aussi un fichier : une photo PNG.
   fd = new FormData(); fd.append('quote_amount', '950'); fd.append('file', new Blob([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])]), 'photo.png');

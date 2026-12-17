@@ -328,7 +328,7 @@ function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = 
   if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
   const fields = { status, ...extra };
   const t = U.iso(now());
-  if (status === 'devis_envoye') { fields.quote_sent_at = sentAt ? U.iso(sentAt) : t; fields.decided_at = null; fields.client_response = null; }
+  if (status === 'devis_envoye') { fields.quote_sent_at = sentAt ? U.iso(sentAt) : t; fields.decided_at = null; fields.client_response = null; fields.call_next_at = null; fields.call_done_at = null; fields.call_attempts = 0; }
   if (['accepte', 'refuse', 'perdu'].includes(status)) fields.decided_at = t;
   if (status === 'termine') { fields.completed_at = t; if (!lead.decided_at) fields.decided_at = t; }
   updateLead(db, leadId, fields);
@@ -369,7 +369,7 @@ function missedCall(db, account, fromRaw) {
   const phone = U.normalizePhone(fromRaw, account.country);
   if (!phone) return { ok: false, reason: 'numéro invalide ou masqué' };
   if (!s.appel.enabled) return { ok: false, reason: 'option désactivée' };
-  const recent = db.prepare(`SELECT 1 FROM messages WHERE account_id=? AND kind='appel' AND to_addr=? AND created_at > ? LIMIT 1`).get(account.id, phone, U.iso(U.addHours(now(), -24)));
+  const recent = db.prepare(`SELECT 1 FROM messages WHERE account_id=? AND kind='appel' AND to_addr=? AND status NOT IN ('echec','annule') AND created_at > ? LIMIT 1`).get(account.id, phone, U.iso(U.addHours(now(), -24)));
   if (recent) return { ok: true, skipped: 'déjà envoyé dans les dernières 24 h' };
   let lead = db.prepare(`SELECT * FROM leads WHERE account_id=? AND phone=? AND status IN ('nouveau','rdv','devis_envoye') ORDER BY id DESC LIMIT 1`).get(account.id, phone);
   if (!lead) lead = createLead(db, account, { phone, work_type: '' }, { source: 'appel', notify: false, confirm: false });
@@ -401,6 +401,114 @@ function optOutEmail(db, lead) {
   logEvent(db, lead.account_id, lead.id, 'rgpd', 'Désinscription e-mail');
 }
 
+
+// ---------- Relance en deux temps : les messages partent seuls, puis l'artisan appelle ----------
+// Un devis arrive dans « À appeler aujourd'hui » quand le client a demandé à être rappelé, qu'il a ouvert le devis
+// au moins deux fois sans répondre, ou qu'il n'a pas répondu N jours après l'envoi (relance automatique déjà partie).
+const CALL_WHY = { rappel: 'A demandé à être rappelé', ouvert: 'A ouvert le devis plusieurs fois', silence: 'Pas de réponse depuis l\'envoi' };
+function callList(db, account, at = now()) {
+  const s = settingsOf(account).relances;
+  if (s.appel === false) return [];
+  const days = Math.max(1, Number(s.appel_jours) || 4);
+  const rows = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='devis_envoye' AND COALESCE(phone,'')<>'' AND call_done_at IS NULL
+    AND (client_response='rappel' OR (client_response IS NULL AND (
+      (call_next_at IS NOT NULL AND call_next_at<=?) OR (call_next_at IS NULL AND (quote_sent_at<=? OR COALESCE(quote_views,0)>=2)))))`)
+    .all(account.id, U.iso(at), U.iso(U.addDays(at, -days)));
+  const rank = { rappel: 0, ouvert: 1, silence: 2 };
+  return rows.map((l) => ({ ...l, call_why: l.client_response === 'rappel' ? 'rappel' : (l.quote_views || 0) >= 2 ? 'ouvert' : 'silence' }))
+    .sort((x, y) => rank[x.call_why] - rank[y.call_why] || (y.quote_amount || 0) - (x.quote_amount || 0) || String(x.quote_sent_at).localeCompare(String(y.quote_sent_at)));
+}
+
+/** Résultat de l'appel de relance noté par l'artisan. */
+function callOutcome(db, account, leadId, outcome, at = now()) {
+  const lead = getLead(db, leadId);
+  if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
+  const t = U.iso(at);
+  if (outcome === 'signe') { logEvent(db, account.id, leadId, 'appel_relance', 'Appel de relance : devis signé'); return setStatus(db, account, leadId, 'accepte'); }
+  if (outcome === 'refuse') { logEvent(db, account.id, leadId, 'appel_relance', 'Appel de relance : le client ne donne pas suite'); return setStatus(db, account, leadId, 'refuse'); }
+  if (outcome === 'absent') {
+    const n = (lead.call_attempts || 0) + 1;
+    // Pas de réponse : on reproposera l'appel 2 jours plus tard (jours ouvrables), deux essais au maximum.
+    const next = U.nextAllowed(U.addDays(at, 2), settingsOf(account).window);
+    updateLead(db, leadId, n >= 2 ? { call_attempts: n, call_done_at: t } : { call_attempts: n, call_next_at: U.iso(next) });
+    logEvent(db, account.id, leadId, 'appel_relance', n >= 2 ? 'Appel de relance : pas de réponse (2e essai). Les relances automatiques continuent.' : `Appel de relance : pas de réponse. À rappeler le ${U.frDate(U.iso(next), false)}.`);
+    return getLead(db, leadId);
+  }
+  // 'joint' : client joint, il réfléchit. Les relances automatiques restantes continuent (ou reprennent s'il avait demandé un rappel).
+  updateLead(db, leadId, { call_done_at: t, call_attempts: (lead.call_attempts || 0) + 1, ...(lead.client_response === 'rappel' ? { client_response: null } : {}) });
+  logEvent(db, account.id, leadId, 'appel_relance', 'Appel de relance : client joint, il réfléchit');
+  return getLead(db, leadId);
+}
+
+/** Chaque jour ouvrable vers 8 h : « N devis à appeler aujourd'hui » sur le téléphone (et par e-mail si l'artisan reçoit ses alertes par e-mail). */
+function callDigests(db, at = now()) {
+  const p = U.parisParts(at);
+  const day = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  if (p.h < 8 || p.h >= 19) return 0;
+  let n = 0;
+  for (const a of db.prepare(`SELECT * FROM accounts WHERE active=1 AND is_admin=0 AND COALESCE(is_demo,0)=0 AND (last_call_digest IS NULL OR last_call_digest<>?)`).all(day)) {
+    if (!U.inWindow(at, { start: 8, end: 19, country: U.countryOf(a) })) continue; // pas le dimanche ni les jours fériés
+    db.prepare('UPDATE accounts SET last_call_digest=? WHERE id=?').run(day, a.id);
+    const list = callList(db, a, at);
+    if (!list.length) continue;
+    const total = list.reduce((x, l) => x + (l.quote_amount || 0), 0);
+    const lines = list.slice(0, 8).map((l) => `• ${[l.first_name, l.last_name].filter(Boolean).join(' ') || U.displayPhone(l.phone)}${l.quote_amount ? `, ${U.euros(l.quote_amount)}` : ''} : ${CALL_WHY[l.call_why].toLowerCase()} (${U.displayPhone(l.phone)})`).join('\n');
+    notifyArtisan(db, a, null, `📞 ${list.length} devis à appeler aujourd'hui${total ? ` (${U.euros(total)})` : ''}`,
+      `Les relances automatiques sont parties. Un appel de votre part fait souvent la différence :\n${lines}${list.length > 8 ? `\n… et ${list.length - 8} autre(s)` : ''}\n\nNotez le résultat de chaque appel dans « À appeler aujourd'hui » sur votre tableau de bord.`);
+    n++;
+  }
+  return n;
+}
+
+/** État du SMS après appel manqué : mode d'envoi, dernier appel reçu, dernier SMS et échecs récents. */
+function missedCallHealth(db, account, at = now()) {
+  const mode = providers.providerMode().sms;
+  const lastCall = db.prepare(`SELECT created_at FROM events WHERE account_id=? AND type='appel' ORDER BY id DESC LIMIT 1`).get(account.id);
+  const lastSms = db.prepare(`SELECT status, sent_at, scheduled_at, error, to_addr, attempts FROM messages WHERE account_id=? AND kind='appel' ORDER BY id DESC LIMIT 1`).get(account.id);
+  const fails = db.prepare(`SELECT COUNT(*) n FROM messages WHERE account_id=? AND kind='appel' AND status='echec' AND created_at>=?`).get(account.id, U.iso(U.addDays(at, -7))).n;
+  const enabled = settingsOf(account).appel.enabled;
+  let level = 'ok', text = 'Opérationnel : chaque appel manqué reçoit un SMS en moins d\'une minute.';
+  if (!enabled) { level = 'off'; text = 'Désactivé dans Réglages.'; }
+  else if (mode === 'simulation') { level = 'warn'; text = 'Mode simulation : aucun SMS réel ne part tant que le fournisseur SMS n\'est pas branché.'; }
+  else if (fails) { level = 'err'; text = `${fails} SMS non parti${fails > 1 ? 's' : ''} ces 7 derniers jours : vous avez été prévenu à chaque fois pour rappeler.`; }
+  else if (!lastCall) { level = 'warn'; text = 'Aucun appel manqué reçu pour l\'instant : faites un test avec le bouton ci-dessous.'; }
+  return { enabled, mode, level, text, lastCall: lastCall && lastCall.created_at, lastSms, fails };
+}
+
+/**
+ * Demande d'avis à tous les anciens clients (chantier terminé, jamais sollicités depuis un an), sans tri :
+ * les règles de Google interdisent de ne viser que les clients satisfaits. Envois étalés (perDay par jour).
+ */
+function reviewCandidates(db, account, at = now()) {
+  const since = U.iso(U.addDays(at, -365));
+  const rows = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='termine' AND (review_requested_at IS NULL OR review_requested_at<?) AND review_clicked_at IS NULL ORDER BY COALESCE(completed_at, created_at) DESC`).all(account.id, since);
+  const seen = new Set(), out = [];
+  for (const l of rows) {
+    const keys = [l.email && `e:${l.email.toLowerCase()}`, l.phone && `p:${l.phone}`].filter(Boolean);
+    if (!keys.length || keys.some((k) => seen.has(k))) continue;
+    const okEmail = l.email && !isOptedOut(db, l, 'email');
+    const okSms = l.phone && U.isMobile(l.phone) && !isOptedOut(db, l, 'sms');
+    if (!okEmail && !okSms) continue;
+    if (reviewAskedRecently(db, account, l, at)) continue;
+    keys.forEach((k) => seen.add(k));
+    out.push(l);
+  }
+  return out;
+}
+function reviewCampaign(db, account, { perDay = 10, at = now() } = {}) {
+  const s = settingsOf(account).avis;
+  if (!account.google_review_url) return { sent: 0, error: "Ajoutez d'abord votre lien d'avis Google dans Réglages." };
+  if (!s.enabled) return { sent: 0, error: "Les demandes d'avis sont désactivées dans Réglages." };
+  const list = reviewCandidates(db, account, at);
+  const per = Math.min(50, Math.max(1, Number(perDay) || 10));
+  let sent = 0;
+  list.forEach((l, i) => {
+    const from = U.addDays(at, Math.floor(i / per));
+    if (scheduleReview(db, account, l, from)) { sent++; logEvent(db, account.id, l.id, 'avis', `Demande d'avis programmée (ancien client), le ${U.frDate(U.iso(from), false)}`); }
+  });
+  return { sent, days: Math.ceil(list.length / per) };
+}
+
 // ---------- Statistiques et bilan mensuel ----------
 function stats(db, accountId, from, to) {
   const q = (sql, ...a) => db.prepare(sql).get(accountId, ...a);
@@ -414,7 +522,19 @@ function stats(db, accountId, from, to) {
   const relancesDevis = q(`SELECT COUNT(DISTINCT lead_id) n FROM messages WHERE account_id=? AND kind LIKE 'relance%' AND status IN ('envoye','simule') AND sent_at>=? AND sent_at<?`, f, t).n;
   const clics = q('SELECT COUNT(*) n FROM leads WHERE account_id=? AND review_clicked_at>=? AND review_clicked_at<?', f, t).n;
   const appels = q(`SELECT COUNT(*) n FROM events WHERE account_id=? AND type='appel' AND created_at>=? AND created_at<?`, f, t).n;
+  // Ce qu'Ouvrago a rapporté : chantiers signés après une relance (message ou appel de relance) ou venus d'un appel manqué rattrapé.
+  const relanceBefore = `EXISTS (SELECT 1 FROM messages m WHERE m.lead_id=l.id AND m.kind LIKE 'relance%' AND m.status IN ('envoye','simule') AND m.sent_at < l.decided_at)
+     OR EXISTS (SELECT 1 FROM events e WHERE e.lead_id=l.id AND e.type='appel_relance' AND e.created_at <= l.decided_at)`;
+  const signedAppel = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) ca FROM leads l WHERE account_id=? AND source='appel' AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<?`, f, t);
+  const ouvrago = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) ca FROM leads l WHERE account_id=? AND status IN ('accepte','termine') AND decided_at>=? AND decided_at<?
+     AND (source='appel' OR ${relanceBefore})`, f, t);
+  const montantRelance = q(`SELECT COALESCE(SUM(quote_amount),0) s FROM leads WHERE account_id=? AND id IN (SELECT lead_id FROM messages WHERE kind LIKE 'relance%' AND status IN ('envoye','simule') AND sent_at>=? AND sent_at<?)`, f, t).s;
+  const appelsRelance = q(`SELECT COUNT(DISTINCT lead_id) n FROM events WHERE account_id=? AND type='appel_relance' AND created_at>=? AND created_at<?`, f, t).n;
+  const appelsSuivis = q(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND source='appel' AND created_at>=? AND created_at<? AND (status<>'nouveau' OR COALESCE(message,'')<>'' OR COALESCE(work_type,'')<>'')`, f, t).n;
+  const enJeu = q(`SELECT COUNT(*) n, COALESCE(SUM(quote_amount),0) s FROM leads WHERE account_id=? AND status='devis_envoye' AND quote_sent_at<?`, t);
   return {
+    caOuvrago: ouvrago.ca, signesOuvrago: ouvrago.n, caAppels: signedAppel.ca, signesAppels: signedAppel.n, montantRelance, appelsRelance, appelsSuivis,
+    enJeu: enJeu.n, enJeuMontant: enJeu.s,
     demandes, devis, signes: signes.n, ca: signes.ca, signesApresRelance: signesApresRelance.n, caApresRelance: signesApresRelance.ca,
     relances: sent('relance%'), devisRelances: relancesDevis, avisDemandes: sent('avis'), avisClics: clics, appels, smsAppel: sent('appel'),
     taux: devis ? Math.round((signes.n / devis) * 100) : 0,
@@ -430,11 +550,26 @@ const currentMonth = (d = now()) => { const p = U.parisParts(d); return `${p.y}-
 const prevMonth = (ym) => { let [y, m] = ym.split('-').map(Number); m--; if (!m) { m = 12; y--; } return `${y}-${String(m).padStart(2, '0')}`; };
 const monthLabel = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); };
 
+/** Combien de fois l'abonnement est remboursé par ce qu'Ouvrago a rapporté (null si rien à comparer). */
+function paybackTimes(account, st) {
+  const price = Number(account.monthly_price) || 0;
+  return price > 0 && st.caOuvrago > 0 ? Math.floor(st.caOuvrago / price) : null;
+}
 function reportText(account, st, ym) {
-  return `Bonjour ${(account.owner_name || '').split(' ')[0]},\n\nVoici votre bilan pour ${monthLabel(ym)} :\n\n` +
-    `• ${st.demandes} nouvelle(s) demande(s) reçue(s)\n• ${st.appels} appel(s) manqué(s) traité(s) automatiquement\n• ${st.devis} devis envoyé(s)\n` +
-    `• ${st.devisRelances} devis relancé(s) automatiquement (${st.relances} messages)\n• ${st.signes} devis signé(s) pour ${U.euros(st.ca)}\n` +
-    `• dont ${st.signesApresRelance} signé(s) après relance, soit ${U.euros(st.caApresRelance)}\n• ${st.avisDemandes} demande(s) d'avis Google, ${st.avisClics} client(s) ont cliqué\n\n` +
+  const x = paybackTimes(account, st);
+  const lead = st.caOuvrago > 0
+    ? `Ce qu'Ouvrago vous a rapporté : ${U.euros(st.caOuvrago)} de chantiers signés (${st.signesOuvrago} devis)${x >= 1 ? `, soit ${x} fois le prix de votre abonnement` : ''}.\n\n`
+    : st.enJeuMontant > 0 ? `Pas encore de devis signé grâce aux relances ce mois-ci, mais ${U.euros(st.enJeuMontant)} de devis sont toujours en jeu et relancés pour vous.\n\n` : '';
+  const pl = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+  return `Bonjour ${(account.owner_name || '').split(' ')[0]},\n\nVoici votre bilan pour ${monthLabel(ym)}.\n\n${lead}` +
+    `En euros :\n• ${U.euros(st.caApresRelance) || '0 €'} signés après une relance (${pl(st.signesApresRelance, 'devis', 'devis')})\n` +
+    `• ${U.euros(st.caAppels) || '0 €'} signés par des clients qui avaient appelé sans réponse (${pl(st.signesAppels, 'devis', 'devis')})\n` +
+    `• ${U.euros(st.montantRelance) || '0 €'} de devis relancés automatiquement (${pl(st.devisRelances, 'devis', 'devis')}, ${pl(st.relances, 'message', 'messages')})\n` +
+    `• ${U.euros(st.enJeuMontant) || '0 €'} de devis encore en attente de réponse (${pl(st.enJeu, 'devis', 'devis')})\n\n` +
+    `Votre mois :\n• ${pl(st.demandes, 'nouvelle demande', 'nouvelles demandes')}\n• ${pl(st.appels, 'appel manqué rattrapé', 'appels manqués rattrapés')} par SMS${st.appelsSuivis ? `, dont ${st.appelsSuivis} devenu${st.appelsSuivis > 1 ? 's' : ''} une vraie demande` : ''}\n` +
+    `• ${pl(st.devis, 'devis envoyé', 'devis envoyés')}, ${pl(st.signes, 'devis signé', 'devis signés')} pour ${U.euros(st.ca) || '0 €'}\n` +
+    `${st.appelsRelance ? `• ${pl(st.appelsRelance, 'client rappelé', 'clients rappelés')} après une relance\n` : ''}` +
+    `• ${pl(st.avisDemandes, "demande d'avis Google", "demandes d'avis Google")}, ${pl(st.avisClics, 'client est allé', 'clients sont allés')} sur Google\n\n` +
     `Rapport détaillé : ${BASE()}/app/rapport?mois=${ym}\n\nBonne continuation !`;
 }
 
@@ -447,15 +582,23 @@ function monthlyReports(db, at = now()) {
     db.prepare('UPDATE accounts SET last_report_month=? WHERE id=?').run(ym, a.id);
     if (!settingsOf(a).rapport.enabled || !a.email) continue;
     const [f, t] = monthRange(prev);
-    const text = reportText(a, stats(db, a.id, f, t), prev);
+    const st = stats(db, a.id, f, t);
+    const text = reportText(a, st, prev);
     db.prepare(`INSERT INTO messages (account_id, kind, channel, to_addr, subject, body, html, respect_window, scheduled_at, created_at) VALUES (?,?,?,?,?,?,?,0,?,?)`)
-      .run(a.id, 'rapport', 'email', a.email, `Votre bilan de ${monthLabel(prev)}`, text, emailHtml(a, text, { buttons: [{ label: 'Voir le rapport', href: `${BASE()}/app/rapport?mois=${prev}`, primary: true }] }), U.iso(at), U.iso(at));
+      .run(a.id, 'rapport', 'email', a.email, `Votre bilan de ${monthLabel(prev)}${st.caOuvrago > 0 ? ` : ${U.euros(st.caOuvrago)} signés grâce à Ouvrago` : ''}`, text, emailHtml(a, text, { buttons: [{ label: 'Voir le rapport', href: `${BASE()}/app/rapport?mois=${prev}`, primary: true }] }), U.iso(at), U.iso(at));
     n++;
   }
   return n;
 }
 
 // ---------- Envoi des messages arrivés à échéance ----------
+const RETRY_MINUTES = [2, 10];
+/** Erreur passagère ? Codes 429 et 5xx du fournisseur, ou panne réseau. Un 4xx (numéro invalide, plus de crédits…) est définitif. */
+function isTransient(e) {
+  const code = String(e && e.message || '').match(/\b(?:SMS|e-mail|Twilio)\s*(\d{3})\b/i) || String(e && e.message || '').match(/^\S+ (\d{3}):/);
+  if (code) return code[1] === '429' || code[1][0] === '5';
+  return true;
+}
 let running = false;
 async function processDue(db, at = now()) {
   if (running) return 0;
@@ -463,6 +606,7 @@ async function processDue(db, at = now()) {
   let n = 0;
   try {
     monthlyReports(db, at);
+    callDigests(db, at);
     // Les comptes de démonstration disparaissent au bout de 24 h.
     db.prepare('DELETE FROM accounts WHERE is_demo=1 AND created_at<=?').run(U.iso(U.addHours(at, -24)));
     const due = db.prepare(`SELECT * FROM messages WHERE status='en_attente' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 100`).all(U.iso(at));
@@ -490,8 +634,19 @@ async function processDue(db, at = now()) {
         // Rappel d'entretien envoyé : on programme celui de l'année suivante (une fois par client).
         if (lead && m.kind === 'entretien' && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).get(lead.id)) scheduleMaintenance(db, account, getLead(db, lead.id), at);
       } catch (e) {
-        db.prepare(`UPDATE messages SET status='echec', error=? WHERE id=?`).run(String(e.message).slice(0, 500), m.id);
+        // Panne passagère (réseau, fournisseur surchargé) : nouvel essai dans 2 puis 10 minutes, avant de déclarer l'échec.
+        const tries = (m.attempts || 0) + 1;
+        if (tries < RETRY_MINUTES.length + 1 && isTransient(e)) {
+          db.prepare('UPDATE messages SET attempts=?, scheduled_at=?, error=? WHERE id=?').run(tries, U.iso(U.addHours(at, RETRY_MINUTES[tries - 1] / 60)), `Essai ${tries} raté : ${String(e.message).slice(0, 300)}`, m.id);
+          continue;
+        }
+        db.prepare(`UPDATE messages SET status='echec', attempts=?, error=? WHERE id=?`).run(tries, String(e.message).slice(0, 500), m.id);
         if (lead) logEvent(db, account.id, lead.id, 'erreur', `Échec d'envoi ${m.channel} : ${e.message}`.slice(0, 300));
+        // SMS après appel manqué impossible : l'artisan est prévenu tout de suite pour rappeler lui-même.
+        if (lead && m.kind === 'appel') {
+          notifyArtisan(db, account, lead.id, `⚠️ SMS non parti : rappelez le ${U.displayPhone(m.to_addr)}`,
+            `Le SMS automatique après l'appel manqué du ${U.displayPhone(m.to_addr)} n'a pas pu partir (${String(e.message).slice(0, 120)}).\nRappelez ce client vous-même dès que possible.`);
+        }
         // Demande d'avis : si le SMS ne part pas (crédits SMS épuisés…), on la fait partir par e-mail.
         if (lead && m.channel === 'sms' && m.kind.startsWith('avis') && lead.email
           && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind=? AND channel='email' AND status<>'annule'`).get(lead.id, m.kind)
@@ -510,4 +665,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
