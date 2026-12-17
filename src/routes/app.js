@@ -93,7 +93,7 @@ ${k('Devis envoyés', `${st.devis}<small>${enRelance} en relance</small>`, `${st
 ${k('Chiffre signé', U.euros(st.ca) || '0 €', st.signesApresRelance ? `<b>${st.signesApresRelance}</b> devis signé${st.signesApresRelance > 1 ? 's' : ''} après relance (${U.euros(st.caApresRelance)})` : `${st.signes} devis signé${st.signes > 1 ? 's' : ''}`)}
 ${k('Avis Google', `${st.avisDemandes}<small>demandés</small>`, `${st.avisClics} client${st.avisClics > 1 ? 's' : ''} ${st.avisClics > 1 ? 'sont allés' : 'est allé'} sur Google`)}</div>
 <div class="grid g-dash" style="align-items:start"><div class="grid">
-${calls.length ? card(`<span id="appeler"></span>${icon('phone')}À appeler aujourd'hui <span class="small muted" style="font-weight:400">· ${calls.length} devis${callTotal ? `, ${U.euros(callTotal)}` : ''}</span>`, '<span class="lnk">les relances automatiques sont déjà parties</span>', `<ul class="rows calls">${calls.slice(0, 8).map(callRow).join('')}</ul>`) : ''}
+${calls.length ? card(`<span id="appeler"></span>À appeler aujourd'hui`, `<span class="lnk">${calls.length} devis${callTotal ? ` · ${U.euros(callTotal)}` : ''}</span>`, `<ul class="rows calls">${calls.slice(0, 8).map(callRow).join('')}</ul>`) : ''}
 ${card('Nouvelles demandes', '<a class="lnk" href="/app/demandes">Toutes les demandes</a>', todo.length ? `<ul class="rows">${todo.map(todoRow).join('')}</ul>` : '<div class="cb muted">Rien à traiter pour l\'instant. Les nouvelles demandes arriveront ici.</div>')}
 ${card('Prochaines visites et chantiers', '<a class="lnk" href="/app/agenda">Agenda</a>', rdv.length ? `<ul class="rows">${rdv.map(rdvRow).join('')}</ul>` : '<div class="cb muted">Aucun rendez-vous prévu. Vos clients peuvent réserver une visite depuis le formulaire.</div>')}
 </div><div class="grid">
@@ -295,7 +295,7 @@ ${inboundBox(a)}<div class="card" style="max-width:760px"><form method="post" ac
 f.addEventListener('change',function(){if(!f.files||!f.files[0])return;var fd=new FormData();fd.append('file',f.files[0]);out.textContent='Lecture du devis…';
 fetch('/app/devis-externe/lire',{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){if(j.error){out.textContent=j.error;return}var n=0;
 ['first_name','last_name','phone','email','quote_amount','quote_ref','sent_on'].forEach(function(k){var el=form.elements[k];if(el&&j.fields[k]&&!el.value.trim()||(el&&j.fields[k]&&(k==='quote_amount'||k==='sent_on'))){el.value=j.fields[k];el.style.background='#fff8db';n++}});
-out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifiez-les avant d\'enregistrer.':'Rien trouvé à lire dans ce fichier : remplissez les champs à la main.'}).catch(function(){out.textContent='Lecture impossible : remplissez les champs à la main.'})});})();</script>`, 'demandes'));
+out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifiez-les avant d\\'enregistrer.':'Rien trouvé à lire dans ce fichier : remplissez les champs à la main.'}).catch(function(){out.textContent='Lecture impossible : remplissez les champs à la main.'})});})();</script>`, 'demandes'));
   });
   // Lecture d'un devis (PDF ou photo) pour pré-remplir le formulaire : rien n'est enregistré ici.
   r.post('/devis-externe/lire', QF.multipart, async (req, res) => {
