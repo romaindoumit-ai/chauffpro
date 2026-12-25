@@ -51,6 +51,28 @@ function enable(db, accountId, secret, step) {
 const disable = (db, accountId) => db.prepare('UPDATE accounts SET totp_secret=NULL, totp_enabled_at=NULL, totp_last=0, totp_recovery=NULL WHERE id=?').run(accountId);
 const recoveryLeft = (a) => { try { return JSON.parse(a.totp_recovery || '[]').length; } catch { return 0; } };
 
+/**
+ * Clé proposée à l'écran d'activation. Gardée en base : une mise en ligne au milieu de l'activation ne la change pas,
+ * sinon le téléphone garde deux entrées « Ouvrago » dont une seule donne le bon code.
+ */
+function setupSecret(db, accountId) {
+  const a = db.prepare('SELECT totp_secret, totp_enabled_at FROM accounts WHERE id=?').get(accountId);
+  if (a.totp_secret && !a.totp_enabled_at) return a.totp_secret;
+  const secret = newSecret();
+  db.prepare('UPDATE accounts SET totp_secret=?, totp_enabled_at=NULL WHERE id=?').run(secret, accountId);
+  return secret;
+}
+/** Pourquoi ce code est refusé, dit simplement (après un `verify` ou un `match` raté). */
+function refusal(a, code, at = Date.now()) {
+  const c = String(code || '').replace(/\s/g, '');
+  if (a && a.totp_secret && /^\d{6}$/.test(c)) {
+    if (match(a.totp_secret, c, 0, at)) return 'Ce code a déjà servi. Attendez que votre appli affiche le suivant (30 secondes au plus), puis tapez-le.';
+    const now = Math.floor(at / 1000 / STEP);
+    for (let d = 2; d <= 20; d++) if (same(codeAt(a.totp_secret, now + d), c) || same(codeAt(a.totp_secret, now - d), c)) return "Ce code est périmé, ou l'heure de votre appareil est décalée. Réglez l'heure sur automatique, puis tapez le code affiché maintenant.";
+  }
+  return "Ce code ne correspond pas. S'il y a plusieurs entrées Ouvrago dans votre appli d'authentification, essayez le code de l'autre (en général, la dernière ajoutée est la bonne).";
+}
+
 /** Vérifie un code de l'appli ou un code de secours, et le consomme. */
 function verify(db, accountId, code) {
   const a = db.prepare('SELECT * FROM accounts WHERE id=?').get(accountId);
@@ -65,4 +87,4 @@ function verify(db, accountId, code) {
   return true;
 }
 
-module.exports = { newSecret, codeAt, match, active, uri, qrSvg, enable, disable, verify, recoveryLeft, fromBase32, toBase32 };
+module.exports = { newSecret, codeAt, match, active, uri, qrSvg, enable, disable, verify, setupSecret, refusal, recoveryLeft, fromBase32, toBase32 };
