@@ -16,8 +16,9 @@ module.exports = (db) => {
   function page(values = {}, error = '') {
     const v = (k) => U.esc(values[k] || '');
     const plan = B.PLANS[values.plan] ? values.plan : 'complet';
+    const left = B.pioneersLeft(db);
     const cards = Object.entries(B.PLANS).map(([k, p]) => `<label class="plan${k === plan ? ' on' : ''}"><input type="radio" name="plan" value="${k}" ${k === plan ? 'checked' : ''}>
-<div class="plan-n">${p.name}</div><div class="plan-p"><b>${eur(p.monthly)}</b> /mois</div>${B.trialDays(null) ? `<div class="small"><b>${B.trialDays(null)} jours offerts</b>, puis ${eur(p.monthly)} par mois</div>` : ''}<div class="small muted">+ ${eur(p.setup)} de mise en place (une fois)</div>
+<div class="plan-n">${p.name}</div><div class="plan-p"><b>${eur(p.monthly)}</b> /mois</div>${left ? `<div class="small"><b>1er mois et mise en place offerts</b> (offre Pionniers, encore ${left} place${left > 1 ? 's' : ''})</div>` : `<div class="small muted">+ ${eur(p.setup)} de mise en place (une fois)</div>`}
 <ul>${p.features.map((f) => `<li>${U.esc(f)}</li>`).join('')}</ul></label>`).join('');
     const test = B.enabled() && B.testMode() ? '<div class="banner info">Mode test : aucun vrai paiement. Utilisez la carte <b>4242 4242 4242 4242</b>, une date future et n\'importe quel code.</div>' : '';
     const noPay = !B.enabled() ? '<p class="small muted">Votre compte sera activé après un rapide appel de mise en place. Aucun paiement n\'est demandé maintenant.</p>' : '<p class="small muted">Paiement sécurisé par Stripe. Résiliable chaque mois depuis votre espace.</p>';

@@ -30,7 +30,7 @@ module.exports = (db) => {
   /** Clients payés à la main : jusqu'à quand l'abonnement est réglé (départ = activation, + 1 mois par mois payé). */
   function dueInfo(a, pays) {
     if (viaStripe(a) || !a.active) return null;
-    const start = ymdOf(a.activated_at || a.created_at);
+    const start = ymdOf(U.addDays(a.activated_at || a.created_at, B.trialDays(a))); // les jours offerts décalent le premier paiement
     const months = pays.filter((p) => p.kind === 'abonnement').reduce((s, p) => s + (p.months || 1), 0);
     const until = addMonthsYmd(start, months), today = todayYmd();
     return until <= today ? { late: true, until, days: daysBetween(until, today) } : { late: false, until };
@@ -164,7 +164,7 @@ ${fresh ? `<div class="flash">Lien prêt pour <b>${U.esc(fresh.company_name)}</b
     const p = B.PLANS[a.plan] || B.PLANS.complet;
     const payRows = ps.map((x) => `<tr><td>${dateFr(x.paid_on)}</td><td>${KINDS[x.kind] || U.esc(x.kind)}${x.kind === 'abonnement' && x.method !== 'stripe' ? ` <span class="small muted">(${x.months || 1} mois)</span>` : ''}</td><td>${METHODS[x.method] || U.esc(x.method)}</td><td class="small muted">${U.esc(x.note || '')}</td><td style="text-align:right"><b>${eur(x.amount_cents)}</b></td><td>${x.method === 'stripe' ? '' : `<form method="post" action="/admin/comptes/${a.id}/paiements/${x.id}/supprimer" onsubmit="return confirm('Supprimer ce paiement ?')"><button class="btn sm sec">Supprimer</button></form>`}</td></tr>`).join('');
     const tarif = viaStripe(a) ? `<p class="small muted">Prix géré dans Stripe (abonnement en cours). <a href="https://dashboard.stripe.com/${B.testMode() ? 'test/' : ''}customers/${U.esc(a.stripe_customer_id)}" target="_blank" rel="noopener">Voir dans Stripe</a></p>`
-      : `<form method="post" action="/admin/comptes/${a.id}/tarif"><input type="hidden" name="back" value="${back}"><div class="row"><div><label>Formule</label><select name="plan">${Object.entries(B.PLANS).map(([k, x]) => `<option value="${k}" ${k === a.plan ? 'selected' : ''}>${x.name} (${x.monthly} €/mois)</option>`).join('')}</select></div><div><label>Prix mensuel (€)</label><input name="monthly_price" type="number" min="1" step="1" value="${a.monthly_price}"></div><div><label>Mise en place (€)</label><input name="setup_fee" type="number" min="0" step="1" value="${a.setup_fee || 0}"></div><div><label>Jours offerts</label><input name="trial_days" type="number" min="0" max="365" step="1" value="${a.trial_days ?? ''}" placeholder="${B.trialDays(null)} (réglage général)"></div></div><p><button class="btn sec">Enregistrer les prix</button></p></form>`;
+      : `<form method="post" action="/admin/comptes/${a.id}/tarif"><input type="hidden" name="back" value="${back}"><div class="row"><div><label>Formule</label><select name="plan">${Object.entries(B.PLANS).map(([k, x]) => `<option value="${k}" ${k === a.plan ? 'selected' : ''}>${x.name} (${x.monthly} €/mois)</option>`).join('')}</select></div><div><label>Prix mensuel (€)</label><input name="monthly_price" type="number" min="1" step="1" value="${a.monthly_price}"></div><div><label>Mise en place (€)</label><input name="setup_fee" type="number" min="0" step="1" value="${a.setup_fee || 0}"></div><div><label>Jours offerts</label><input name="trial_days" type="number" min="0" max="365" step="1" value="${a.trial_days || 0}"></div></div><p><button class="btn sec">Enregistrer les prix</button></p></form>`;
     const kindOpts = Object.entries(KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
     const methodOpts = Object.entries(METHODS).filter(([k]) => k !== 'stripe').map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
     res.send(appLayout(req, a.company_name, `<p class="small"><a href="/admin">← Tableau de bord</a></p>
@@ -270,8 +270,11 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
     const plan = B.PLANS[b.plan] || B.PLANS.complet;
     const setup = b.setup_fee !== undefined && b.setup_fee !== '' && Number(b.setup_fee) >= 0 ? Math.round(Number(b.setup_fee)) : plan.setup;
     const now = U.iso(new Date());
+    const pioneer = !b.setup_fee && !b.monthly_price && B.pioneersLeft(db) > 0;
     db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, google_review_url, monthly_price, webhook_token, created_at, country, plan, setup_fee, trade, activated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(slug, b.company_name, b.owner_name || '', email, U.hashPassword(pw), U.normalizePhone(b.phone, country), b.city || '', b.google_review_url || '', Math.round(+b.monthly_price) || plan.monthly, U.token(), now, country, B.PLANS[b.plan] ? b.plan : 'complet', setup, TR.tradeKey(b.trade), now);
+    // Aucun prix spécial saisi : l'offre Pionniers s'applique, comme à l'inscription en ligne.
+    if (pioneer) B.makePioneer(db, db.prepare('SELECT id FROM accounts WHERE email=?').get(email).id);
     showCred(res, email, pw);
   });
   const adminId = (req) => (req.account.is_admin ? req.account.id : req.adminId);
@@ -298,8 +301,7 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
     const n = (v) => Math.min(100000, Math.max(0, Math.round(Number(v) || 0)));
     const monthly = n(req.body.monthly_price);
     if (!monthly) return res.redirect(withMsg(backTo(req), 'err', 'Le prix mensuel doit être supérieur à 0 €.'));
-    const trial = String(req.body.trial_days ?? '').trim();
-    db.prepare(`UPDATE accounts SET monthly_price=?, setup_fee=?, trial_days=? WHERE id=? AND is_admin=0 AND COALESCE(stripe_subscription_id,'')=''`).run(monthly, n(req.body.setup_fee), trial === '' ? null : Math.min(365, n(trial)), req.params.id);
+    db.prepare(`UPDATE accounts SET monthly_price=?, setup_fee=?, trial_days=COALESCE(?, trial_days) WHERE id=? AND is_admin=0 AND COALESCE(stripe_subscription_id,'')=''`).run(monthly, n(req.body.setup_fee), req.body.trial_days === undefined ? null : Math.min(365, n(req.body.trial_days)), req.params.id);
     if (B.PLANS[req.body.plan]) db.prepare(`UPDATE accounts SET plan=? WHERE id=? AND is_admin=0 AND COALESCE(stripe_subscription_id,'')=''`).run(req.body.plan, req.params.id);
     res.redirect(withMsg(backTo(req), 'ok', 'Prix enregistrés.'));
   });

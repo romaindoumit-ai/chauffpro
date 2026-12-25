@@ -24,6 +24,19 @@ function normalizeBce(raw) {
 }
 const displayBce = (v) => { const n = normalizeBce(v); return n ? `${n.slice(2, 6)}.${n.slice(6, 9)}.${n.slice(9)}` : String(v || ''); };
 
+// Programme Pionniers (décisions de Romain, 17 et 25/12/2026) : mise en place et 1er mois offerts aux 5 premiers clients.
+// PIONEER_PLACES change le nombre de places (0 = offre terminée).
+const PIONEER = { setup: 0, trial: 30 };
+/** Places restantes. Une inscription jamais payée ni validée ne prend pas de place ; un client résilié garde la sienne. */
+function pioneersLeft(db) {
+  const env = String(process.env.PIONEER_PLACES ?? '').trim();
+  const places = env === '' ? 5 : Math.max(0, Number(env) || 0);
+  const used = db.prepare("SELECT COUNT(*) n FROM accounts WHERE pioneer=1 AND (active=1 OR activated_at IS NOT NULL OR billing_status='a_valider')").get().n;
+  return Math.max(0, places - used);
+}
+/** L'offre est notée sur le compte dès sa création : elle ne change plus ensuite pour ce client. */
+const makePioneer = (db, id) => db.prepare('UPDATE accounts SET pioneer=1, setup_fee=?, trial_days=? WHERE id=?').run(PIONEER.setup, PIONEER.trial, id);
+
 const key = () => process.env.STRIPE_SECRET_KEY || '';
 const liveKey = () => /^(sk|rk)_live_/.test(key());
 /** Clé réelle sans n° d'entreprise valide : paiement bloqué, on ne peut pas encaisser ni facturer avant l'inscription à la BCE. */
@@ -44,9 +57,11 @@ function createAccount(db, { company_name, owner_name, email, phone, password, p
   let slug = U.slugify(company_name), i = 1;
   while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(company_name)}-${++i}`;
   const cc = U.COUNTRIES[country] ? country : U.DEFAULT_COUNTRY();
+  const pioneer = pioneersLeft(db) > 0; // compté avant d'ajouter ce compte
   const r = db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, webhook_token, country, plan, monthly_price, setup_fee, active, billing_status, created_at, trade)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(slug, company_name, owner_name || '', email, U.hashPassword(password), U.normalizePhone(phone, cc), city || '', U.token(), cc,
     PLANS[plan] ? plan : 'complet', p.monthly, p.setup, active, billing_status, U.iso(new Date()), require('./trades').tradeKey(trade));
+  if (pioneer) makePioneer(db, Number(r.lastInsertRowid));
   if (siret) db.prepare('UPDATE accounts SET siret=? WHERE id=?').run(normalizeBce(siret) ? displayBce(siret) : String(siret).trim(), Number(r.lastInsertRowid));
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(Number(r.lastInsertRowid));
 }
@@ -78,10 +93,9 @@ function prices(account) {
   return { monthly: n(account.monthly_price, p.monthly) || p.monthly, setup: n(account.setup_fee, p.setup) };
 }
 
-/** Jours offerts au début de l'abonnement : ceux du compte, sinon FREE_TRIAL_DAYS (vide = aucun mois offert). */
+/** Jours offerts au début de l'abonnement, notés sur le compte (Pionniers, ou geste réglé dans l'administration). */
 function trialDays(account) {
-  const own = account && account.trial_days;
-  const n = own === null || own === undefined || own === '' ? Number(process.env.FREE_TRIAL_DAYS || 0) : Number(own);
+  const n = Number(account && account.trial_days);
   return Number.isInteger(n) && n > 0 ? Math.min(n, 365) : 0;
 }
 
@@ -223,4 +237,4 @@ async function portalUrl(account) {
   return s.url;
 }
 
-module.exports = { PLANS, prices, trialDays, blocked, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };
+module.exports = { PLANS, PIONEER, pioneersLeft, makePioneer, prices, trialDays, blocked, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };

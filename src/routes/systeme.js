@@ -29,7 +29,7 @@ ${s.error ? `<p class="small">Dernier échec le ${U.frDate(s.errorAt)} : ${U.esc
       const seenIp = ['x-forwarded-for', 'cf-connecting-ip', 'true-client-ip', 'x-real-ip'].map((k) => `<tr><td>${k}</td><td><code>${U.esc(req.headers[k] || 'absent')}</code></td></tr>`).join('');
       const pay = B.blocked() ? `${err('Bloqué')}<p>Une clé Stripe réelle est en place, mais pas de numéro d'entreprise valide dans <code>INVOICE_ISSUER_BCE</code>. Aucun paiement n'est possible tant qu'il manque.</p>`
         : !B.enabled() ? `${warn('Pas encore branché')}<p>Les inscriptions arrivent « à valider ». Rien n'est encaissé.</p>`
-        : `${B.testMode() ? warn('Mode test, aucun vrai paiement') : ok('Actif')}<p>Mois offert : ${B.trialDays(null) ? `<b>${B.trialDays(null)} jours</b> pour tous les nouveaux abonnés` : '<b>non</b>'} (réglable client par client sur sa fiche).</p>`;
+        : `${B.testMode() ? warn('Mode test, aucun vrai paiement') : ok('Actif')}<p>Offre Pionniers (1er mois et mise en place offerts) : <b>${B.pioneersLeft(db)} place(s) restante(s)</b>. Réglable client par client sur sa fiche.</p>`;
       res.set('Cache-Control', 'no-store').send(appLayout(req, 'État du système', `${pageHead('État du système', 'Ce qui protège Ouvrago, et ce qui reste à brancher.', '<a class="btn sec" href="/admin">Tableau de bord</a>')}
 <div class="grid g2">
 <div class="card"><h2 style="margin-top:0">Fonctionnement</h2><p>Base de données : ${h.checks.base ? ok('ok') : err('problème')}</p><p>Moteur d'envoi : ${h.checks.moteur ? ok('ok') : err('arrêté')} <span class="small muted">${h.lastBeat ? `dernier passage ${U.frDate(U.iso(h.lastBeat))}` : ''}</span></p>

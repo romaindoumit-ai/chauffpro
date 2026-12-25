@@ -58,8 +58,8 @@ services:
         sync: false
       - key: BACKUP_PASSPHRASE
         sync: false          # à garder aussi hors de Render : sans elle, les sauvegardes sont illisibles
-      - key: FREE_TRIAL_DAYS
-        sync: false          # facultatif : 30 = premier mois offert à tous les nouveaux abonnés
+      - key: PIONEER_PLACES
+        value: "5"           # 1er mois et mise en place offerts aux 5 premiers clients ; 0 = offre terminée
       - key: CONTACT_URL
         value: https://ouvrago.be/#contact   # lien « Je veux Ouvrago » affiché dans la démo
       - key: APP_NAME
