@@ -60,7 +60,7 @@ ${ld.map(jsonLd).join('\n')}
 <style>${CSS}</style>
 </head>
 <body>
-<header><div class="in"><a class="logo" href="/">${LOGO}Ouvrago</a><nav aria-label="Navigation"><a class="hide" href="/#comment">Comment ça marche</a><a class="hide" href="/#tarifs">Tarifs</a><a href="/conseils.html">Conseils</a><a class="btn" href="/#contact">Démo</a></nav></div></header>
+<header><div class="in"><a class="logo" href="/">${LOGO}Ouvrago</a><nav aria-label="Navigation"><a class="hide" href="/#comment">Comment ça marche</a><a class="hide" href="/#tarifs">Tarifs</a><a href="/conseils.html">Conseils</a><a class="btn" href="/#contact">Rappelez-moi</a></nav></div></header>
 <main><div class="in">
 ${body}
 </div></main>
@@ -70,7 +70,7 @@ ${body}
 `;
 }
 
-const CTA = `<aside class="cta"><h2>Ouvrago fait tout ça pour vous</h2><p>Ouvrago est un logiciel pour les artisans du bâtiment en Belgique : formulaire de devis à votre nom, relances J+2, J+7, J+14 (même pour un devis fait dans un autre logiciel) et demande d'avis Google après le chantier. 49 € par mois, tout compris, sans engagement.</p><div class="btns"><a class="btn" href="https://app.ouvrago.be/demo">Essayer la démo</a><a class="btn sec" href="/">Découvrir Ouvrago</a></div></aside>`;
+const CTA = `<aside class="cta"><h2>Et si vos relances partaient toutes seules ?</h2><p>Ouvrago est un logiciel pour les artisans du bâtiment en Belgique : formulaire de devis à votre nom, relances par e-mail à J+2, J+7 et J+14 (même pour un devis fait dans un autre logiciel) et demande d'avis Google après le chantier. L'envoi de SMS n'est pas encore disponible. 49 € par mois, sans engagement.</p><div class="btns"><a class="btn" href="https://app.ouvrago.be/demo">Essayer la démo</a><a class="btn sec" href="/#contact">Être rappelé</a></div></aside>`;
 
 fs.mkdirSync(path.join(out, 'conseils'), { recursive: true });
 const sorted = [...ARTICLES].sort((a, b) => b.date.localeCompare(a.date));
@@ -102,7 +102,7 @@ fs.writeFileSync(path.join(out, 'conseils.html'), page({ title: 'Conseils pour l
 console.log('site/conseils.html');
 
 // Plan du site : Google s'en sert pour découvrir les pages et voir lesquelles ont changé.
-const HOME_UPDATED = '2026-12-02'; // à changer quand la page d'accueil (site/index.html) change vraiment
+const HOME_UPDATED = '2026-12-25'; // à changer quand la page d'accueil (site/index.html) change vraiment
 const latest = sorted[0] ? sorted[0].updated || sorted[0].date : HOME_UPDATED;
 const urls = [
   ['/', HOME_UPDATED],

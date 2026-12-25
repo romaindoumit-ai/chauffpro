@@ -7,7 +7,7 @@ const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
 // meta = balises en plus pour Google (description, canonical, robots, données structurées), déjà échappées.
 const head = (title, color, { app, lang = 'fr', meta = '' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
-<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=8">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=9">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -53,7 +53,8 @@ const P = {
   hammer: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.3h18M3 14.7h18M9 4v5.3M15 9.3v5.4M9 14.7V20"/>',
 };
 const icon = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[k] || ''}</svg>`;
-const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10.5V20h12v-9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 12v6M9 15h6" stroke="#7d9bff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+// Même logo que le site ouvrago.be : toit et cercle.
+const MARK = '<svg viewBox="70 90 372 320" aria-hidden="true"><path d="M100 250 L256 116 L412 250" fill="none" stroke="currentColor" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="320" r="72" fill="none" stroke="currentColor" stroke-width="40"/></svg>';
 const TRADE_ICON = { chauffagiste: 'flame', plombier: 'drop', electricien: 'bolt', couvreur: 'roof', menuisier: 'saw', peintre: 'brush', renovation: 'hammer', electromenager: 'tool', demenageur: 'home' };
 const initials = (s) => String(s || '').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '·';
 
@@ -68,13 +69,13 @@ function appLayout(req, title, body, active = '') {
     ...(a.is_admin || a.is_demo ? [] : [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']]), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
   if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
   if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
-  if (a.is_admin) conf.push(['/admin/demos', 'Démos prospects', 'demos', 'eye']);
+  if (a.is_admin) conf.push(['/admin/demos', 'Démos prospects', 'demos', 'eye'], ['/admin/rappels', 'À rappeler', 'rappels', 'phone']);
   if (a.is_admin) conf.push(['/admin/systeme', 'État du système', 'systeme', 'gear']);
   const link = ([h, l, k, ic, n]) => `<a class="nav${k === active ? ' on' : ''}" href="${h}">${icon(ic)}${l}${n ? `<span class="count">${n}</span>` : ''}</a>`;
   const logout = `<form method="post" action="/deconnexion"><button>${icon('out')}Se déconnecter</button></form>`;
   const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à l'administration</button></form></div>` : '';
   const sim = req.simulation && !a.is_demo ? `<div class="banner">Mode simulation : aucun SMS ni e-mail réel n'est envoyé pour le moment${a.is_admin || req.adminId ? ' (clé Brevo absente)' : ''}. Tout est quand même enregistré ici.</div>` : '';
-  const demo = a.is_demo ? `<div class="demobar"><div class="t"><span class="tag">Compte de démonstration</span><span class="long">Clients fictifs, aucun SMS ni e-mail n'est envoyé. Ouvrez une demande, préparez un devis, cliquez sur « Chantier terminé » : tout fonctionne.${a.is_demo === 1 ? ' Ce compte s\'efface tout seul demain.' : ''}</span><span class="short">Clients fictifs, rien n'est envoyé.</span></div>${a.is_demo === 1 ? `<a class="btn sm" href="${esc(process.env.CONTACT_URL || '/inscription')}">Je veux ${esc(APP_NAME())}</a>` : ''}</div>` : '';
+  const demo = a.is_demo ? `<div class="demobar"><div class="t"><span class="tag">Compte de démonstration</span><span class="long">Clients fictifs, aucun SMS ni e-mail n'est envoyé. Ouvrez une demande, préparez un devis, cliquez sur « Chantier terminé » : tout fonctionne.${a.is_demo === 1 ? ' Ce compte s\'efface tout seul demain.' : ''}</span><span class="short">Clients fictifs, rien n'est envoyé.</span></div>${a.is_demo === 1 ? `<a class="btn sm" href="/rappelez-moi?de=demo">Je veux ${esc(APP_NAME())}</a>` : ''}</div>` : '';
   const flash = req.query.ok ? `<div class="flash">${esc(req.query.ok)}</div>` : req.query.err ? `<div class="flash err">${esc(req.query.err)}</div>` : '';
   const tab = (h, l, k, ic) => `<a href="${h}" class="${k === active ? 'on' : ''}">${icon(ic)}${l}</a>`;
   const inMore = !['home', 'demandes', 'agenda', 'rapport'].includes(active);

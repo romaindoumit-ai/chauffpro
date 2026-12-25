@@ -93,7 +93,9 @@ module.exports = (db) => {
     const sent = db.prepare(`SELECT channel, COUNT(*) n FROM messages WHERE status IN ('envoye','simule') AND sent_at>=? AND sent_at<? AND kind<>'notif' AND account_id NOT IN (SELECT id FROM accounts WHERE is_demo<>0) GROUP BY channel`).all(U.iso(mf), U.iso(mt));
     const sms = sent.find((x) => x.channel === 'sms')?.n || 0, mails = sent.find((x) => x.channel === 'email')?.n || 0;
     const fails = db.prepare(`SELECT COUNT(*) n FROM messages WHERE status='echec' AND created_at>=?`).get(U.iso(U.addDays(new Date(), -7))).n;
+    const rappels = require('./contact').waiting(db);
     const todo = [
+      ...(rappels ? [`<li><b>${rappels} artisan${rappels > 1 ? 's' : ''} à rappeler</b> : <a href="/admin/rappels">voir les numéros</a></li>`] : []),
       ...waiting.map((a) => `<li><b>${U.esc(a.company_name)}</b> ${a.billing_status === 'a_valider' ? 'attend votre validation' : 'n\'a pas encore payé'} (inscrit le ${dateFr(a.created_at)}). <a href="/admin/comptes/${a.id}">Voir</a></li>`),
       ...accounts.filter((a) => a.cancel_requested_at && a.active).map((a) => `<li><b>${U.esc(a.company_name)}</b> a demandé à résilier : fin le ${dateFr(a.cancel_on)}. ${viaStripe(a) ? 'Stripe arrête l\'abonnement tout seul à cette date.' : 'Suspendez le compte après cette date.'} <a href="/admin/comptes/${a.id}">Voir</a></li>`),
       ...late.map(({ a, d }) => `<li><b>${U.esc(a.company_name)}</b> : abonnement à encaisser (${d.days ? `${d.days} j de retard` : "aujourd'hui"}, ${a.monthly_price} €). <a href="/admin/comptes/${a.id}#paiement">Enregistrer le paiement</a></li>`),

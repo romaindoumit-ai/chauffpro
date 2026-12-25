@@ -60,8 +60,6 @@ services:
         sync: false          # à garder aussi hors de Render : sans elle, les sauvegardes sont illisibles
       - key: PIONEER_PLACES
         value: "5"           # 1er mois et mise en place offerts aux 5 premiers clients ; 0 = offre terminée
-      - key: CONTACT_URL
-        value: https://ouvrago.be/#contact   # lien « Je veux Ouvrago » affiché dans la démo
       - key: APP_NAME
         value: Ouvrago
       - key: INBOUND_KEY
@@ -94,5 +92,5 @@ services:
         name: Permissions-Policy
         value: camera=(), microphone=(), geolocation=(), payment=(), usb=()
       - path: /*
-        name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        name: Content-Security-Policy   # form-action : le formulaire « Rappelez-moi » est envoyé à l'appli
+        value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://app.ouvrago.be; frame-ancestors 'none'"
