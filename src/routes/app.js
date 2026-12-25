@@ -147,7 +147,7 @@ ${rows.length ? `<div class="tbl-wrap"><table class="t-resp"><thead><tr><th>Clie
     const a = req.account, b = req.body;
     if (!b.phone && !b.email && !b.last_name && !b.first_name) return res.redirect('/app/demandes/nouvelle?err=' + encodeURIComponent('Indiquez au moins un nom, un téléphone ou un e-mail.'));
     const l = E.createLead(db, a, { ...b, consent: b.consent ? 1 : 0 }, { source: 'manuel', notify: false, confirm: false });
-    const amount = parseFloat(String(b.quote_amount || '').replace(/\s/g, '').replace(',', '.'));
+    const amount = U.parseNumber(b.quote_amount);
     const last = /^\d{4}-\d{2}-\d{2}$/.test(b.last_service || '') ? new Date(`${b.last_service}T10:00:00Z`) : null;
     if (last && !(amount > 0)) {
       E.updateLead(db, l.id, { status: 'termine', completed_at: U.iso(last), decided_at: U.iso(last) });
@@ -209,7 +209,7 @@ ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p>
     if (!STATUSES[status]) return res.redirect(`/app/demandes/${l.id}`);
     const extra = {};
     if (status === 'devis_envoye') {
-      const amount = parseFloat(String(req.body.quote_amount || '').replace(/\s/g, '').replace(',', '.'));
+      const amount = U.parseNumber(req.body.quote_amount);
       if (amount > 0) extra.quote_amount = amount;
       if (req.body.quote_ref !== undefined) extra.quote_ref = req.body.quote_ref || null;
     }
@@ -243,7 +243,7 @@ ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p>
     const d = new Date(`${v}T09:00:00Z`);
     return d < U.addDays(new Date(), -90) ? U.addDays(new Date(), -90) : d;
   }
-  const amountOf = (v) => { const n = parseFloat(String(v || '').replace(/\s/g, '').replace('€', '').replace(',', '.')); return n > 0 ? Math.round(n * 100) / 100 : null; };
+  const amountOf = (v) => { const n = U.parseNumber(v); return n > 0 ? Math.round(n * 100) / 100 : null; };
   function externalForm(a, l) {
     const f = QF.info(db, l.id);
     const date = l.quote_sent_at && l.status === 'devis_envoye' ? ymd(l.quote_sent_at) : ymd(new Date());
@@ -454,7 +454,7 @@ ${ok && list.length ? `<form method="post" action="/app/avis-anciens-clients"><d
       // Devis fait dans un autre logiciel : on montre ce que le client voit, pas l'éditeur de devis.
       const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : '';
       return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')} <span class="small muted" style="font-weight:400">fait dans un autre logiciel</span></h3>${l.quote_amount ? `<div class="qbig">${Q.eur2(l.quote_amount)}</div>` : ''}
-${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} joint : <a href="/app/demandes/${l.id}/fichier" target="_blank">${U.esc(ext.filename || 'devis')}</a></p>` : ''}${seen ? `<p class="seen-line">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>` : ''}
+${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} joint : <a href="/app/demandes/${l.id}/fichier" target="_blank">${U.esc(ext.filename || 'devis')}</a></p>` : ''}${seen ? `<p class="seen-line">${seen}${l.client_response === 'accepte' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>` : ''}
 <div class="actions"><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank"><input type="hidden" name="type" value="devis"><button class="btn sm sec wa">${icon('msg')}Envoyer par WhatsApp</button></form>` : ''}</div></div>`;
     }
     if (!lines.length) return `<div class="card"><h3>${icon('file')}Devis</h3><p class="small muted">Préparez le devis ici : le client le reçoit par SMS et par e-mail, voit le détail et la TVA, et l'accepte en un clic. Les relances partent toutes seules.</p>
@@ -462,7 +462,7 @@ ${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} jo
     const tot = Q.totals(lines, l.quote_vat);
     const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : 'Brouillon : pas encore envoyé';
     return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')}</h3><div class="qbig">${Q.eur2(tot.ttc)} <span class="small muted" style="font-weight:400;letter-spacing:0">TVAC</span></div><div class="small muted">${Q.eur2(tot.ht)} HTVA · ${U.esc(Q.rateInfo(a, l.quote_vat)[1])}</div>
-<p class="seen-line">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
+<p class="seen-line">${seen}${l.client_response === 'accepte' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
 <div class="actions"><a class="btn sm sec" href="/app/demandes/${l.id}/devis">Modifier</a><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${l.quote_sent_at ? '' : `<form method="post" action="/app/demandes/${l.id}/devis/envoyer"><button class="btn sm">Envoyer au client</button></form>`}${waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank"><input type="hidden" name="type" value="devis"><button class="btn sm sec wa">${icon('msg')}${l.quote_sent_at ? 'Renvoyer' : 'Envoyer'} par WhatsApp</button></form>` : ''}</div></div>`;
   }
   r.get('/demandes/:id/devis', (req, res) => {
@@ -674,7 +674,7 @@ ${(() => { const h = E.missedCallHealth(db, a); const ls = h.lastSms; return `<p
 <p>Page de prise de RDV envoyée par SMS : <a href="/rdv/${a.slug}" target="_blank">${B}/rdv/${a.slug}</a>${a.booking_url ? ' (redirige vers votre agenda en ligne)' : ''}</p>
 <form method="post" action="/app/integration/test-appel" class="row"><input name="from" placeholder="Numéro mobile de test, ex. ${U.C(a).mobileExample}"><div style="flex:0 0 auto"><button class="btn sm">Simuler un appel manqué</button></div></form></div>
 ${require('../inbound').enabled() ? `<div class="card"><h3>5. Devis envoyés par e-mail</h3><p>Mettez cette adresse en copie cachée de vos devis, ou transférez-les-lui : Ouvrago les relance sans ressaisie.</p><pre class="code">${U.esc(require('../inbound').addressOf(db, a))}</pre></div>` : ''}
-<div class="card"><h3>4. Réponse STOP aux SMS</h3><p>Dans Brevo (ou Twilio), configurez l'URL des SMS entrants sur :</p><pre class="code">${B}/webhooks/sms-entrant${process.env.INBOUND_KEY ? '?key=' + U.esc(process.env.INBOUND_KEY) : ''}</pre><p class="small muted">Un client qui répond STOP ne reçoit plus aucun SMS, chez aucun de vos artisans.</p></div>
+${a.is_admin ? `<div class="card"><h3>4. Réponse STOP aux SMS</h3><p>Dans Brevo (ou Twilio), configurez l'URL des SMS entrants sur :</p><pre class="code">${B}/webhooks/sms-entrant${process.env.INBOUND_KEY ? '?key=' + U.esc(process.env.INBOUND_KEY) : ''}</pre><p class="small muted">Un client qui répond STOP ne reçoit plus aucun SMS, chez aucun de vos artisans.</p></div>` : ''}
 </div>`, 'integration'));
   });
   r.post('/integration/test-appel', async (req, res) => {

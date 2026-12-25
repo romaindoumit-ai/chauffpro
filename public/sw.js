@@ -2,7 +2,7 @@
 // Les pages de l'espace artisan (données des clients) ne sont jamais gardées en cache :
 // seuls les fichiers communs (style, script, police, icônes) le sont.
 const VERSION = 'ouvrago-v4';
-const SHELL = ['/style.css?v=4', '/app.js?v=4', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/badge-96.png', '/offline.html'];
+const SHELL = ['/style.css?v=4', '/app.js?v=5', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/badge-96.png', '/offline.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));

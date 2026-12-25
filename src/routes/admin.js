@@ -185,7 +185,7 @@ ${dueInfo(a, ps) ? `<p>${dueBadge(dueInfo(a, ps))} <span class="small muted">Abo
   r.post('/comptes/:id/paiements', (req, res) => {
     const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a) return res.redirect('/admin');
     const b = req.body;
-    const cents = Math.round(Number(String(b.amount || '').replace(',', '.')) * 100);
+    const cents = Math.round(U.parseNumber(b.amount) * 100);
     if (!(cents > 0 && cents <= 10000000)) return res.redirect(withMsg(`/admin/comptes/${a.id}`, 'err', 'Montant invalide.'));
     const day = /^\d{4}-\d{2}-\d{2}$/.test(b.paid_on || '') ? b.paid_on : todayYmd();
     const kind = KINDS[b.kind] ? b.kind : 'abonnement';

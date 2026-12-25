@@ -119,4 +119,18 @@ function frDate(s, withTime = true) {
 }
 const euros = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }));
 
-module.exports = { esc, token, hashPassword, checkPassword, COUNTRIES, DEFAULT_COUNTRY, countryOf, C, normalizePhone, displayPhone, isMobile, slugify, render, parisParts, inWindow, nextAllowed, holidays, frenchHolidays, iso, addDays, addHours, frDate, euros };
+/** Nombre saisi à la main, à la belge ou à l'anglaise : « 1.250,50 », « 1 250,50 », « 1,250.50 », « 1.250 » -> 1250.5, 1250.5, 1250.5, 1250. NaN si illisible.
+ *  Même règle dans public/app.js (total affiché pendant la saisie). */
+function parseNumber(v) {
+  let t = String(v ?? '').replace(/[\s\u00a0\u202f'€]/g, '');
+  const sign = t.startsWith('-') ? -1 : 1;
+  t = t.replace(/^[-+]/, '');
+  if (!/^[\d.,]*\d[\d.,]*$/.test(t)) return NaN;
+  const comma = t.lastIndexOf(','), dot = t.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) t = comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); // milliers à la belge
+  else t = t.replace(',', '.');
+  return sign * Number(t);
+}
+
+module.exports = { parseNumber, esc, token, hashPassword, checkPassword, COUNTRIES, DEFAULT_COUNTRY, countryOf, C, normalizePhone, displayPhone, isMobile, slugify, render, parisParts, inWindow, nextAllowed, holidays, frenchHolidays, iso, addDays, addHours, frDate, euros };

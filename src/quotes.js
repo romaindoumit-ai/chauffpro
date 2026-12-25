@@ -24,6 +24,7 @@ const defaultRate = (account) => {
 const rateInfo = (account, rate) => ratesFor(account).find(([r]) => r === Number(rate)) || [Number(rate), `TVA ${rate} %`, ''];
 
 const num = (x) => { const n = parseFloat(String(x ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+const typed = (x) => { const n = U.parseNumber(x); return Number.isFinite(n) ? n : 0; }; // saisie de l'artisan (« 1.250,50 ») ; num() relit les nombres déjà enregistrés
 const round2 = (n) => Math.round(n * 100) / 100;
 const eur2 = (n) => Number(n || 0).toLocaleString('fr-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const asArray = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
@@ -35,7 +36,7 @@ function linesFromForm(b) {
   for (let i = 0; i < d.length; i++) {
     const desc = String(d[i] || '').trim().slice(0, 300);
     if (!desc) continue;
-    out.push({ desc, qty: num(q[i]) || 1, unit: String(u[i] || '').trim().slice(0, 12), price: round2(num(p[i])) });
+    out.push({ desc, qty: typed(q[i]) || 1, unit: String(u[i] || '').trim().slice(0, 12), price: round2(typed(p[i])) });
   }
   return out.slice(0, 40);
 }
