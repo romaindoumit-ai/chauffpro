@@ -148,6 +148,17 @@ function migrate(db) {
   addColumns(db, 'accounts', { last_call_digest: 'TEXT', inbound_token: 'TEXT' });
   // Devis reçus par e-mail (copie cachée ou transfert) : chaque e-mail n'est traité qu'une fois.
   db.exec(`CREATE TABLE IF NOT EXISTS inbound_emails (message_id TEXT PRIMARY KEY, account_id INTEGER, lead_id INTEGER, created_at TEXT DEFAULT (datetime('now')))`);
+  // Double connexion de l'administrateur (code à 6 chiffres) : `mfa` = connexion ouverte avec ce code.
+  addColumns(db, 'accounts', { totp_secret: 'TEXT', totp_enabled_at: 'TEXT', totp_last: 'INTEGER DEFAULT 0', totp_recovery: 'TEXT' });
+  addColumns(db, 'sessions', { mfa: 'INTEGER DEFAULT 0' });
+  // Mois offert (jours d'essai Stripe ; vide = réglage général) ; date de résiliation, notée quel que soit l'écran qui résilie.
+  addColumns(db, 'accounts', { pioneer: 'INTEGER DEFAULT 0', trial_days: 'INTEGER', closed_at: 'TEXT', erased_at: 'TEXT' });
+  db.exec(`CREATE TRIGGER IF NOT EXISTS compte_resilie AFTER UPDATE OF billing_status, active ON accounts
+    WHEN NEW.billing_status='resilie' AND NEW.active=0 AND NEW.closed_at IS NULL
+    BEGIN UPDATE accounts SET closed_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=NEW.id; END;
+  CREATE TRIGGER IF NOT EXISTS compte_reactive AFTER UPDATE OF billing_status, active ON accounts
+    WHEN NEW.active=1 AND NEW.closed_at IS NOT NULL
+    BEGIN UPDATE accounts SET closed_at=NULL WHERE id=NEW.id; END;`);
   addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
 }
 

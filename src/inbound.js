@@ -52,6 +52,7 @@ function normalize(payload) {
     recipients: list(it.Recipients || it.recipients || it.envelope_to),
     subject: String(it.Subject || it.subject || '').slice(0, 300),
     text: String(it.RawTextBody || it.ExtractedMarkdownMessage || it.text || it.body || htmlToText(it.RawHtmlBody || it.html || '')).slice(0, 50000),
+    authResults: authHeader(it.Headers || it.headers),
     headers: JSON.stringify(it.Headers || it.headers || {}).slice(0, 20000),
     attachments: (it.Attachments || it.attachments || []).map((x) => ({
       name: String(x.Name || x.filename || x.name || 'devis').slice(0, 120),
@@ -62,6 +63,7 @@ function normalize(payload) {
     })),
   }));
 }
+const authHeader = (h) => { const k = Object.keys(h || {}).find((x) => x.toLowerCase() === 'authentication-results'); return k ? String([].concat(h[k]).join(' ')).slice(0, 5000) : ''; };
 const htmlToText = (h) => String(h).replace(/<(br|\/p|\/div|\/tr)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
 /** Pièce jointe téléchargée (Brevo garde les fichiers et donne un jeton de téléchargement). */
@@ -104,8 +106,20 @@ async function handle(db, mail, { ai = require('./ai') } = {}) {
   if (!account) return { ok: false, reason: 'compte inconnu' };
   const msgKey = mail.messageId || `${mail.from && mail.from.address}|${mail.subject}|${mail.text.length}`;
   if (db.prepare('SELECT 1 FROM inbound_emails WHERE message_id=?').get(msgKey)) return { ok: true, duplicate: true };
+  // Réservé tout de suite (un même e-mail peut arriver deux fois en même temps), libéré si le traitement échoue :
+  // l'artisan est alors prévenu et peut le renvoyer, au lieu de croire son devis relancé.
   db.prepare('INSERT INTO inbound_emails (message_id, account_id, created_at) VALUES (?,?,?)').run(msgKey, account.id, U.iso(new Date()));
+  try { return await register(db, account, mail, msgKey, ai); } catch (e) {
+    db.prepare('DELETE FROM inbound_emails WHERE message_id=?').run(msgKey);
+    E.notifyArtisan(db, account, null, 'Devis reçu par e-mail : non enregistré', `Votre e-mail « ${mail.subject || 'sans objet'} » est bien arrivé, mais Ouvrago n'a pas pu l'enregistrer : aucune relance n'est programmée.\nTransférez-le une nouvelle fois, ou ajoutez le devis dans Demandes › Devis fait ailleurs.`);
+    throw e;
+  }
+}
 
+/** L'e-mail prétend venir de l'artisan, mais le serveur de réception a constaté que l'expéditeur est falsifié. */
+const forged = (mail) => /dmarc=fail|spf=fail[\s\S]*dkim=(?:fail|none)|dkim=(?:fail|none)[\s\S]*spf=fail/i.test(mail.authResults || '');
+
+async function register(db, account, mail, msgKey, ai) {
   // Pièce jointe : le premier PDF, sinon la première photo.
   let file = null;
   const atts = mail.attachments.filter((x) => /pdf|jpe?g|png/i.test(`${x.type} ${x.name}`)).sort((x, y) => (/pdf/i.test(y.type + y.name) ? 1 : 0) - (/pdf/i.test(x.type + x.name) ? 1 : 0));
@@ -115,35 +129,65 @@ async function handle(db, mail, { ai = require('./ai') } = {}) {
       if (data && data.length <= QF.MAX_BYTES && QF.sniff(data)) { file = { name: att.name, data }; break; }
     } catch (e) { console.error('[e-mail entrant]', e.message); }
   }
-  const fromArtisan = !!mail.from && mail.from.address === String(account.email || '').toLowerCase();
+  const fromArtisan = !forged(mail) && !!mail.from && mail.from.address === String(account.email || '').toLowerCase();
   const client = findClient(mail, account);
   const read = await QR.extract({ db, account, ai, file, text: `${mail.subject}\n${mail.text}`, ignoreEmails: [mail.from && mail.from.address, `@${domain()}`] });
   const email = (client && client.address) || read.email || '';
   const phone = read.phone || '';
   const [first, ...rest] = String((client && client.name) || '').replace(/["']/g, '').split(/\s+/).filter(Boolean);
-  const lead = E.createLead(db, account, {
-    first_name: read.first_name || first || '', last_name: read.last_name || rest.join(' '), email, phone,
-    work_type: '', message: mail.subject ? `Devis reçu par e-mail : « ${mail.subject} »` : 'Devis reçu par e-mail', consent: 1,
-  }, { source: 'devis_externe', notify: false, confirm: false });
-  if (file) QF.save(db, account.id, lead.id, file);
-  db.prepare('UPDATE inbound_emails SET lead_id=? WHERE message_id=?').run(lead.id, msgKey);
-  const extra = {};
-  if (read.quote_amount) extra.quote_amount = read.quote_amount;
-  if (read.quote_ref) extra.quote_ref = String(read.quote_ref).slice(0, 30);
-  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || email || U.displayPhone(phone) || 'Client';
-  const what = `${extra.quote_ref ? `devis ${extra.quote_ref}` : 'devis'}${extra.quote_amount ? ` de ${U.euros(extra.quote_amount)}` : ''}`;
-  const missing = [!extra.quote_amount && 'le montant', !email && !phone && "l'e-mail ou le mobile du client"].filter(Boolean);
-  if ((email || U.isMobile(phone || '')) && fromArtisan) {
-    E.setStatus(db, account, lead.id, 'devis_envoye', extra);
-    E.logEvent(db, account.id, lead.id, 'devis', `Devis reçu par e-mail (${client ? client.how : 'lecture du devis'})${file ? ', fichier joint' : ''} : relances programmées`);
-    E.notifyArtisan(db, account, lead.id, `Devis enregistré : ${who}`, `Votre ${what} pour ${who} a bien été reçu par e-mail. Les relances sont programmées et s'arrêtent dès que le client répond.${missing.length ? `\nÀ compléter sur la fiche : ${missing.join(' et ')}.` : '\nVérifiez le montant sur la fiche en un coup d\'œil.'}`);
-    return { ok: true, leadId: lead.id, status: 'devis_envoye' };
-  }
-  if (Object.keys(extra).length) E.updateLead(db, lead.id, extra);
-  const why = !fromArtisan ? `l'e-mail ne vient pas de votre adresse ${account.email}` : "l'e-mail ou le mobile du client n'a pas été trouvé";
-  E.logEvent(db, account.id, lead.id, 'alerte', `Devis reçu par e-mail, relances pas encore lancées : ${why}`);
-  E.notifyArtisan(db, account, lead.id, `Devis reçu par e-mail : à vérifier`, `Un ${what} est arrivé sur votre adresse de dépôt, mais ${why}.\nOuvrez la fiche, vérifiez les informations et cliquez sur « J'ai envoyé le devis, relancez le client ».`);
-  return { ok: true, leadId: lead.id, status: 'a_verifier' };
+  // Fiche, fichier et relances : tout est enregistré, ou rien.
+  const save = () => {
+    const lead = E.createLead(db, account, {
+      first_name: read.first_name || first || '', last_name: read.last_name || rest.join(' '), email, phone,
+      work_type: '', message: mail.subject ? `Devis reçu par e-mail : « ${mail.subject} »` : 'Devis reçu par e-mail', consent: 1,
+    }, { source: 'devis_externe', notify: false, confirm: false });
+    if (file) QF.save(db, account.id, lead.id, file);
+    db.prepare('UPDATE inbound_emails SET lead_id=? WHERE message_id=?').run(lead.id, msgKey);
+    const extra = {};
+    if (read.quote_amount) extra.quote_amount = read.quote_amount;
+    if (read.quote_ref) extra.quote_ref = String(read.quote_ref).slice(0, 30);
+    const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || email || U.displayPhone(phone) || 'Client';
+    const what = `${extra.quote_ref ? `devis ${extra.quote_ref}` : 'devis'}${extra.quote_amount ? ` de ${U.euros(extra.quote_amount)}` : ''}`;
+    const missing = [!extra.quote_amount && 'le montant', !email && !phone && "l'e-mail ou le mobile du client"].filter(Boolean);
+    if ((email || U.isMobile(phone || '')) && fromArtisan) {
+      E.setStatus(db, account, lead.id, 'devis_envoye', extra);
+      E.logEvent(db, account.id, lead.id, 'devis', `Devis reçu par e-mail (${client ? client.how : 'lecture du devis'})${file ? ', fichier joint' : ''} : relances programmées`);
+      E.notifyArtisan(db, account, lead.id, `Devis enregistré : ${who}`, `Votre ${what} pour ${who} a bien été reçu par e-mail. Les relances sont programmées et s'arrêtent dès que le client répond.${missing.length ? `\nÀ compléter sur la fiche : ${missing.join(' et ')}.` : '\nVérifiez le montant sur la fiche en un coup d\'œil.'}`);
+      return { ok: true, leadId: lead.id, status: 'devis_envoye' };
+    }
+    if (Object.keys(extra).length) E.updateLead(db, lead.id, extra);
+    const why = !fromArtisan ? `l'e-mail ne vient pas de votre adresse ${account.email}` : "l'e-mail ou le mobile du client n'a pas été trouvé";
+    E.logEvent(db, account.id, lead.id, 'alerte', `Devis reçu par e-mail, relances pas encore lancées : ${why}`);
+    E.notifyArtisan(db, account, lead.id, `Devis reçu par e-mail : à vérifier`, `Un ${what} est arrivé sur votre adresse de dépôt, mais ${why}.\nOuvrez la fiche, vérifiez les informations et cliquez sur « J'ai envoyé le devis, relancez le client ».`);
+    return { ok: true, leadId: lead.id, status: 'a_verifier' };
+  };
+  db.exec('BEGIN');
+  try { const out = save(); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-module.exports = { enabled, domain, addressOf, normalize, handle, findClient, mailbox };
+// ---------- Branchement chez Brevo (bouton de /admin/systeme) ----------
+const MX = ['inbound1.sendinblue.com', 'inbound2.sendinblue.com'];
+/** Le sous-domaine de réception pointe-t-il bien vers Brevo ? */
+async function mxReady() {
+  try { const r = (await require('node:dns').promises.resolveMx(domain())).map((x) => x.exchange.toLowerCase().replace(/\.$/, '')); return MX.every((m) => r.includes(m)); } catch { return false; }
+}
+async function brevoApi(method, path, body) {
+  const r = await fetch(`https://api.brevo.com/v3${path}`, { method, signal: AbortSignal.timeout(10000), headers: { 'api-key': providers.brevoKey(), accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Brevo ${r.status} : ${j.message || 'refusé'}`);
+  return j;
+}
+/** Demande à Brevo d'envoyer ici les e-mails reçus. Déjà fait (même adresse, clé changée) : on met à jour. */
+async function connect() {
+  if (!enabled() || !process.env.BREVO_API_KEY || !process.env.INBOUND_KEY) throw new Error('réglages manquants dans Render (INBOUND_EMAIL_DOMAIN, BREVO_API_KEY, INBOUND_KEY)');
+  const base = `${E.BASE()}/webhooks/email-entrant`;
+  const hook = { type: 'inbound', events: ['inboundEmailProcessed'], domain: domain(), url: `${base}?key=${encodeURIComponent(process.env.INBOUND_KEY)}`, description: 'Devis reçus par e-mail (Ouvrago)' };
+  // Brevo répond 404 quand aucun webhook n'existe encore.
+  const list = await brevoApi('GET', '/webhooks?type=inbound').catch((e) => { if (/Brevo 404/.test(e.message)) return {}; throw e; });
+  const old = (list.webhooks || []).find((w) => String(w.url || '').split('?')[0] === base);
+  if (old) { await brevoApi('PUT', `/webhooks/${old.id}`, { url: hook.url, events: hook.events, domain: hook.domain, description: hook.description }); return 'mis à jour'; }
+  await brevoApi('POST', '/webhooks', hook);
+  return 'créé';
+}
+
+module.exports = { MX, mxReady, connect, enabled, domain, addressOf, normalize, handle, findClient, mailbox };
