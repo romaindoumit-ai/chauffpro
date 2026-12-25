@@ -4,6 +4,8 @@ const { mergeSettings, KINDS, STATUSES } = require('./defaults');
 const providers = require('./providers');
 const V = require('./visits');
 const I = require('./i18n');
+const C = require('./clients');
+const TR = require('./trades');
 
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const now = () => new Date();
@@ -110,7 +112,7 @@ function notifyArtisan(db, account, leadId, subject, text) {
 
 function getLead(db, id) { return db.prepare('SELECT * FROM leads WHERE id=?').get(id); }
 
-function createLead(db, account, data, { source = 'formulaire', notify = true, confirm = true } = {}) {
+function createLead(db, account, data, { source = 'formulaire', notify = true, confirm = true, clientId = null } = {}) {
   const phone = U.normalizePhone(data.phone, account.country);
   const email = (data.email || '').trim().toLowerCase();
   const r = db.prepare(`INSERT INTO leads (account_id, first_name, last_name, phone, email, address, postal_code, city, work_type, message, preferred_slot, source, status, consent, token, created_at, updated_at, lang)
@@ -118,6 +120,7 @@ function createLead(db, account, data, { source = 'formulaire', notify = true, c
     (data.address || '').trim(), (data.postal_code || '').trim(), (data.city || '').trim(), (data.work_type || '').trim(), (data.message || '').trim(),
     (data.preferred_slot || '').trim(), source, data.visit_at ? 'rdv' : data.status || 'nouveau', data.consent ? 1 : 0, U.token(), U.iso(now()), U.iso(now()), data.lang === 'nl' ? 'nl' : 'fr');
   if (data.visit_at) db.prepare('UPDATE leads SET visit_at=? WHERE id=?').run(data.visit_at, Number(r.lastInsertRowid));
+  C.link(db, getLead(db, Number(r.lastInsertRowid)), clientId); // déjà client ? ses projets sont reliés
   const lead = getLead(db, Number(r.lastInsertRowid));
   logEvent(db, account.id, lead.id, 'creation', `Demande reçue (${source})${lead.visit_at ? ` · visite réservée ${V.label(lead.visit_at, account)}` : ''}`);
   const s = settingsOf(account);
@@ -130,8 +133,9 @@ function createLead(db, account, data, { source = 'formulaire', notify = true, c
   }
   if (notify) {
     const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone) || lead.email;
+    const known = C.others(db, lead).length;
     notifyArtisan(db, account, lead.id, lead.visit_at ? `📅 Visite réservée : ${who}, ${V.label(lead.visit_at, account)}` : `Nouvelle demande : ${who}`,
-      `${lead.visit_at ? `Visite réservée : ${V.label(lead.visit_at, account)}\n` : ''}Nouvelle demande de ${who}${lead.city ? ' (' + lead.city + ')' : ''}.\nTravaux : ${lead.work_type || '-'}\nTél : ${U.displayPhone(lead.phone) || '-'}\nE-mail : ${lead.email || '-'}\n${lead.preferred_slot ? 'Disponibilités : ' + lead.preferred_slot + '\n' : ''}Message : ${lead.message || '-'}`);
+      `${lead.visit_at ? `Visite réservée : ${V.label(lead.visit_at, account)}\n` : ''}Nouvelle demande de ${who}${lead.city ? ' (' + lead.city + ')' : ''}.${known ? `\nDéjà client : ${known} autre${known > 1 ? 's' : ''} projet${known > 1 ? 's' : ''} dans Ouvrago.` : ''}\nTravaux : ${lead.work_type || '-'}\nTél : ${U.displayPhone(lead.phone) || '-'}\nE-mail : ${lead.email || '-'}\n${lead.preferred_slot ? 'Disponibilités : ' + lead.preferred_slot + '\n' : ''}Message : ${lead.message || '-'}`);
   }
   return lead;
 }
@@ -282,18 +286,25 @@ function jobLabel(lead, account, lang = 'fr') {
   return lang === 'nl' ? `${day} om ${p.h}u${p.min ? String(p.min).padStart(2, '0') : ''}${n > 1 ? ` (${n} dagen)` : ''}` : `${day} à ${p.h}h${p.min ? String(p.min).padStart(2, '0') : ''}${n > 1 ? ` (${n} jours)` : ''}`;
 }
 
-/** Rappel d'entretien N mois après le chantier (puis chaque année tant que le client ne se désinscrit pas). */
-function scheduleMaintenance(db, account, lead, from = now(), at = null) {
+/**
+ * Rappel d'entretien N mois après le chantier (puis chaque année tant que le client ne se désinscrit pas).
+ * Par défaut, seulement après des travaux qui s'entretiennent (chaudière, boiler, clim, ramonage…), pas après une peinture.
+ * `force` : l'artisan l'a demandé pour ce client (date du dernier passage ou du prochain entretien notée par lui).
+ */
+function scheduleMaintenance(db, account, lead, from = now(), at = null, { force = !!at } = {}) {
   const s = settingsOf(account).entretien;
   cancelPending(db, lead.id, 'entretien', 'replanifié');
   if (!s.enabled || !(Number(s.months) > 0)) return 0;
+  const toMaintain = TR.needsMaintenance(account, lead.work_type);
+  if (!force && s.scope !== 'tous' && !toMaintain) return 0;
+  const tplKey = toMaintain ? 'entretien' : 'suivi'; // « entretien de votre installation » n'a pas de sens après une peinture
   // Un seul rappel en attente par client : on annule ceux d'anciennes fiches du même client.
   const others = db.prepare(`SELECT id FROM leads WHERE account_id=? AND id<>? AND ((phone<>'' AND phone=?) OR (email<>'' AND email=?))`).all(account.id, lead.id, lead.phone || '-', lead.email || '-');
   for (const o of others) cancelPending(db, o.id, 'entretien', 'remplacé par un chantier plus récent');
   const when = at ? new Date(at) : addMonths(from, Number(s.months)); // date précise (prochain entretien noté sur l'attestation) ou N mois après
   let n = 0;
-  if (s.sms && schedule(db, account, lead, 'entretien', 'sms', when)) n++;
-  if (s.email && schedule(db, account, lead, 'entretien', 'email', when)) n++;
+  if (s.sms && schedule(db, account, lead, 'entretien', 'sms', when, { tplKey })) n++;
+  if (s.email && schedule(db, account, lead, 'entretien', 'email', when, { tplKey })) n++;
   return n;
 }
 function addMonths(d, n) { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + n); return x; }
@@ -615,7 +626,8 @@ async function processDue(db, at = now()) {
       const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(m.account_id);
       const lead = m.lead_id ? getLead(db, m.lead_id) : null;
       const cancel = (why) => db.prepare(`UPDATE messages SET status='annule', error=? WHERE id=?`).run(why, m.id);
-      if (!account || !account.active) { cancel('compte suspendu'); continue; }
+      // « compte » : e-mail d'Ouvrago à l'artisan (inscription bien reçue…), même si son compte n'est pas encore ouvert.
+      if (!account || (!account.active && m.kind !== 'compte')) { cancel('compte suspendu'); continue; }
       if (lead && m.kind !== 'notif' && isOptedOut(db, lead, m.channel)) { cancel('désinscrit'); continue; }
       if (lead && m.kind.startsWith('relance') && lead.status !== 'devis_envoye') { cancel('devis plus en attente'); continue; }
       if (lead && m.kind === 'avis_relance' && lead.review_clicked_at) { cancel('avis déjà cliqué'); continue; }
@@ -627,12 +639,12 @@ async function processDue(db, at = now()) {
       try {
         const res = account.is_demo ? { simulated: true } // un compte démo n'envoie jamais rien pour de vrai
           : m.channel === 'sms' ? await providers.sendSms(account, m.to_addr, m.body, { marketing: /^(relance|avis|entretien)/.test(m.kind) })
-          : await providers.sendEmail(account, { to: m.to_addr, subject: m.subject, html: m.html || `<pre>${U.esc(m.body)}</pre>`, text: m.body });
+          : await providers.sendEmail(m.kind === 'compte' ? require('./accountmail').sender(db) : account, { to: m.to_addr, subject: m.subject, html: m.html || `<pre>${U.esc(m.body)}</pre>`, text: m.body });
         db.prepare('UPDATE messages SET status=?, sent_at=?, provider_id=? WHERE id=?').run(res.simulated ? 'simule' : 'envoye', U.iso(at), res.id || null, m.id);
         if (lead && m.kind !== 'notif') logEvent(db, account.id, lead.id, 'message', `${KINDS[m.kind] || m.kind} (${m.channel === 'sms' ? 'SMS' : 'e-mail'})${res.simulated ? ' [simulation]' : ''}`);
         n++;
         // Rappel d'entretien envoyé : on programme celui de l'année suivante (une fois par client).
-        if (lead && m.kind === 'entretien' && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).get(lead.id)) scheduleMaintenance(db, account, getLead(db, lead.id), at);
+        if (lead && m.kind === 'entretien' && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).get(lead.id)) scheduleMaintenance(db, account, getLead(db, lead.id), at, null, { force: true });
       } catch (e) {
         // Panne passagère (réseau, fournisseur surchargé) : nouvel essai dans 2 puis 10 minutes, avant de déclarer l'échec.
         const tries = (m.attempts || 0) + 1;

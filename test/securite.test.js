@@ -186,10 +186,11 @@ test('liens externes : agenda en ligne en https seulement ; notifications vers l
   const { pw } = await s.newArtisan('Chauffage Dubois', 'dubois@test.be');
   const c = s.client();
   await c.login('dubois@test.be', pw, '10.6.0.1');
-  const settings = (await c.req('/app/reglages')).text;
+  const settings = (await c.req('/app/reglages/site')).text;
   assert.match(settings, /name="booking_url"/);
-  let r = await c.req('/app/reglages', { method: 'POST', form: { company_name: 'Chauffage Dubois', email: 'dubois@test.be', booking_url: 'javascript:alert(1)' }, headers: { origin: s.base } });
-  assert.match(decodeURIComponent(r.location), /https:\/\//);
+  let r = await c.req('/app/reglages/site', { method: 'POST', form: { booking_url: 'javascript:alert(1)' }, headers: { origin: s.base } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /commencer par https:\/\//);
   s.db.prepare("UPDATE accounts SET booking_url='javascript:alert(1)' WHERE email='dubois@test.be'").run();
   r = await s.client().req('/rdv/chauffage-dubois');
   assert.equal(r.status, 200, 'pas de redirection vers un lien piégé');

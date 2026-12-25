@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
   appel: { enabled: true },
   // Créneaux de visite proposés dans le formulaire (jours : lun mar mer jeu ven sam dim)
   visites: { enabled: true, days: ['lun', 'mar', 'mer', 'jeu', 'ven'], slots: '8h-10h, 10h-12h, 13h-15h, 15h-17h', per_slot: 1, min_hours: 18, horizon_days: 14, closed_from: '', closed_to: '' },
-  entretien: { enabled: true, months: 12, sms: true, email: true }, // rappel d'entretien après « Chantier terminé »
+  entretien: { enabled: true, months: 12, sms: true, email: true, scope: 'installations' }, // scope : installations (chaudière, boiler, clim, ramonage…) ou tous (tous les chantiers) ; // rappel d'entretien après « Chantier terminé »
   confirmation: { enabled: true, sms: true, email: true },
   notif: { email: true, sms: false },
   rapport: { enabled: true },
@@ -53,7 +53,11 @@ const DEFAULT_SETTINGS = {
 
     entretien_sms: "Bonjour {prenom}, c'est {artisan} de {entreprise}. C'est le moment de prévoir l'entretien de votre installation ({travaux}). Choisissez un créneau ici : {lien_rdv} ou appelez le {tel}.",
     entretien_email_subject: "C'est le moment de l'entretien de votre installation",
-    entretien_email: "Bonjour {prenom},\n\nVotre installation ({travaux}) arrive à la date de son entretien.\nUn entretien régulier garde votre installation sûre et économe, et il est souvent exigé par la garantie et par la réglementation.\n\nChoisissez simplement un jour et un créneau avec le bouton ci-dessous, nous vous confirmons le passage.\n\nÀ bientôt,\n{artisan}\n{entreprise} · {tel}",
+    entretien_email: "Bonjour {prenom},\n\nVotre installation ({travaux}) arrive à la date de son entretien.\nUn entretien régulier garde votre installation sûre et économe, et il peut être exigé par la garantie ou par la réglementation.\n\nChoisissez simplement un jour et un créneau avec le bouton ci-dessous, nous vous confirmons le passage.\n\nÀ bientôt,\n{artisan}\n{entreprise} · {tel}",
+
+    suivi_sms: "Bonjour {prenom}, c'est {artisan} de {entreprise}. Nous avons travaillé chez vous ({travaux}). Un contrôle, une retouche ou un nouveau projet ? Choisissez un créneau ici : {lien_rdv} ou appelez le {tel}.",
+    suivi_email_subject: "Des nouvelles de vos travaux ?",
+    suivi_email: "Bonjour {prenom},\n\nNous avons travaillé chez vous ({travaux}) et nous voulions prendre des nouvelles. Tout va bien ?\n\nSi vous souhaitez un contrôle, une retouche, ou si vous avez un nouveau projet, choisissez un jour et un créneau avec le bouton ci-dessous.\n\nÀ bientôt,\n{artisan}\n{entreprise} · {tel}",
 
     appel_sms: "Bonjour, c'est {entreprise}. Désolé, je suis en intervention et n'ai pas pu décrocher. Indiquez votre besoin et vos disponibilités ici, je vous rappelle vite : {lien_rdv}",
     appel_vocal: "Bonjour, vous êtes bien chez {entreprise}. Nous sommes en intervention. Vous allez recevoir un SMS pour prendre rendez-vous. Merci et à très vite.",
@@ -62,6 +66,9 @@ const DEFAULT_SETTINGS = {
 
 // Messages aux clients néerlandophones (mêmes variables). Modifiables dans Réglages.
 DEFAULT_SETTINGS.templates_nl = {
+  suivi_sms: 'Beste {prenom}, {artisan} van {entreprise} hier. We hebben bij u gewerkt ({travaux}). Een controle, een kleine aanpassing of een nieuw project? Kies hier een tijdslot: {lien_rdv} of bel {tel}.',
+  suivi_email_subject: 'Alles in orde met uw werken?',
+  suivi_email: 'Beste {prenom},\n\nWe hebben bij u gewerkt ({travaux}) en horen graag of alles in orde is.\n\nWenst u een controle of een kleine aanpassing, of heeft u een nieuw project? Kies een dag en een tijdslot via de knop hieronder.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
   devis_sms: 'Beste {prenom}, hier is uw offerte {ref} van {entreprise} ({travaux}{montant_txt}). Bekijk en aanvaard ze met 1 klik: {lien}',
   devis_email_subject: 'Uw offerte van {entreprise} {ref}',
   devis_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. Hier is onze offerte {ref} voor {travaux}{montant_txt}.\n\nU kunt ze in detail bekijken en met één klik aanvaarden via de knop hieronder. Een vraag? Bel me of antwoord gewoon op dit bericht.\n\nMet vriendelijke groeten,\n{artisan}\n{entreprise} · {tel}',
@@ -93,7 +100,7 @@ DEFAULT_SETTINGS.templates_nl = {
   attestation_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. Via de knop hieronder vindt u uw onderhoudsattest. Bewaar het goed: uw verzekeraar of een controleur kan erom vragen.\n\nWe nemen contact met u op vóór het volgende onderhoud.\n\nMet vriendelijke groeten,\n{artisan}\n{entreprise} · {tel}',
   entretien_sms: 'Beste {prenom}, {artisan} van {entreprise} hier. Het is tijd voor het onderhoud van uw installatie ({travaux}). Kies hier een tijdslot: {lien_rdv} of bel {tel}.',
   entretien_email_subject: 'Tijd voor het onderhoud van uw installatie',
-  entretien_email: 'Beste {prenom},\n\nUw installatie ({travaux}) is aan haar onderhoud toe.\nEen regelmatig onderhoud houdt uw installatie veilig en zuinig, en is vaak verplicht voor de garantie en door de regelgeving.\n\nKies gewoon een dag en een tijdslot met de knop hieronder, wij bevestigen het bezoek.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
+  entretien_email: 'Beste {prenom},\n\nUw installatie ({travaux}) is aan haar onderhoud toe.\nEen regelmatig onderhoud houdt uw installatie veilig en zuinig, en kan verplicht zijn voor de garantie of door de regelgeving.\n\nKies gewoon een dag en een tijdslot met de knop hieronder, wij bevestigen het bezoek.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
 };
 
 // Anciens textes de demande d'avis (« si vous êtes satisfait… ») : contraires aux règles de Google, remplacés
@@ -130,7 +137,7 @@ const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'A
 
 const KINDS = {
   confirmation: 'Accusé de réception', devis: 'Envoi du devis', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
-  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', rapport: 'Bilan mensuel', a_appeler: "Devis à appeler aujourd'hui",
+  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', compte: 'Votre compte Ouvrago', rapport: 'Bilan mensuel', a_appeler: "Devis à appeler aujourd'hui",
 };
 
 /** Réglages de l'artisan. `trade` (métier) fixe le délai du rappel d'entretien par défaut. */

@@ -8,6 +8,8 @@ function openDb(file) {
   if (target !== ':memory:') fs.mkdirSync(path.dirname(target), { recursive: true });
   const db = new DatabaseSync(target);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  // fold('Éric Dupont') = 'eric dupont' : recherche sans accents ni majuscules.
+  db.function('fold', { deterministic: true }, require('./clients').fold);
   migrate(db);
   return db;
 }
@@ -140,6 +142,14 @@ function migrate(db) {
   addColumns(db, 'accounts', { last_call_digest: 'TEXT', inbound_token: 'TEXT' });
   // Devis reçus par e-mail (copie cachée ou transfert) : chaque e-mail n'est traité qu'une fois.
   db.exec(`CREATE TABLE IF NOT EXISTS inbound_emails (message_id TEXT PRIMARY KEY, account_id INTEGER, lead_id INTEGER, created_at TEXT DEFAULT (datetime('now')))`);
+  // Mot de passe oublié : on ne garde que l'empreinte du lien envoyé (valable 1 heure, une seule fois).
+  db.exec(`CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)`);
+  // Démarrage guidé masqué par l'artisan ; résiliation demandée depuis la page Abonnement (date de fin AAAA-MM-JJ).
+  addColumns(db, 'accounts', { onboarding_hidden: 'INTEGER DEFAULT 0', cancel_requested_at: 'TEXT', cancel_on: 'TEXT' });
+  // Un client, plusieurs projets : toutes les fiches d'un même client portent le même client_id (voir clients.js).
+  addColumns(db, 'leads', { client_id: 'INTEGER', client_split: 'INTEGER DEFAULT 0' });
+  db.exec('CREATE INDEX IF NOT EXISTS idx_leads_client ON leads(account_id, client_id)');
+  require('./clients').backfill(db);
   addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
 }
 

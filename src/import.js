@@ -371,7 +371,7 @@ function runImport(db, account, batch, selected, { reminders = false } = {}) {
         let at = null;
         if (due <= now) { at = new Date(now.getTime() + (1 + (lateIdx++ % 30)) * 86400000); res.late++; }
         if (p.status === 'doublon') E.updateLead(db, leadId, { consent: 1 });
-        if (E.scheduleMaintenance(db, account, E.getLead(db, leadId), last, at)) res.reminders++;
+        if (E.scheduleMaintenance(db, account, E.getLead(db, leadId), last, at, { force: true })) res.reminders++;
       }
     }
     db.exec('COMMIT');
