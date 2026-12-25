@@ -86,7 +86,7 @@ function appLayout(req, title, body, active = '') {
   const flash = req.query.ok ? `<div class="flash">${esc(req.query.ok)}</div>` : req.query.err ? `<div class="flash err">${esc(req.query.err)}</div>` : '';
   const tab = ([h, l, k, ic, n]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${icon(ic)}${l}${n ? `<i>${n}</i>` : ''}</a>`;
   const inMore = !inTabs.has(active);
-  return `${head(`${title} · ${APP_NAME()}`, null, { app: true, fondateur: F && (active === 'admin' ? '#ff6b2c' : '#24060f') })}<body${F ? ` class="fd${active === 'admin' ? ' fd-home' : ''}"` : ''}><div class="shell"><nav class="side" aria-label="Menu">
+  return `${head(`${title} · ${APP_NAME()}`, null, { app: true, fondateur: F && '#0c0d0f' })}<body${F ? ` class="fd${active === 'admin' ? ' fd-home' : ''}"` : ''}><div class="shell"><nav class="side" aria-label="Menu">
 <div class="brand"><span class="mark">${MARK}</span>${esc(APP_NAME())}</div>
 <div class="company">${F ? `<span class="ico">${icon('grid')}</span><div><strong>Espace fondateur</strong><small>Vos clients à vous</small></div>` : `<span class="ico">${icon(TRADE_ICON[tk] || 'tool')}</span><div><strong>${esc(a.company_name)}</strong><small>${esc(TR.tradeLabel(a))}${a.city ? ` · ${esc(a.city)}` : ''}</small></div>`}</div>
 ${M.main.map(link).join('')}<div class="navlbl">Configuration</div>${M.conf.map(link).join('')}
@@ -97,7 +97,7 @@ ${M.main.map(link).join('')}<div class="navlbl">Configuration</div>${M.conf.map(
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
 <nav class="tabbar" aria-label="Navigation">${M.tabs.map(tab).join('')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
 <div class="more-menu">${[...M.main.filter((x) => F ? !inTabs.has(x[2]) : main.indexOf(x) > 1), ...M.conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
-<script src="/app.js?v=7" defer></script></body></html>`;
+<script src="/app.js?v=7" defer></script>${F ? '<script src="/fondateur.js?v=1" defer></script>' : ''}</body></html>`;
 }
 
 /** Date lisible : « aujourd'hui 8:12 », « hier 18:05 », « demain 9:00 », « jeu. 3 déc. ». */

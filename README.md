@@ -22,7 +22,7 @@ Une seule application web, avec un compte par artisan. Elle regroupe tout ce que
 | **Mini-site vitrine** | Un site prêt à l'emploi (`/s/nom-artisan`) avec le formulaire intégré | Un site propre, mobile, avec un bouton d'appel |
 | **Bilan mensuel** | Envoyé automatiquement le 1er du mois : demandes, devis relancés, devis signés, chiffre d'affaires signé après relance, avis | – |
 
-**Votre espace fondateur** (`/admin`, réservé à votre compte, avec son propre style dans `public/fondateur.css`) s'ouvre dès la connexion : « Bonjour patron », une fenêtre allumée par client actif, vos revenus. **Mes clients** donne l'état de chacun (tout va bien, démarre, à appeler) ; **Artisans intéressés** réunit les demandes de rappel, les inscriptions en attente et les démos préparées. Les règles sont dans `src/fondateur.js`.
+**Votre espace fondateur** (`/admin`, réservé à votre compte, avec son propre style dans `public/fondateur.css`) s'ouvre dès la connexion : « Bonjour patron », la courbe du revenu mensuel, vos clients avec leur activité, les artisans intéressés. **Mes clients** donne l'état de chacun (tout va bien, démarre, à appeler) ; **Artisans intéressés** réunit les demandes de rappel, les inscriptions en attente et les démos préparées. Les règles sont dans `src/fondateur.js`.
 
 Côté **administration**, c'est vous : vous créez les comptes artisans, vous pouvez ouvrir n'importe quel compte pour le configurer à leur place, et vous voyez votre revenu mensuel récurrent.
 

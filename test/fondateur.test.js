@@ -40,7 +40,7 @@ test('le fondateur arrive dans son espace, même depuis l\'appli installée ; l\
   assert.equal((await s.admin()).location, '/admin');
   assert.equal((await s.req('/app?source=appli')).location, '/admin');
   const home = (await s.req('/admin')).text;
-  assert.match(home, /<h1>Bonjour patron<\/h1>/); assert.match(home, /fondateur\.css/); assert.match(home, /1 client, 1 fenêtre allumée/);
+  assert.match(home, /<h1>Bonjour patron<\/h1>/); assert.match(home, /fondateur\.css/); assert.match(home, /class="now">49\s€/);
   assert.doesNotMatch(home, /Demandes & devis/);
   for (const p of ['/admin/clients', '/admin/interesses', '/admin/demos', '/admin/rappels', '/admin/systeme', '/app/reglages', '/app/messages', '/app/appli']) assert.equal((await s.req(p)).status, 200, p);
   await s.req('/connexion', { email: 'martin@test.be', password: 'motdepasse1' });
@@ -65,6 +65,17 @@ test('état d\'un client : démarre, à appeler, tout va bien', () => {
   assert.equal(key(silent), 'bien');
   assert.equal(key({ ...ok, cancel_requested_at: ago(1) }), 'appeler');
   assert.equal(key({ ...ok, active: 0 }), undefined);
+});
+
+test('courbe du revenu : monte à l\'activation, descend à la résiliation, finit au revenu du jour', () => {
+  const db = openDb(':memory:');
+  assert.deepEqual([...new Set(F.revenueSeries(db).values)], [0]);
+  client(db, 'Un', { activated_at: ago(40) }); client(db, 'Deux', { activated_at: ago(10), monthly_price: 60 });
+  client(db, 'Parti', { activated_at: ago(35), active: 0, billing_status: 'resilie', closed_at: ago(5) });
+  client(db, 'En attente', { active: 0, billing_status: 'a_valider' });
+  const { start, values } = F.revenueSeries(db), at = (d) => values[values.length - 1 - d];
+  assert.deepEqual([at(41), at(40), at(35), at(10), at(5), at(0)], [0, 49, 98, 158, 109, 109]);
+  assert.equal(start, new Date(U.addDays(new Date(), -41)).toLocaleDateString('fr-CA', { timeZone: 'Europe/Brussels' }));
 });
 
 test('artisans intéressés : un seul par artisan, à l\'étape la plus urgente, et plus rien une fois client', async (t) => {

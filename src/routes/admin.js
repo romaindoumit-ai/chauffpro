@@ -3,7 +3,7 @@ const express = require('express');
 const U = require('../util');
 const E = require('../engine');
 const DL = require('../delivery');
-const { appLayout, pageHead, icon, when, initials } = require('../views');
+const { appLayout, pageHead, icon, when } = require('../views');
 const { createSession } = require('../auth');
 const B = require('../billing');
 const M = require('../accountmail');
@@ -59,6 +59,11 @@ module.exports = (db) => {
   const waHref = (phone) => (phone && U.isMobile(phone) ? `https://wa.me/${phone.replace(/\D/g, '')}` : '');
   const contactBtns = (phone) => `${phone ? `<a class="btn sm sec" href="tel:${U.esc(phone)}">${icon('phone')}Appeler</a>` : ''}${waHref(phone) ? `<a class="btn sm sec" href="${waHref(phone)}" target="_blank" rel="noopener">${icon('msg')}WhatsApp</a>` : ''}`;
   const healthBadge = (h) => (h ? `<span class="badge ${h.cls}">${h.label}</span>` : '');
+  /** Petite courbe d'activité : verte si les 4 dernières semaines font au moins aussi bien que les 4 d'avant, rouge sinon, grise sans activité. */
+  function spark(w) {
+    const sum = (l) => l.reduce((s, x) => s + x, 0), max = Math.max(...w, 1), recent = sum(w.slice(-4)), before = sum(w.slice(-8, -4));
+    return `<svg class="spark${!sum(w) ? '' : recent >= before && recent ? ' up' : ' down'}" viewBox="0 0 110 30" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${w.map((x, i) => `${i ? 'L' : 'M'}${i * 10} ${(28 - (x / max) * 26).toFixed(1)}`).join('')}"/></svg>`;
+  }
   const HEALTH_ORDER = { appeler: 0, demarre: 1, bien: 2 };
   const CSS = `<style>.fd-list .who b,.fd-list .who small{white-space:normal}.fd-list li{flex-wrap:wrap}.fd-list .who{flex:1 1 220px}.fd-list .acts form{margin:0}.bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:190px;margin-top:14px}.bar{display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}.bs{flex:1;width:100%;max-width:34px;display:flex;flex-direction:column-reverse;justify-content:flex-start;background:var(--surface-2);border-radius:5px;overflow:hidden}.bs i{display:block;width:100%}.bv{font-size:10.5px;color:var(--mut);height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}.bl{font-size:11px;color:var(--mut);margin-top:4px}i.lg{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 8px}@media (max-width:640px){.fd-list li>.acts{width:100%}.bv{display:none}.bars{gap:3px;height:150px}table.clients tr:first-child{display:none}table.clients tr{display:block;padding:10px 0;border-bottom:1px solid var(--line-2)}table.clients td{display:block;border:0;padding:3px 14px}table.clients td>.acts{justify-content:flex-start!important;margin-top:6px}}</style>`;
 
@@ -94,8 +99,8 @@ module.exports = (db) => {
     const months = []; for (let i = 11; i >= 0; i--) { const d = new Date(`${ym}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - i); months.push(d.toISOString().slice(0, 7)); }
     const perMonth = months.map((m) => { const ps = pay.filter((p) => p.paid_on.startsWith(m)); return { m, sub: ps.filter((p) => p.kind !== 'mise_en_place').reduce((s, p) => s + p.amount_cents, 0), setup: ps.filter((p) => p.kind === 'mise_en_place').reduce((s, p) => s + p.amount_cents, 0) }; });
     const max = Math.max(1, ...perMonth.map((x) => x.sub + x.setup));
-    const chart = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Argent encaissé, 12 derniers mois</h2><span class="small muted"><i class="lg" style="background:var(--primary)"></i> Abonnements <i class="lg" style="background:var(--warn)"></i> Mises en place</span></div>
-<div class="bars" role="img" aria-label="Encaissé par mois">${perMonth.map((x) => { const t = x.sub + x.setup; const [y, m] = x.m.split('-'); return `<div class="bar" title="${MONTHS[+m - 1]} ${y} : ${eur(t)}"><span class="bv">${t ? eur(t) : ''}</span><div class="bs"><i style="height:${(x.setup / max) * 100}%;background:var(--warn)"></i><i style="height:${(x.sub / max) * 100}%;background:var(--primary)"></i></div><span class="bl">${MONTHS[+m - 1]}</span></div>`; }).join('')}</div></div>`;
+    const chart = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Argent encaissé, 12 derniers mois</h2><span class="small muted"><i class="lg" style="background:var(--up)"></i> Abonnements <i class="lg" style="background:var(--faint)"></i> Mises en place</span></div>
+<div class="bars" role="img" aria-label="Encaissé par mois">${perMonth.map((x) => { const t = x.sub + x.setup; const [y, m] = x.m.split('-'); return `<div class="bar" title="${MONTHS[+m - 1]} ${y} : ${eur(t)}"><span class="bv">${t ? eur(t) : ''}</span><div class="bs"><i style="height:${(x.setup / max) * 100}%;background:var(--faint)"></i><i style="height:${(x.sub / max) * 100}%;background:var(--up)"></i></div><span class="bl">${MONTHS[+m - 1]}</span></div>`; }).join('')}</div></div>`;
     // Messages du mois et échecs
     const [mf, mt] = E.monthRange(E.currentMonth());
     const sent = db.prepare(`SELECT channel, COUNT(*) n FROM messages WHERE status IN ('envoye','simule') AND sent_at>=? AND sent_at<? AND kind<>'notif' AND account_id NOT IN (SELECT id FROM accounts WHERE is_demo<>0) GROUP BY channel`).all(U.iso(mf), U.iso(mt));
@@ -108,27 +113,21 @@ module.exports = (db) => {
     ];
     const cred = takeCred(req.query.identifiants);
     const pw = cred ? `<div class="flash">Identifiants à transmettre à l'artisan : <b>${U.esc(cred.email)}</b> / mot de passe <b>${U.esc(cred.pw)}</b> · connexion sur ${E.BASE()}/connexion<br><span class="small">Affiché une seule fois : notez-le maintenant. L'artisan pourra le changer dans Réglages.</span></div>` : '';
-    const k = (lab, val, foot) => `<div class="k"><div class="lab">${lab}</div><div class="val">${val}</div><div class="foot">${foot}</div></div>`;
     const todayFr = new Date().toLocaleDateString('fr-BE', { ...TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const clientRows = states.slice(0, 8).map(({ a, h }) => `<li class="click" data-href="/admin/comptes/${a.id}"><div class="who"><b><a href="/admin/comptes/${a.id}">${U.esc(a.company_name)}</a></b><small>${U.esc(h.why)}</small></div>${healthBadge(h)}<div class="acts">${h.key === 'appeler' ? contactBtns(a.phone) : ''}</div></li>`).join('');
-    // La façade : une fenêtre allumée par client actif (orange : à appeler), puis la prochaine à allumer.
-    const MAX_WIN = 20, lit = states.slice(0, states.length > MAX_WIN ? MAX_WIN - 1 : MAX_WIN);
-    const slots = Math.min(MAX_WIN, Math.max(10, Math.ceil((states.length + 1) / 5) * 5));
-    const windows = lit.map(({ a, h }, n) => `<a class="lit${h.key === 'appeler' ? ' call' : ''}" style="--n:${n}" href="/admin/comptes/${a.id}" title="${U.esc(a.company_name)}" aria-label="${U.esc(`${a.company_name} : ${h.label}`)}">${U.esc(initials(a.company_name))}</a>`);
-    if (states.length > lit.length) windows.push(`<a class="lit" style="--n:${lit.length}" href="/admin/clients">+${states.length - lit.length}</a>`);
-    else if (windows.length < slots) windows.push('<a class="next" href="/admin/clients#ajouter" aria-label="Ajouter un artisan">+</a>');
-    while (windows.length < slots) windows.push('<span class="off"></span>');
-    const cap = !states.length ? 'Une fenêtre s\'allume à chaque client. La première est à allumer.' : `${states.length} client${states.length > 1 ? 's' : ''}, ${states.length} fenêtre${states.length > 1 ? 's allumées' : ' allumée'}.${toCall ? ` En orange : à appeler (${toCall}).` : ''}`;
-    const hero = `<section class="fd-hero"><div class="txt"><p class="day">${U.esc(todayFr.replace(/^./, (c) => c.toUpperCase()))}</p><h1>Bonjour patron</h1><p class="sum"><b>${U.euros(mrr) || '0 €'}</b> <span>par mois, avec ${actifs.length} client${actifs.length > 1 ? 's' : ''} actif${actifs.length > 1 ? 's' : ''}</span></p></div>
-<div class="fd-house"><svg class="fd-gables" viewBox="0 0 500 92" aria-hidden="true"><path fill="currentColor" d="M0 92V62H14V46H30V30H46V14H62V4H82V14H98V30H114V46H130V62H144V74L236 18 328 74V52H342V20H352V4H372V20H382V52H398L449 20 500 52V92Z"/><path fill="#ffe08a" d="M64 40a8 8 0 0 1 16 0V54H64ZM228 48h16v18H228Z"/></svg><div class="fd-win">${windows.join('')}</div><p class="fd-cap">${cap}</p></div></section>`;
+    const clientRows = states.slice(0, 8).map(({ a, h }) => `<li><a class="r" href="/admin/comptes/${a.id}"><span><b>${U.esc(a.company_name)}</b><small>${U.esc(h.why)}</small></span>${spark(F.weekly(db, a))}<span class="v"><b>${a.monthly_price} €</b><small class="${h.key}">${h.label}</small></span></a></li>`).join('');
+    const curve = F.revenueSeries(db);
+    const cell = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
     const box = (title, href, lnk, body) => `<div class="card flush"><div class="ch"><h3>${title}</h3><a class="lnk" href="${href}">${lnk}</a></div>${body}</div>`;
-    res.send(appLayout(req, 'Espace fondateur', `${hero}${CSS}${pw}
-<div class="strip">${k('Encaissé ce mois-ci', eur(thisMonth) || '0 €', 'abonnements et mises en place')}${k('Encaissé au total', eur(total) || '0 €', 'depuis le début')}${k('Sur un an', U.euros(mrr * 12) || '0 €', 'au rythme actuel')}${k('Artisans intéressés', prospects.length, waiting.length ? `${waiting.length} attend${waiting.length > 1 ? 'ent' : ''} votre réponse` : 'personne n\'attend de réponse')}</div>
-<div class="minis"><span><b>${signups}</b> inscription${signups > 1 ? 's' : ''} ce mois-ci</span><span><b>${suspended}</b> suspendu${suspended > 1 ? 's' : ''} ou résilié${suspended > 1 ? 's' : ''}</span><span><b>${mails}</b> e-mail${mails > 1 ? 's' : ''} et <b>${sms}</b> SMS envoyés pour vos clients ce mois-ci</span></div>
+    res.send(appLayout(req, 'Espace fondateur', `<div class="fd-hi"><div><h1>Bonjour patron</h1><p>${U.esc(todayFr.replace(/^./, (c) => c.toUpperCase()))}</p></div><div class="acts"><a class="btn sec" href="/admin/demos">${icon('eye')}Préparer une démo</a><a class="btn" href="/admin/clients#ajouter">${icon('plus')}Ajouter un artisan</a></div></div>${pw}
+<div class="fd-desk"><section class="card fd-chart" aria-label="Revenu mensuel"><div class="hd"><div class="lab">Revenu mensuel</div><div class="now">${U.euros(mrr) || '0 €'}</div><div class="chg">${actifs.length ? '&nbsp;' : 'La courbe démarre avec votre premier client'}</div></div>
+<div class="fd-plot" data-debut="${curve.start}" data-serie="${U.esc(JSON.stringify(curve.values))}"></div>
+<div class="fd-rng" role="group" aria-label="Période">${[[30, '1 M'], [90, '3 M'], [365, '1 A'], [0, 'Tout']].map(([d, l]) => `<button type="button" data-j="${d}" aria-pressed="${d === 90}">${l}</button>`).join('')}</div></section>
+<div class="card flush fd-pos"><div class="ch"><h3>Mes clients</h3><a class="lnk" href="/admin/clients">Tous mes clients</a></div>${clientRows ? `<ul class="rows">${clientRows}</ul><div class="cb small muted">La petite courbe montre l'activité des 12 dernières semaines : demandes, devis et réponses.</div>` : `<div class="cb muted">Aucun client actif pour l'instant. Dès qu'un artisan s'inscrit et que vous validez son compte, il apparaît ici avec son état : tout va bien, démarre, ou à appeler.</div>`}</div></div>
 ${todo.length ? `<div class="banner"><b>À faire</b><ul style="margin:6px 0 0;padding-left:18px">${todo.join('')}</ul></div>` : ''}
-<div class="grid g2" style="align-items:start">${box('Mes clients', '/admin/clients', 'Tous mes clients', clientRows ? `<ul class="rows fd-list">${clientRows}</ul>` : `<div class="cb muted">Aucun client actif pour l'instant. Dès qu'un artisan s'inscrit et que vous validez son compte, il apparaît ici avec son état : tout va bien, démarre, ou à appeler.</div>`)}
-${box('Artisans intéressés', '/admin/interesses', 'Voir tout', prospects.length ? `<ul class="rows fd-list">${prospects.slice(0, 6).map((p) => prospectRow(p, '/admin', true)).join('')}</ul>` : `<div class="cb muted">Personne pour l'instant. Les demandes « Rappelez-moi », les inscriptions et les démos préparées à leur nom arrivent ici.</div>`)}</div>
-${total ? `<div style="margin-top:16px">${chart}</div>` : ''}`, 'admin'));
+<div class="fd-cells">${cell('Clients actifs', actifs.length)}${cell('À appeler', toCall)}${cell('Encaissé ce mois-ci', eur(thisMonth) || '0 €')}${cell('Encaissé au total', eur(total) || '0 €')}${cell('Sur un an, au rythme actuel', U.euros(mrr * 12) || '0 €')}</div>
+<div class="card flush"><div class="ch"><h3>Artisans intéressés</h3><a class="lnk" href="/admin/interesses">${waiting.length ? `${waiting.length} attend${waiting.length > 1 ? 'ent' : ''} votre réponse` : 'Voir tout'}</a></div>${prospects.length ? `<ul class="rows fd-list">${prospects.slice(0, 6).map((p) => prospectRow(p, '/admin', true)).join('')}</ul>` : `<div class="cb muted">Personne pour l'instant. Les demandes « Rappelez-moi », les inscriptions et vos démos arrivent ici.</div>`}</div>
+${total ? `<div style="margin-top:14px">${chart}</div>` : ''}
+<div class="minis" style="margin-top:14px"><span><b>${signups}</b> inscription${signups > 1 ? 's' : ''} ce mois-ci</span><span><b>${suspended}</b> suspendu${suspended > 1 ? 's' : ''} ou résilié${suspended > 1 ? 's' : ''}</span><span><b>${mails}</b> e-mail${mails > 1 ? 's' : ''} et <b>${sms}</b> SMS envoyés pour vos clients ce mois-ci</span></div>${CSS}`, 'admin'));
   });
 
   // ---------- Mes clients ----------
@@ -148,7 +147,7 @@ ${total ? `<div style="margin-top:16px">${chart}</div>` : ''}`, 'admin'));
       const ps = paymentsOf(a.id), paid = ps.reduce((s, p) => s + p.amount_cents, 0), h = state.get(a.id);
       return `<tr class="click" data-href="/admin/comptes/${a.id}"><td><a href="/admin/comptes/${a.id}"><b>${U.esc(a.company_name)}</b></a> <span class="small muted">${U.esc(TR.tradeLabel(a))}</span><div class="small muted">${U.esc(a.owner_name || '')}${a.owner_name ? ' · ' : ''}${U.esc(a.email)}${a.phone ? ` · ${U.esc(U.displayPhone(a.phone))}` : ''}</div><div class="small muted">Inscrit le ${dateFr(a.created_at)}</div></td>
 <td>${h ? `${healthBadge(h)}<div class="small muted" style="margin-top:4px">${U.esc(h.why)}</div>` : statusBadge(a)}</td>
-<td class="small">${seen(F.lastSeen(db, a))}<div class="muted">30 j : ${st.demandes} demandes · ${st.devis} devis · ${st.signes} signés</div>${all.caOuvrago ? `<div>Signé grâce à Ouvrago : <b>${U.euros(all.caOuvrago)}</b></div>` : ''}</td>
+<td class="small">${spark(F.weekly(db, a))}${seen(F.lastSeen(db, a))}<div class="muted">30 j : ${st.demandes} demandes · ${st.devis} devis · ${st.signes} signés</div>${all.caOuvrago ? `<div>Signé grâce à Ouvrago : <b>${U.euros(all.caOuvrago)}</b></div>` : ''}</td>
 <td class="small"><b>${a.monthly_price} €/mois</b>${special(a) ? ' <span class="pill st-info">Prix spécial</span>' : ''} <span class="pill">${viaStripe(a) ? 'Stripe' : 'Hors Stripe'}</span><div style="margin-top:4px">${eur(paid) || '0 €'} encaissé</div><div style="margin-top:4px">${dueBadge(dueInfo(a, ps))}</div></td>
 <td><div class="acts" style="justify-content:flex-end">${h && h.key === 'appeler' ? contactBtns(a.phone) : ''}<form method="post" action="/admin/comptes/${a.id}/connexion"><button class="btn sm sec">Ouvrir son compte</button></form>${a.billing_status === 'a_valider' && !a.active ? `<form method="post" action="/admin/comptes/${a.id}/actif"><input type="hidden" name="back" value="/admin/clients"><button class="btn sm">Valider</button></form>` : ''}</div></td></tr>`;
     }).join('');

@@ -8,6 +8,7 @@ const { fold } = require('./clients');
 const SILENT_DAYS = 14;  // plus connecté depuis ce délai : à appeler
 const START_DAYS = 7;    // délai laissé à un nouveau client pour relancer son premier devis
 const FOLLOW_DAYS = 90;  // un artisan déjà rappelé reste visible ce temps-là, puis sort de la liste
+const MAX_DAYS = 1095;   // courbe du revenu : trois ans au plus
 
 const daysSince = (iso, now) => Math.floor((now - new Date(iso)) / 86400000);
 const plural = (n) => `${n} jour${n > 1 ? 's' : ''}`;
@@ -33,6 +34,29 @@ function health(db, a, now = new Date()) {
   if (silent >= SILENT_DAYS) return call(`Plus connecté depuis ${plural(silent)}`);
   if (!O.steps(db, a).find((s) => s.key === 'devis').done) return age < START_DAYS ? start('Pas encore de premier devis') : call(`Aucun devis envoyé depuis l'ouverture, il y a ${plural(age)}`);
   return { key: 'bien', label: 'Tout va bien', cls: 'st-ok', why: 'Connecté récemment, a déjà envoyé des devis' };
+}
+
+/**
+ * Revenu mensuel jour par jour, jusqu'à aujourd'hui : { start: 'AAAA-MM-JJ', values: [€, …] }.
+ * Un client compte de son activation à sa résiliation, à son prix actuel (les anciens prix ne sont pas gardés en base).
+ * Un compte suspendu sans date de résiliation n'est pas compté : on ne sait pas depuis quand.
+ */
+function revenueSeries(db, now = new Date()) {
+  const ymd = (v) => new Date(v).toLocaleDateString('fr-CA', { timeZone: 'Europe/Brussels' });
+  const idx = (day) => Math.round(Date.parse(`${day}T12:00:00Z`) / 86400000 - .5);
+  const last = idx(ymd(now));
+  const spans = clients(db).filter((a) => a.active || a.closed_at).map((a) => ({ from: Math.min(last, idx(ymd(a.activated_at || a.created_at))), to: a.active ? Infinity : idx(ymd(a.closed_at)), price: a.monthly_price || 0 }));
+  const first = Math.max(last - MAX_DAYS, Math.min(last - 30, ...spans.map((s) => s.from - 1)));
+  const values = Array.from({ length: last - first + 1 }, (_, k) => spans.reduce((s, c) => s + (first + k >= c.from && first + k < c.to ? c.price : 0), 0));
+  return { start: new Date((first + .5) * 86400000).toISOString().slice(0, 10), values };
+}
+
+/** Activité d'un client par semaine sur 12 semaines : demandes reçues, devis envoyés, réponses des clients. */
+function weekly(db, a, now = new Date()) {
+  const weeks = Array(12).fill(0);
+  for (const l of db.prepare("SELECT created_at, quote_sent_at, decided_at, source FROM leads WHERE account_id=? AND (created_at>? OR quote_sent_at>? OR decided_at>?)").all(a.id, ...Array(3).fill(U.iso(U.addDays(now, -84)))))
+    for (const at of [l.source === 'import' ? null : l.created_at, l.quote_sent_at, l.decided_at]) { const w = at ? Math.floor(daysSince(at, now) / 7) : -1; if (w >= 0 && w < 12) weeks[11 - w]++; }
+  return weeks;
 }
 
 const STAGES = {
@@ -75,4 +99,4 @@ function prospects(db, now = new Date()) {
 const waitingCount = (db) => prospects(db).filter((p) => STAGES[p.stage].rank < 2).length;
 const tradeLabel = (k) => (k && TR.TRADES[k] ? TR.TRADES[k].label : 'Métier non précisé');
 
-module.exports = { clients, isWaiting, lastSeen, health, prospects, waitingCount, tradeLabel, STAGES, SILENT_DAYS, START_DAYS };
+module.exports = { clients, isWaiting, lastSeen, health, revenueSeries, weekly, prospects, waitingCount, tradeLabel, STAGES, SILENT_DAYS, START_DAYS };
