@@ -9,8 +9,6 @@ const MAX_DEMOS = 300;
 
 // Contacts fictifs : numéros 0470 00 00 00 à 99 et adresses @example.com (domaine réservé, n'appartient à personne).
 // Dans les pages, un lien « Appeler » ou « WhatsApp » vers l'un de ces numéros ouvre /demo/contact au lieu de composer.
-const FICTIF = /^\+?324700000\d\d$/;
-const isFictif = (phone) => FICTIF.test(String(phone || ''));
 const FICTIF_HREF = /href="(tel:|sms:|https:\/\/wa\.me\/)\+?324700000\d\d[^"]*"( target="_blank")?/g;
 const neutralize = (html) => html.replace(FICTIF_HREF, (_, kind) => `href="/demo/contact?via=${kind === 'tel:' ? 'appel' : kind === 'sms:' ? 'sms' : 'whatsapp'}"`);
 
@@ -241,4 +239,4 @@ function purgeDemos(db, at = new Date(), hours = DEMO_TTL_HOURS) {
   return Number(db.prepare('DELETE FROM accounts WHERE is_demo=1 AND created_at<=?').run(U.iso(U.addHours(at, -hours))).changes);
 }
 
-module.exports = { isFictif, neutralize, tour, seedDemo, createDemoAccount, purgeDemos, DEMO_TTL_HOURS, LINK_DAYS, ensureDemoLinks, createDemoLink, getDemoLink, personalDemoAccount, linkOfAccount };
+module.exports = { neutralize, tour, seedDemo, createDemoAccount, purgeDemos, DEMO_TTL_HOURS, LINK_DAYS, ensureDemoLinks, createDemoLink, getDemoLink, personalDemoAccount, linkOfAccount };

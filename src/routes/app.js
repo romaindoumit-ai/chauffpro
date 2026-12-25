@@ -392,7 +392,7 @@ out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifie
       E.logEvent(db, a.id, l.id, 'avis', "Demande d'avis Google envoyée par WhatsApp");
     } else return res.redirect(`/app/demandes/${l.id}`);
     const text = encodeURIComponent(waText(a, E.getLead(db, l.id), key));
-    res.redirect(303, require('../demo').isFictif(digits) ? `/demo/contact?via=whatsapp&text=${text}` : `https://wa.me/${digits}?text=${text}`);
+    res.redirect(303, `https://wa.me/${digits}?text=${text}`);
   });
 
   // ---------- Avis Google ----------

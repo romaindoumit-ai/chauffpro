@@ -78,6 +78,7 @@ test('Démo : appeler ou écrire à un client fictif mène à une explication', 
   assert.match(home, /rappelez-moi\?de=demo/);
   const id = s.db.prepare("SELECT id FROM leads WHERE first_name='Sophie'").get().id;
   for (const page of [home, (await s.req(`/app/demandes/${id}`)).text]) assert.doesNotMatch(page, /(tel:|sms:|wa\.me\/)\+?324700000/);
+  assert.match((await s.req(`/app/demandes/${id}/whatsapp`, { type: 'relance' })).location, /^\/demo\/contact\?via=whatsapp&text=./);
   assert.match((await s.req('/demo/contact?via=whatsapp&text=<script>')).text, /fictif[\s\S]*&lt;script&gt;/);
   assert.equal((await s.req('/demo/avis-google')).status, 200);
 });

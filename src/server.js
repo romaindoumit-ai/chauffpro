@@ -45,6 +45,8 @@ function createApp(db) {
   app.use((req, res, next) => {
     const send = res.send.bind(res);
     res.send = (body) => send(typeof body === 'string' && body.includes('324700000') ? require('./demo').neutralize(body) : body);
+    const redirect = res.redirect.bind(res);
+    res.redirect = (...args) => redirect(...args.map((x) => (typeof x === 'string' ? x.replace(/^https:\/\/wa\.me\/324700000\d\d\?/, '/demo/contact?via=whatsapp&') : x)));
     next();
   });
 
