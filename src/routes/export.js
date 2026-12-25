@@ -29,7 +29,7 @@ function workbook(db, a) {
   for (const l of leads) {
     projets.push([l.id, C.idOf(l), name(l), l.work_type, (STATUSES[l.status] || { label: l.status }).label, d(l.created_at), SOURCES[l.source] || l.source, l.message, l.notes, dt(l.visit_at), l.quote_ref, l.quote_amount, d(l.quote_sent_at), d(l.decided_at), dt(l.job_at), d(l.completed_at), d(l.review_requested_at),
       [l.opt_out_sms && 'SMS', l.opt_out_email && 'e-mail'].filter(Boolean).join(', ')]);
-    for (const x of Q.parse(l)) lignes.push([l.id, l.quote_ref, name(l), x.desc, Number(x.qty) || 0, x.unit, Number(x.price) || 0, Number(x.vat ?? l.quote_vat ?? Q.defaultRate(a)) || 0]);
+    for (const x of Q.parse(l)) if (x.kind !== 'titre') lignes.push([l.id, l.quote_ref, name(l), x.kind === 'option' ? `${x.desc} (option)` : x.desc, Number(x.qty) || 0, x.unit, Number(x.price) || 0, Number(x.vat ?? l.quote_vat ?? Q.defaultRate(a)) || 0]);
   }
   const who = new Map(leads.map((l) => [l.id, name(l) || U.displayPhone(l.phone) || l.email]));
   const messages = [['Date', 'Client', 'N° projet', 'Message', 'Par', 'Adresse ou numéro', 'État', 'Texte']];

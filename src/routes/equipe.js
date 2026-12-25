@@ -5,11 +5,10 @@ const S = require('../security');
 const A = require('../auth');
 const M = require('../accountmail');
 const V = require('../visits');
-const Q = require('../quotes');
 const IM = require('../images');
 const { appLayout, publicLayout, pageHead, head, icon, fullName } = require('../views');
 
-const ROLES = { ouvrier: ['Ouvrier', 'Voit le planning et les chantiers : adresse, téléphone, photos, travaux. Aucun prix.'], associe: ['Associé', 'Voit et fait tout, sauf l\'abonnement, l\'e-mail de connexion et l\'équipe.'] };
+const ROLES = { ouvrier: ['Ouvrier', 'Voit le planning et les chantiers : adresse, téléphone, photos, travaux. Aucun prix.'], associe: ['Associé', 'Voit et fait tout, sauf l\'abonnement, l\'e-mail de connexion, l\'IBAN et l\'équipe.'] };
 const MAX = 10, INVITE_HOURS = 7 * 24, MIN = 10;
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -28,7 +27,7 @@ function gate(req, res, next) {
   if (!req.member) return next();
   if (req.member.role !== 'associe') return req.method === 'GET' ? res.redirect('/equipe') : res.status(403).send('Accès réservé au patron');
   const path = req.path.replace(/\/+$/, '');
-  if (OWNER_ONLY.test(path) || (/^\/reglages$/i.test(path) && req.method !== 'GET')) return res.redirect('/app?err=' + encodeURIComponent('Cette partie est réservée au titulaire du compte.'));
+  if (OWNER_ONLY.test(path) || (/^\/reglages(?:\/devis)?$/i.test(path) && req.method !== 'GET')) return res.redirect('/app?err=' + encodeURIComponent('Cette partie est réservée au titulaire du compte.'));
   next();
 }
 
@@ -126,7 +125,7 @@ function worker(db) {
   const one = (req) => rows(req.account).find((l) => String(l.id) === req.params.id);
   r.get('/:id', (req, res) => {
     const l = one(req); if (!l) return res.redirect('/equipe');
-    const lines = Q.parse(l), photos = IM.ofLead(db, l.id), addr = place(l);
+    const F = require('../facturation'), lines = F.agreedLines(F.agreed(db, req.account, l)), photos = IM.ofLead(db, l.id), addr = place(l);
     res.send(layout(req, 'Chantier', `<p><a href="/equipe">‹ Planning</a></p><h1>${fullName(l)}</h1><p>${U.esc(l.work_type || '')}</p>
 <div class="actions" style="margin-bottom:14px">${l.phone ? `<a class="btn" href="tel:${U.esc(l.phone)}">${icon('phone')}Appeler</a>` : ''}${addr ? `<a class="btn sec" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(addr)}">Itinéraire</a>` : ''}</div>
 <div class="card">${addr ? `<p><b>Adresse</b><br>${U.esc(addr)}</p>` : ''}${l.job_at ? `<p><b>Chantier</b><br>${U.esc(require('../engine').jobLabel(l, req.account))}</p>` : ''}${l.visit_at && !l.visit_pending ? `<p><b>Visite</b><br>${U.esc(V.label(l.visit_at, req.account))}</p>` : ''}

@@ -3,6 +3,7 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
+const QV = require('../quoteversions');
 const V = require('../visits');
 const TR = require('../trades');
 const CH = require('./chauffage');
@@ -25,6 +26,7 @@ const isUrl = (v) => /^https:\/\/[^\s<>"']+\.[^\s<>"']+$/i.test(v);
 
 // Noms des textes, tels que l'artisan les lit.
 const TEXT_LABEL = {
+  accord: 'Devis accepté : confirmation au client', acompte: "Demande d'acompte", retractation: 'Accusé de rétractation',
   relance_1: '1re relance du devis', relance_2: '2e relance du devis', relance_3: '3e et dernière relance', devis: 'Envoi du devis', confirmation: 'Demande bien reçue',
   avis: "Demande d'avis Google", avis_relance: "Rappel de la demande d'avis", visite: 'Visite confirmée', visite_attente: 'Visite demandée, à confirmer par vous', visite_refusee: 'Vous n\'êtes pas libre pour la visite', rappel_visite: 'Rappel la veille de la visite',
   intervention: 'Date du chantier confirmée', rappel_intervention: 'Rappel la veille du chantier', attestation: "Attestation d'entretien",
@@ -33,10 +35,10 @@ const TEXT_LABEL = {
 /** Textes regroupés par moment : { relance_1: ['relance_1_sms', 'relance_1_email_subject', …] } */
 function textGroups(templates) {
   const g = {};
-  for (const k of Object.keys(templates)) if (k !== 'appel_vocal') (g[k.replace(/_(sms|email|email_subject)$/, '')] ||= []).push(k);
+  for (const k of Object.keys(templates)) if (k !== 'appel_vocal') (g[k.replace(/_(sms|whatsapp|email|email_subject)$/, '')] ||= []).push(k);
   return g;
 }
-const fieldLabel = (k) => (k.endsWith('_sms') ? 'SMS' : k.endsWith('_subject') ? "Objet de l'e-mail" : 'E-mail');
+const fieldLabel = (k) => (k.endsWith('_sms') ? 'SMS' : k.endsWith('_whatsapp') ? 'WhatsApp' : k.endsWith('_subject') ? "Objet de l'e-mail" : 'E-mail');
 const WORDS = [['{prenom}', 'le prénom du client'], ['{travaux}', 'son projet'], ['{montant}', 'le montant du devis'], ['{ref}', 'le n° du devis'], ['{lien}', 'le lien vers son devis'], ['{lien_rdv}', 'le lien pour prendre rendez-vous'], ['{lien_avis}', 'le lien vers votre page Google'], ['{artisan}', 'votre prénom'], ['{entreprise}', 'votre entreprise'], ['{tel}', 'votre téléphone']];
 
 module.exports = (db) => {
@@ -71,7 +73,7 @@ module.exports = (db) => {
 <div class="row"><div><label for="company_name">Nom de l'entreprise</label><input id="company_name" name="company_name" value="${v('company_name')}" required></div><div><label for="owner_name">Votre nom (signature des messages)</label><input id="owner_name" name="owner_name" value="${v('owner_name')}" autocomplete="name"></div></div>
 <div class="row"><div><label for="phone">Votre mobile</label><input id="phone" name="phone" type="tel" value="${b ? v('phone') : U.esc(U.displayPhone(a.phone))}" placeholder="${U.C(a).mobileExample}"></div><div><label for="email">E-mail (connexion et alertes)</label><input id="email" name="email" type="email" value="${v('email')}" required></div></div>
 <div class="row"><div><label for="address">Adresse de l'entreprise</label><input id="address" name="address" value="${v('address')}" placeholder="Rue, n°, code postal, commune"></div><div><label for="siret">${U.C(a).bizLabel}</label><input id="siret" name="siret" value="${v('siret')}"></div></div>
-<p class="small muted">L'adresse et le numéro d'entreprise sont imprimés sur vos devis et en bas de votre mini-site.</p></div>
+<p class="small muted">L'adresse et le numéro d'entreprise sont imprimés sur vos devis et en bas de votre mini-site. TVA, acompte et IBAN : <a href="/app/reglages/devis">réglages de mes devis</a>.</p></div>
 <div class="card" style="max-width:760px;margin-top:14px"><h3>Votre métier</h3>
 <label for="trade">Métier principal</label><select id="trade" name="trade">${TR.tradeOptions(b ? b.trade : a.trade)}</select>
 <details ${extra.length ? 'open' : ''} style="margin:8px 0"><summary class="small">Vous faites aussi d'autres métiers ? (jusqu'à ${TR.MAX_EXTRA})</summary><input type="hidden" name="trades_extra_sent" value="1">
@@ -253,7 +255,7 @@ ${save}</form><form id="avis-test" method="post" action="/app/reglages/avis-test
       const name = `${prefix}_${k}`, value = U.esc(b && b[name] !== undefined ? b[name] : templates[k]);
       return `<label for="${name}">${fieldLabel(k)}</label>${k.endsWith('_subject') ? `<input id="${name}" name="${name}" value="${value}">` : `<textarea id="${name}" name="${name}" rows="${k.endsWith('_sms') ? 3 : 7}">${value}</textarea>`}`;
     };
-    const groups = (prefix, templates) => Object.entries(textGroups(templates)).filter(([g]) => g !== 'attestation' || CH.enabled(a))
+    const groups = (prefix, templates) => Object.entries(textGroups(templates)).filter(([g]) => (g !== 'attestation' || CH.enabled(a)) && (g !== 'retractation' || QV.withdrawalOn(db)))
       .map(([g, ks]) => `<details class="edit"><summary>${U.esc(TEXT_LABEL[g] || KINDS[g] || g)}</summary>${ks.map((k) => field(prefix, templates, k)).join('')}</details>`).join('');
     return page(req, 3, () => `<form method="post" action="/app/reglages/textes">
 <div class="card" style="max-width:760px"><h3>Textes envoyés à vos clients</h3><p class="small">Ouvrez un message pour changer son texte. Les mots entre accolades sont remplacés tout seuls :</p>

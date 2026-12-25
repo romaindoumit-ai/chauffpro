@@ -2,8 +2,6 @@
 process.removeAllListeners('warning');
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
 const zlib = require('node:zlib');
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/server');
@@ -16,15 +14,15 @@ const CASES = [['1.250,50', 1250.5], ['1 250,50', 1250.5], ['1,250.50', 1250.5],
 test('montants : « 1.250,50 » vaut 1250,50 et non 1,25', () => {
   for (const [saisie, attendu] of CASES) assert.equal(U.parseNumber(saisie), attendu, saisie);
   for (const x of ['', null, undefined, 'abc', ',', '1.2.3,4,5']) assert.ok(Number.isNaN(U.parseNumber(x)), String(x));
-  const lines = Q.linesFromForm({ desc: ['Chaudière', 'Tuyau'], qty: ['1', '1,125'], unit: ['pc', 'm'], price: ['1.250,50', '10'] });
+  const { lines, errors } = Q.readLines({ desc: ['Chaudière', 'Tuyau'], qty: ['1', '1,125'], unit: ['pc', 'm'], price: ['1.250,50', '10'] }, { country: 'BE' }, 6);
+  assert.deepEqual(errors, []);
   assert.equal(lines[0].price, 1250.5);
   assert.equal(lines[1].qty, 1.125);
   assert.equal(Q.totals(lines, 0).ht, 1261.75, 'une quantité 1.125 déjà enregistrée reste 1,125');
 });
 
 test("montants : le total affiché pendant la saisie suit la même règle que le serveur", () => {
-  const src = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
-  const num = new Function(`${src.match(/const num = \(v\) => \{[\s\S]*?\n  \};/)[0]}; return num;`)();
+  const num = require('../public/devis-calc').parse; // le même fichier est chargé par le navigateur
   for (const [saisie, attendu] of CASES) assert.equal(num(saisie), attendu, saisie);
 });
 

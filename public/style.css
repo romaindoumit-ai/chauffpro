@@ -242,8 +242,21 @@ fieldset.visit{border:1px solid var(--line);border-radius:12px;padding:12px 14px
 .quote tfoot td{border-bottom:0;padding:5px 10px}.quote tfoot .big td{font-size:17px;font-weight:700;border-top:2px solid var(--ink);padding-top:9px}
 .quote td{word-break:normal;overflow-wrap:normal;hyphens:auto}
 .qhead{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px;margin:6px 0 4px}
-.qedit{border:0;border-radius:0;background:none}.qedit th{text-align:left;font-size:12px;color:var(--mut);padding:4px;background:none;border:0}.qedit td{padding:3px 4px;border:0}.qedit input{margin:0}.qedit .n{text-align:right;white-space:nowrap;font-weight:600}
-.qtot{font-size:15px;text-align:right;background:var(--canvas);border:1px solid var(--line-2);border-radius:8px;padding:12px 14px;margin:10px 0}
+.qedit{border:0;border-radius:0;background:none;overflow:visible}.qedit th{text-align:left;font-size:12px;color:var(--mut);padding:4px;background:none;border:0}.qedit td{padding:3px 4px;border:0;vertical-align:middle}.qedit input,.qedit select{margin:0}.qedit .n{text-align:right;white-space:nowrap;font-weight:600}
+.qedit .ml{display:none}.qedit .tools{white-space:nowrap}.qedit .tools button{width:26px;height:30px;padding:0;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:6px;font-size:14px}.qedit .tools button:hover{background:var(--surface-2);color:var(--ink)}
+.qedit .is-title input[name=desc]{font-weight:650;background:var(--surface-2)}.qedit .is-title :is(.q,.u,.p,.v,.lt)>*,.qedit .is-title [data-act=fav]{visibility:hidden}
+.qedit .is-option .d{position:relative}.qedit .is-option .tagl::before{content:"Option";position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);padding:2px 7px;border-radius:20px}.qedit .is-option input[name=desc]{padding-right:70px}
+.qedit .warn select[name=vat_line]{border-color:var(--warn);background:var(--warn-soft)}.qedit input.bad{border-color:var(--err);background:var(--err-soft)}
+.no-vat .qedit .v{display:none}
+.duo{display:grid;grid-template-columns:1fr 64px;gap:6px}.duo>*{margin:0}
+.qhelp{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.qhelp details{position:static}.qhelp summary{list-style:none;cursor:pointer}.qhelp summary::-webkit-details-marker{display:none}.qhelp details[open]{flex:1 1 100%;order:9}.qhelp .pop{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--canvas)}
+.pxlist{max-height:240px;overflow:auto;margin:8px 0;color:var(--mut)}.pxlist button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:40px;align-items:center;padding:6px 8px;border:0;border-bottom:1px solid var(--line-2);background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}.pxlist button:hover{background:var(--surface-2)}.pxlist b{white-space:nowrap}
+.pxrow{display:grid;grid-template-columns:1fr 80px 110px 130px auto 40px;gap:6px;align-items:center;padding:4px 0}.pxrow>*{margin:0}
+.qtot{font-size:14px;background:var(--canvas);border:1px solid var(--line-2);border-radius:8px;padding:8px 6px;margin:12px 0 12px auto;max-width:380px}.qtot div{display:flex;justify-content:space-between;gap:12px;padding:4px 8px}.qtot .big{font-size:18px;border-top:2px solid var(--ink);padding-top:8px;margin-top:3px}
+.quote .qt td{font-weight:650;background:var(--surface-2)}.quote .qo:not(.on)>td.n{color:var(--mut)}.quote .qo label{display:inline;margin:0;font-weight:500;color:inherit;font-size:inherit;cursor:pointer}.quote input[data-opt]{width:20px;height:20px;margin:0 6px 0 0;vertical-align:-4px}
+.accept{border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0;background:var(--canvas)}.accept.hot{border-color:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}.accept .chk{margin:12px 0}.accept input:not([type=checkbox]){font-size:16px}.accept .btn.ok{min-height:48px;white-space:normal}
+.sigbox{margin:10px 0}.sigbox summary{cursor:pointer;min-height:32px}.sigbox canvas{display:block;width:100%;background:#fff;border:1px dashed var(--line);border-radius:8px;touch-action:none;margin:6px 0}
+.wd{margin:12px 0}.wd summary{cursor:pointer;font-weight:600}
 .qsum{margin:0 0 14px auto;max-width:320px;font-size:14px}.qsum div{display:flex;justify-content:space-between;gap:12px;padding:5px 10px}.qsum b{font-weight:600;white-space:nowrap}
 .qsum .big{border-top:2px solid var(--ink);font-size:17px;padding-top:9px;margin-top:3px}.qsum .big b{font-weight:800}
 .pu-m{display:none;color:var(--mut);font-size:12px}
@@ -327,8 +340,9 @@ fieldset.visit{border:1px solid var(--line);border-radius:12px;padding:12px 14px
   th,td{padding:9px 10px;font-size:13px}
   .t-resp thead{display:none}.t-resp tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:11px 12px;border-bottom:1px solid var(--line-2)}.t-resp tr:last-child{border-bottom:0}
   .t-resp td{padding:0;border:0}.t-resp td:first-child{grid-column:1/-1;margin-bottom:6px}.t-resp td.hide-s{display:none}
-  .qedit thead{display:none}.qedit tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}.qedit td:first-child{grid-column:1/-1}.qedit td.lt{display:none}.qhead{grid-template-columns:1fr}
-  .quote{font-size:13px}.quote th,.quote td{padding:7px 6px}.quote th:nth-child(3),.quote tbody td:nth-child(3){display:none}.quote tfoot td:first-child{text-align:right}.quote th{font-size:11px}
+  .qedit thead{display:none}.qedit tr{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}.qedit td{padding:0}.qedit td.d{grid-column:1/-1}.qedit .ml{display:block;font-size:11px;color:var(--mut)}.qedit td.lt{grid-column:1/3;align-self:center;text-align:left}.qedit td.tools{grid-column:3/-1;text-align:right}.qedit .tools button{width:38px;height:40px}.qedit .is-title :is(.q,.u,.p,.v,.lt){display:none}.qedit input,.qedit select{font-size:16px;padding-left:8px;padding-right:6px}.no-vat .qedit .p{grid-column:3/-1}.qhead{grid-template-columns:1fr}
+  .pxrow{grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid var(--line);padding:10px 0}.pxrow input[name=label]{grid-column:1/-1}.qtot{max-width:none}
+  .quote{font-size:13px}.quote th,.quote td{padding:7px 6px}.quote th:nth-child(3),.quote tbody td:nth-child(3){display:none}.quote tfoot td:first-child{text-align:right}.quote th,.quote th.n{font-size:11px;white-space:normal;letter-spacing:.02em}.quote td:first-child{overflow-wrap:anywhere}
   .pu-m{display:inline}
   .demo-l{padding:24px 18px 40px}.demo-l h1{font-size:25px}
   .vhead .acts{width:100%}.vhead .acts .btn{flex:1}

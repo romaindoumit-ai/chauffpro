@@ -108,4 +108,15 @@ test('devis accepté : envoyé une fois à la facturation, avec le détail et la
   await E.processDue(s.db);
   const m = s.mails.filter((x) => x.to === 'compta@test.be');
   assert.equal(m.length, 1); assert.match(m[0].text, /Rue Haute 12/); assert.match(m[0].text, /TVA 6 % : 6,00/); assert.match(m[0].text, /TVAC : 106,00/);
+  // Deux taux, une remise et une option refusée : le total est celui que le client a accepté, le PDF est joint, l'ouvrier ne voit pas l'option.
+  const k = s.lead(a, { first_name: 'Bob', phone: '0479111111' }), F = require('../src/facturation');
+  const lines = [{ kind: 'titre', desc: 'Salle de bain' }, { desc: 'Douche', qty: 1, unit: '', price: 1000, vat: 6 }, { desc: 'Chaudière', qty: 1, unit: '', price: 1000, vat: 21 }, { kind: 'option', desc: 'Niche', qty: 1, unit: '', price: 100, vat: 6 }, { kind: 'option', desc: 'Miroir', qty: 1, unit: '', price: 200, vat: 6 }];
+  s.db.prepare("UPDATE leads SET quote_ref='2026-002', quote_regime='normal', quote_discount=?, quote_lines=? WHERE id=?").run(JSON.stringify({ type: 'pct', value: 10 }), JSON.stringify(lines), k.id);
+  E.setStatus(s.db, acc, k.id, 'devis_envoye');
+  E.clientChoice(s.db, E.getLead(s.db, k.id), 'ok', { name: 'Bob', chosen: [3] });
+  await E.processDue(s.db);
+  const n = s.mails.filter((x) => x.to === 'compta@test.be')[1];
+  assert.equal(E.getLead(s.db, k.id).quote_amount, 2138.4); assert.match(n.text, /TVAC : 2.?138,40/); assert.match(n.text, /Niche.*\(TVA 6 %\)/); assert.match(n.text, /Remise 10 % : -/); assert.doesNotMatch(n.text, /Miroir|Salle de bain/);
+  assert.equal(n.attachments.length, 1); assert.match(String(n.attachments[0].data.subarray(0, 5)), /%PDF/);
+  assert.deepEqual(F.agreedLines(F.agreed(s.db, acc, E.getLead(s.db, k.id))).map((x) => x.desc), ['Douche', 'Chaudière', 'Niche']);
 });

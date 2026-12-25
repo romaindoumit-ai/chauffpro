@@ -52,7 +52,7 @@ async function sendSms(account, to, body, { marketing = false } = {}) {
   throw new Error(`SMS_PROVIDER inconnu : ${mode}`);
 }
 
-async function sendEmail(account, { to, subject, html, text }) {
+async function sendEmail(account, { to, subject, html, text, attachments = [] }) {
   const mode = cfg().email;
   if (mode === 'simulation') return { simulated: true };
   if (mode === 'brevo') {
@@ -63,6 +63,7 @@ async function sendEmail(account, { to, subject, html, text }) {
         sender: { name: account.company_name || 'Notification', email: process.env.EMAIL_FROM },
         replyTo: account.email ? { email: account.email, name: account.company_name } : undefined,
         to: [{ email: to }], subject, htmlContent: html, textContent: text,
+        ...(attachments.length ? { attachment: attachments.map((x) => ({ name: x.name, content: x.data.toString('base64') })) } : {}),
       }),
     });
     const j = await r.json().catch(() => ({}));
