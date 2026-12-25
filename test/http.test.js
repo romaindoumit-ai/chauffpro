@@ -255,7 +255,7 @@ test('le client réserve un créneau de visite dans le formulaire ; le créneau 
   r = await s.req(`/app/demandes/${lead.id}/visite`, { method: 'POST', form: { visit: slots[6] } });
   assert.match(decodeURIComponent(r.location), /Visite enregistrée/);
   assert.equal(s.db.prepare('SELECT visit_at FROM leads').get().visit_at, slots[6]);
-  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM messages WHERE kind='rappel_visite' AND status='en_attente'").get().n <= 1, true);
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM messages WHERE kind='rappel_visite' AND status='en_attente'").get().n <= 2, true, 'un SMS et un e-mail au plus');
   assert.match((await s.req('/app')).text, /Prochaines visites/);
 });
 
@@ -316,7 +316,7 @@ test('formulaire en néerlandais : page, données en français pour l\'artisan, 
   assert.match((await s.req('/f/chauffage-dubois')).text, /Demande de devis gratuit/);
   // Erreur affichée en néerlandais
   r = await s.req('/f/chauffage-dubois', { method: 'POST', form: { lang: 'nl', work_type: 'Remplacement de chaudière', first_name: 'Jan', phone: '123', postal_code: '1000', consent: '1' } });
-  assert.match(r.text, /telefoonnummer lijkt niet correct/);
+  assert.match(r.text, /telefoonnummer is onvolledig/);
   r = await s.req('/f/chauffage-dubois', { method: 'POST', form: { lang: 'nl', work_type: 'Remplacement de chaudière', housing: 'Maison', energy: 'Mazout / fioul', first_name: 'Jan', phone: '0478 12 34 56', email: 'jan@x.be', postal_code: '1000', consent: '1' } });
   assert.match(r.location, /lang=nl/);
   assert.match((await s.req(r.location)).text, /Aanvraag verstuurd/);
@@ -327,7 +327,7 @@ test('formulaire en néerlandais : page, données en français pour l\'artisan, 
   const sms = s.db.prepare("SELECT body FROM messages WHERE kind='confirmation' AND channel='sms'").get().body;
   assert.match(sms, /^Beste Jan, Chauffage Dubois heeft uw aanvraag goed ontvangen \(Vervanging verwarmingsketel\)/);
   const mail = s.db.prepare("SELECT html FROM messages WHERE kind='confirmation' AND channel='email'").get().html;
-  assert.match(mail, /Geen e-mails meer ontvangen/);
+  assert.match(mail, /Geen herinneringen meer ontvangen/);
   // Relance : boutons en néerlandais, page de réponse en néerlandais
   const E = require('../src/engine');
   const a = s.db.prepare('SELECT * FROM accounts WHERE slug=?').get('chauffage-dubois');
@@ -914,7 +914,7 @@ test("avis Google : lien vérifié dans les réglages, carte sur la fiche, envoi
   r = await s.req(`/app/demandes/${lead.id}`);
   assert.match(r.text, /Demande programmée/);
   r = await s.req(`/app/demandes/${lead.id}/avis`, { method: 'POST', form: {} });
-  assert.match(decodeURIComponent(r.location), /Demande d'avis Google envoyée/);
+  assert.match(decodeURIComponent(r.location), /Demande d'avis Google envoyée|envoi prévu le/);
   s.resetCookie();
   r = await s.req(`/avis/${lead.token}`);
   assert.equal(r.location, 'https://g.page/r/abc/review');

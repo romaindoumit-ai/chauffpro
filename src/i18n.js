@@ -33,9 +33,9 @@ const T = {
     quote: 'Votre devis', see_pdf: 'Voir le devis (PDF)', see_photo: 'Voir le devis', amount: 'Montant', ref: 'Réf.', answered: 'Votre réponse a bien été prise en compte. Merci !', where: 'Dites-nous simplement où vous en êtes :',
     c_ok: "J'accepte le devis, contactez-moi pour fixer la date", c_rappel: "J'ai une question, rappelez-moi", c_non: 'Je ne donne pas suite', or_call: 'Ou appelez directement le',
     m_ok: "Merci pour votre confiance ! Nous vous appelons très vite pour fixer la date d'intervention.", m_rappel: "C'est noté, nous vous rappelons rapidement.", m_non: "C'est noté, merci de nous avoir répondu. Nous ne vous relancerons plus.",
-    unsub_t: 'Désinscription', unsub_h: "Ne plus recevoir d'e-mails", unsub_txt: (c) => `Vous ne recevrez plus d'e-mails de ${c}.`, unsub_btn: 'Confirmer la désinscription', unsub_done_h: "C'est fait", unsub_done: 'Votre désinscription est enregistrée.',
+    unsub_t: 'Désinscription', unsub_h: 'Ne plus recevoir de relances', unsub_txt: (c) => `${c} ne vous enverra plus de relances, de demandes d'avis ni de rappels d'entretien, par e-mail ou par SMS. Les messages liés à vos propres demandes (devis, rendez-vous) continuent d'arriver.`, unsub_btn: 'Confirmer la désinscription', unsub_done_h: "C'est fait", unsub_done: 'Votre désinscription est enregistrée.',
     // e-mails
-    e_unsub: "Ne plus recevoir d'e-mails", e_ok: "✔ J'accepte le devis", e_rappel: 'Rappelez-moi', e_non: 'Je ne donne pas suite', e_avis: '⭐ Laisser un avis Google', e_slot: '📅 Choisir un créneau', e_quote: 'Voir et accepter le devis', e_attest: "📄 Voir mon attestation d'entretien", print: 'Imprimer ou enregistrer en PDF', accept_note: 'En acceptant, vous confirmez votre accord sur ce devis.',
+    e_unsub: 'Ne plus recevoir de relances', e_ok: "✔ J'accepte le devis", e_rappel: 'Rappelez-moi', e_non: 'Je ne donne pas suite', e_avis: '⭐ Laisser un avis Google', e_slot: '📅 Choisir un créneau', e_quote: 'Voir et accepter le devis', e_attest: "📄 Voir mon attestation d'entretien", print: 'Imprimer ou enregistrer en PDF', accept_note: 'En acceptant, vous confirmez votre accord sur ce devis.',
     your_work: 'vos travaux',
   },
   nl: {
@@ -59,8 +59,8 @@ const T = {
     quote: 'Uw offerte', see_pdf: 'Offerte bekijken (pdf)', see_photo: 'Offerte bekijken', amount: 'Bedrag', ref: 'Ref.', answered: 'Uw antwoord werd goed ontvangen. Bedankt!', where: 'Laat ons gewoon weten hoe het staat:',
     c_ok: 'Ik aanvaard de offerte, contacteer me om een datum te plannen', c_rappel: 'Ik heb een vraag, bel me terug', c_non: 'Ik ga er niet op in', or_call: 'Of bel rechtstreeks naar',
     m_ok: 'Bedankt voor uw vertrouwen! We bellen u snel om een datum af te spreken.', m_rappel: 'Genoteerd, we bellen u snel terug.', m_non: 'Genoteerd, bedankt voor uw antwoord. We sturen u geen herinneringen meer.',
-    unsub_t: 'Uitschrijven', unsub_h: 'Geen e-mails meer ontvangen', unsub_txt: (c) => `U ontvangt geen e-mails meer van ${c}.`, unsub_btn: 'Uitschrijving bevestigen', unsub_done_h: 'Gelukt', unsub_done: 'Uw uitschrijving is geregistreerd.',
-    e_unsub: 'Geen e-mails meer ontvangen', e_ok: '✔ Ik aanvaard de offerte', e_rappel: 'Bel me terug', e_non: 'Ik ga er niet op in', e_avis: '⭐ Laat een Google-review achter', e_slot: '📅 Kies een tijdslot', e_quote: 'Offerte bekijken en aanvaarden', e_attest: '📄 Mijn onderhoudsattest bekijken', print: 'Afdrukken of opslaan als pdf', accept_note: 'Door te aanvaarden bevestigt u uw akkoord met deze offerte.',
+    unsub_t: 'Uitschrijven', unsub_h: 'Geen herinneringen meer ontvangen', unsub_txt: (c) => `${c} stuurt u geen herinneringen, vragen om een review of onderhoudsherinneringen meer, per e-mail of sms. Berichten over uw eigen aanvragen (offerte, afspraak) blijft u ontvangen.`, unsub_btn: 'Uitschrijving bevestigen', unsub_done_h: 'Gelukt', unsub_done: 'Uw uitschrijving is geregistreerd.',
+    e_unsub: 'Geen herinneringen meer ontvangen', e_ok: '✔ Ik aanvaard de offerte', e_rappel: 'Bel me terug', e_non: 'Ik ga er niet op in', e_avis: '⭐ Laat een Google-review achter', e_slot: '📅 Kies een tijdslot', e_quote: 'Offerte bekijken en aanvaarden', e_attest: '📄 Mijn onderhoudsattest bekijken', print: 'Afdrukken of opslaan als pdf', accept_note: 'Door te aanvaarden bevestigt u uw akkoord met deze offerte.',
     your_work: 'uw werken',
   },
 };
@@ -72,7 +72,7 @@ const PRIVACY = {
       ['Éditeur', a.editor], ['Données collectées', "nom, prénom, téléphone, e-mail, adresse et description de votre projet, uniquement pour répondre à votre demande (devis, prise de rendez-vous, suivi de votre devis, demande d'avis après intervention)."],
       ['Base légale', 'votre consentement et les mesures précontractuelles prises à votre demande.'], ['Durée de conservation', '3 ans après le dernier contact, puis suppression.'],
       ['Destinataires', `${a.company} et ses sous-traitants techniques (hébergement, envoi de SMS et d'e-mails), situés dans l'Union européenne. Vos données ne sont jamais vendues.`],
-      ['Vos droits', `accès, rectification, effacement, opposition. Écrivez à ${a.email}. Vous pouvez répondre STOP à tout SMS et utiliser le lien de désinscription présent dans chaque e-mail. Vous pouvez aussi introduire une réclamation auprès de ${a.authority}.`],
+      ['Vos droits', `accès, rectification, effacement, opposition. Écrivez à ${a.email}. Vous pouvez arrêter les relances à tout moment avec le lien présent en bas de chaque e-mail, ou sur simple demande. Vous pouvez aussi introduire une réclamation auprès de ${a.authority}.`],
     ],
   }),
   nl: (a) => ({
@@ -81,7 +81,7 @@ const PRIVACY = {
       ['Uitgever', a.editor], ['Verzamelde gegevens', 'naam, voornaam, telefoon, e-mail, adres en beschrijving van uw project, enkel om uw aanvraag te beantwoorden (offerte, afspraak, opvolging van uw offerte, vraag om een review na de werken).'],
       ['Rechtsgrond', 'uw toestemming en de precontractuele maatregelen op uw verzoek.'], ['Bewaartermijn', '3 jaar na het laatste contact, daarna worden ze gewist.'],
       ['Ontvangers', `${a.company} en zijn technische onderaannemers (hosting, verzending van sms'en en e-mails), gevestigd in de Europese Unie. Uw gegevens worden nooit verkocht.`],
-      ['Uw rechten', `inzage, verbetering, wissing, bezwaar. Schrijf naar ${a.email}. U kunt op elke sms STOP antwoorden en de uitschrijflink in elke e-mail gebruiken. U kunt ook klacht indienen bij ${a.authority}.`],
+      ['Uw rechten', `inzage, verbetering, wissing, bezwaar. Schrijf naar ${a.email}. U kunt de herinneringen op elk moment stoppen via de link onderaan elke e-mail, of op eenvoudig verzoek. U kunt ook klacht indienen bij ${a.authority}.`],
     ],
   }),
 };

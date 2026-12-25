@@ -2,8 +2,9 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
+const D = require('../delivery');
 const { appLayout, badge, fullName, APP_NAME, icon, initials, pageHead, when } = require('../views');
-const { STATUSES, SOURCES, KINDS } = require('../defaults');
+const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS } = require('../defaults');
 const TR = require('../trades');
 const V = require('../visits');
 const Q = require('../quotes');
@@ -12,13 +13,25 @@ const QF = require('../quotefiles');
 const C = require('../clients');
 const CL = require('./clients');
 
-const MSG_STATUS = { en_attente: ['Programmé', 'info'], envoye: ['Envoyé', 'ok'], simule: ['Simulé', 'rdv'], echec: ['Échec', 'err'], annule: ['Annulé', 'mut'] };
+const MSG_STATUS = { en_attente: ['Programmé', 'info'], envoye: ['Envoyé', 'ok'], simule: ['Simulé', 'rdv'], echec: ['Non reçu', 'err'], annule: ['Annulé', 'mut'] };
+// Explication sous un message : raison de l'échec en français, prochain essai ou motif d'annulation (détail technique au survol).
+const msgNote = (m) => (m.status === 'echec' ? `<div class="small" style="color:#e03131" title="${U.esc(m.error || '')}">${U.esc(D.reason(m.error, m.channel).replace(/^./, (c) => c.toUpperCase()))}${m.handled_at ? ' (réglé)' : ''}</div>`
+  : m.status === 'en_attente' && m.attempts ? `<div class="small" style="color:#e03131" title="${U.esc(m.error || '')}">Le service d'envoi ne répond pas : nouvel essai automatique (${m.attempts} raté${m.attempts > 1 ? 's' : ''}).</div>`
+  : m.error ? `<div class="small muted">${U.esc(m.error)}</div>` : '');
 const mbadge = (s) => { const [l, c] = MSG_STATUS[s] || [s, 'mut']; return `<span class="badge st-${c}">${l}</span>`; };
+// Résultat réel d'un envoi : message vert s'il est parti, rouge sinon.
+const told = (res, url, r) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${r.ok ? 'ok' : 'err'}=${encodeURIComponent(r.text)}`);
 const back = (res, url, ok) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}ok=${encodeURIComponent(ok)}`);
 
 module.exports = (db) => {
   const r = express.Router();
   // Numéro WhatsApp : mobile au format international, sans « + » (wa.me/32470123456).
+  /** Boutons d'un message non reçu : WhatsApp (texte déjà écrit), appel, ou « Réglé ». */
+  function lostActions(m) {
+    const wa = waDigits(m) && waKey(m.kind);
+    return `${wa ? `<form method="post" action="/app/messages/${m.id}/whatsapp" target="_blank"><button class="btn sm sec wa">${icon('msg')}Envoyer par WhatsApp</button></form>` : ''}${m.phone ? `<a class="btn sm sec" href="tel:${U.esc(m.phone)}">${icon('phone')}Appeler</a>` : `<a class="btn sm sec" href="/app/demandes/${m.lead_id}">Corriger la fiche</a>`}<form method="post" action="/app/messages/${m.id}/regle"><button class="btn sm sec">Réglé</button></form>`;
+  }
+  const waKey = (kind) => (DEFAULT_SETTINGS.templates[`${kind}_sms`] ? kind : null);
   const waDigits = (l) => (l.phone && U.isMobile(l.phone) ? String(l.phone).replace(/\D/g, '') : '');
   const lead = (req) => { const l = db.prepare('SELECT * FROM leads WHERE id=? AND account_id=?').get(req.params.id, req.account.id); return l; };
 
@@ -33,6 +46,7 @@ module.exports = (db) => {
     // Relance en deux temps : les messages sont partis, c'est le moment d'appeler (demande de rappel, devis ouvert plusieurs fois, silence).
     const calls = E.callList(db, a);
     const callTotal = calls.reduce((x, l) => x + (l.quote_amount || 0), 0);
+    const lost = D.undelivered(db, a.id);
     const health = a.is_demo ? null : E.missedCallHealth(db, a);
     const pipeline = db.prepare(`SELECT status, COUNT(*) n, COALESCE(SUM(quote_amount),0) s FROM leads WHERE account_id=? GROUP BY status`).all(a.id);
     const pipe = Object.fromEntries(pipeline.map((p) => [p.status, p]));
@@ -70,6 +84,7 @@ ${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source 
       return `<li><span class="sic ${cls}">${icon(ic)}</span><div class="who"><b><a href="/app/demandes/${l.id}">${fullName(l)}</a>${l.quote_amount ? ` · ${U.euros(l.quote_amount)}` : ''}</b><small>${U.esc(why)}${l.call_attempts ? ` · ${l.call_attempts} appel${l.call_attempts > 1 ? 's' : ''} sans réponse` : ''}</small></div>
 <a class="btn sm" href="tel:${U.esc(l.phone)}">${icon('phone')}Appeler</a>${callForm(l, 'mini')}</li>`;
     };
+    const lostRow = (m) => `<li><span class="sic err">${icon('msg')}</span><div class="who"><b><a href="/app/demandes/${m.lead_id}">${fullName(m)}</a></b><small style="white-space:normal">${U.esc(`${KINDS[m.kind] || m.kind} : ${D.reason(m.error, m.channel)}`)}</small></div>${lostActions(m)}</li>`;
     const rdvRow = ({ l, at, k: kind }) => {
       const p = U.parisParts(new Date(at));
       const mon = new Date(at).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', month: 'short' }).replace('.', '');
@@ -87,6 +102,7 @@ ${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source 
     const welcome = perso ? `<div class="banner info"><b>Bienvenue${perso.owner_name ? ` ${U.esc(perso.owner_name.split(' ')[0])}` : ''} !</b> Voici à quoi ressemblerait ${U.esc(APP_NAME())} pour ${U.esc(a.company_name)} après un mois. Les clients sont fictifs. À voir : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">votre mini-site</a>, <a href="/app/demandes?statut=devis_envoye">vos devis relancés tout seuls</a>, <a href="/app/devis-externe">relancer un devis fait dans votre logiciel actuel</a>.</div>` : '';
     res.send(appLayout(req, 'Tableau de bord', `${welcome}${pageHead(`Bonjour ${U.esc((a.owner_name || '').split(' ')[0])}`, U.esc(sub), `<a class="btn sec" target="_blank" href="/f/${U.esc(a.slug)}">${icon('eye')}Voir le formulaire client</a><a class="btn sec" href="/app/devis-externe">${icon('send')}Relancer un devis fait ailleurs</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
 ${start}${a.is_demo || start ? '' : '<div id="pwa-nudge" class="nudge" hidden></div>'}${health && health.level === 'err' ? `<div class="banner err">${icon('missed')} <span><b>SMS après appel manqué :</b> ${U.esc(health.text)} <a href="/app/integration#appels">Voir l'état</a></span></div>` : ''}${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
+${lost.length ? `<div style="margin-bottom:16px">${card('<span id="non-recus"></span>Messages non reçus par vos clients', `<span class="lnk">${lost.length} client${lost.length > 1 ? 's' : ''}</span>`, `<ul class="rows calls">${lost.slice(0, 8).map(lostRow).join('')}</ul>${lost.length > 8 ? `<div class="cb"><a href="/app/messages?statut=echec">Voir les ${lost.length - 8} autres</a></div>` : ''}`)}</div>` : ''}
 <div class="strip">${k(`Demandes reçues`, `${st.demandes}<small>${period}</small>`, st.appels ? `dont ${st.appels} appel${st.appels > 1 ? 's' : ''} manqué${st.appels > 1 ? 's' : ''} rattrapé${st.appels > 1 ? 's' : ''}` : 'formulaire, site et appels manqués')}
 ${k('Devis envoyés', `${st.devis}<small>${enRelance} en relance</small>`, `${st.relances} relances parties toutes seules`)}
 ${k('Chiffre signé', U.euros(st.ca) || '0 €', st.signesApresRelance ? `<b>${st.signesApresRelance}</b> devis signé${st.signesApresRelance > 1 ? 's' : ''} après relance (${U.euros(st.caApresRelance)})` : `${st.signes} devis signé${st.signes > 1 ? 's' : ''}`)}
@@ -156,13 +172,13 @@ ${ent.enabled ? `<details${b.last_service ? ' open' : ''}><summary class="small"
   r.get('/demandes/nouvelle', (req, res) => res.send(newLeadPage(req, { known: ownLead(req, req.query.client) })));
   r.post('/demandes', (req, res) => {
     const a = req.account, b = req.body, known = ownLead(req, b.client);
-    const phoneErr = !b.phone ? '' : U.phoneIssue ? U.phoneIssue(b.phone, a.country) : U.normalizePhone(b.phone, a.country) ? '' : 'Ce numéro de téléphone semble incomplet ou incorrect.';
-    const error = !b.phone && !b.email && !b.last_name && !b.first_name ? 'Indiquez au moins un nom, un téléphone ou un e-mail.' : phoneErr || (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.email).trim()) ? "L'adresse e-mail semble incorrecte." : '');
+    const phoneErr = U.phoneIssue(b.phone, a.country);
+    const error = !b.phone && !b.email && !b.last_name && !b.first_name ? 'Indiquez au moins un nom, un téléphone ou un e-mail.' : phoneErr || U.emailIssue(b.email);
     if (error) return res.status(400).send(newLeadPage(req, { values: b, known, error }));
     const l = E.createLead(db, a, { ...b, consent: b.consent ? 1 : 0 }, { source: 'manuel', notify: false, confirm: false, clientId: known ? C.idOf(known) : null });
     // Client déjà connu (même mobile ou même e-mail) : son nouveau projet est rangé avec les autres.
     const again = C.others(db, l).length ? ' Ce client était déjà dans Ouvrago : ses projets sont réunis.' : '';
-    const amount = parseFloat(String(b.quote_amount || '').replace(/\s/g, '').replace(',', '.'));
+    const amount = U.parseNumber(b.quote_amount);
     const last = /^\d{4}-\d{2}-\d{2}$/.test(b.last_service || '') ? new Date(`${b.last_service}T10:00:00Z`) : null;
     if (last && !(amount > 0)) {
       E.updateLead(db, l.id, { status: 'termine', completed_at: U.iso(last), decided_at: U.iso(last) });
@@ -175,23 +191,30 @@ ${ent.enabled ? `<details${b.last_service ? ' open' : ''}><summary class="small"
   });
 
   // ---------- Fiche demande ----------
+  const relLeft = (rel) => (rel.pending ? `Encore ${rel.pending} relance${rel.pending > 1 ? 's' : ''} automatique${rel.pending > 1 ? 's' : ''} prévue${rel.pending > 1 ? 's' : ''}.` : "Il n'y a plus de relance automatique prévue.");
   r.get('/demandes/:id', (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
     const msgs = db.prepare('SELECT * FROM messages WHERE lead_id=? ORDER BY scheduled_at DESC').all(l.id);
     const evs = db.prepare('SELECT * FROM events WHERE lead_id=? ORDER BY id DESC').all(l.id);
+    const notReceived = D.undelivered(db, req.account.id, { leadId: l.id });
     const act = (status, label, cls = 'sec') => `<form method="post" action="/app/demandes/${l.id}/statut"><input type="hidden" name="status" value="${status}"><button class="btn sm ${cls}">${label}</button></form>`;
     const f = (k, label, type = 'text') => `<div><label>${label}</label><input name="${k}" type="${type}" value="${U.esc(k === 'phone' ? U.displayPhone(l[k]) : l[k] ?? '')}"></div>`;
     res.send(appLayout(req, fullName(l), `<a class="back" href="/app/demandes">${icon('left')}Toutes les demandes</a>
-<div class="vhead"><div><h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${fullName(l)} ${badge(l.status)}${l.lang === 'nl' ? ' <span class="badge st-mut" title="Ce client a écrit en néerlandais : ses messages automatiques partent en néerlandais">NL</span>' : ''}</h1><p>${U.esc([l.work_type, [l.address, l.postal_code, l.city].filter(Boolean).join(' '), SOURCES[l.source]].filter(Boolean).join(' · '))}</p></div>
+<div class="vhead"><div><h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${fullName(l)} ${notReceived.some((m) => m.kind === 'devis') ? '<span class="badge st-err">Devis non reçu</span>' : badge(l.status)}${l.lang === 'nl' ? ' <span class="badge st-mut" title="Ce client a écrit en néerlandais : ses messages automatiques partent en néerlandais">NL</span>' : ''}</h1><p>${U.esc([l.work_type, [l.address, l.postal_code, l.city].filter(Boolean).join(' '), SOURCES[l.source]].filter(Boolean).join(' · '))}</p></div>
 <div class="acts">${l.phone ? `<a class="btn sec" href="tel:${U.esc(l.phone)}">${icon('phone')}Appeler</a>` : ''}${waDigits(l) ? `<a class="btn sec wa" href="https://wa.me/${waDigits(l)}" target="_blank" rel="noopener">${icon('msg')}WhatsApp</a>` : ''}${l.email ? `<a class="btn sec" href="mailto:${U.esc(l.email)}">${icon('mail')}Écrire</a>` : ''}</div></div>
+${notReceived.map((m) => `<div class="banner err"><b>Non reçu par le client :</b> ${U.esc((KINDS[m.kind] || m.kind).toLowerCase())}. ${U.esc(D.reason(m.error, m.channel).replace(/^./, (c) => c.toUpperCase()))}.<div class="actions" style="margin-top:8px">${lostActions(m)}</div></div>`).join('')}
+${l.email && l.email_bad === l.email ? `<div class="banner err"><b>Adresse e-mail refusée :</b> ${U.esc(l.email)}. Demandez la bonne adresse au client et corrigez-la dans « Modifier les coordonnées » : les prochains messages repartiront tout seuls.</div>` : ''}
+${!notReceived.length && !l.email && waDigits(l) && D.smsDown(db) && !['refuse', 'perdu'].includes(l.status) ? '<div class="banner">Les SMS sont à l\'arrêt pour le moment et ce client n\'a pas d\'e-mail : écrivez-lui par WhatsApp, ou ajoutez son e-mail pour que les messages automatiques partent.</div>' : ''}
 ${l.client_response === 'rappel' && l.status === 'devis_envoye' ? '<div class="banner">Ce client a demandé à être rappelé. Les relances sont en pause.</div>' : ''}
-${l.status === 'devis_envoye' && l.phone ? (() => { const due = E.callList(db, req.account).find((x) => x.id === l.id); return `<div class="card${due ? ' call-due' : ''}" style="margin-bottom:14px"><h3>${icon('phone')}${due ? "À appeler aujourd'hui" : 'Appel de relance'}</h3><p class="small">${due ? `${U.esc(E.CALL_WHY[due.call_why])}. Les relances automatiques sont parties : un appel fait souvent la différence.` : l.call_done_at ? `Dernier appel noté le ${U.frDate(l.call_done_at, false)}. Les relances automatiques continuent.` : `Les messages partent tout seuls. Ce devis passera dans « À appeler aujourd'hui » ${E.settingsOf(req.account).relances.appel_jours || 4} jours après l'envoi s'il reste sans réponse.`}</p>
+${l.status === 'devis_envoye' && l.phone ? (() => { const due = E.callList(db, req.account).find((x) => x.id === l.id), rel = E.relanceState(db, l.id); return `<div class="card${due ? ' call-due' : ''}" style="margin-bottom:14px"><h3>${icon('phone')}${due ? "À appeler aujourd'hui" : 'Appel de relance'}</h3><p class="small">${due ? `${U.esc(E.CALL_WHY[due.call_why])}. ${rel.sent ? `${rel.sent} relance${rel.sent > 1 ? 's' : ''} déjà envoyée${rel.sent > 1 ? 's' : ''}` : "Aucune relance n'est encore arrivée à ce client"} : un appel fait souvent la différence.` : l.call_done_at ? `Dernier appel noté le ${U.frDate(l.call_done_at, false)}. ${relLeft(rel)}` : l.answered_at ? `Ce client vous a répondu le ${U.frDate(l.answered_at, false)}. Les relances sont arrêtées.` : `${rel.pending ? relLeft(rel) : "Aucune relance automatique n'est prévue pour ce devis."} Ce devis passera dans « À appeler aujourd'hui » ${E.settingsOf(req.account).relances.appel_jours || 4} jours après l'envoi s'il reste sans réponse.`}</p>
 <div class="actions" style="margin-bottom:8px"><a class="btn sm" href="tel:${U.esc(l.phone)}">${icon('phone')}Appeler ${U.esc(U.displayPhone(l.phone))}</a></div>${callForm(l).replace('class="actions">', 'class="actions"><input type="hidden" name="from" value="fiche"><span class="small muted" style="align-self:center">Après l\'appel :</span>')}</div>`; })() : ''}
-${l.opt_out_sms || l.opt_out_email ? `<div class="banner">Ce client s'est désinscrit (${[l.opt_out_sms && 'SMS', l.opt_out_email && 'e-mail'].filter(Boolean).join(', ')}). Aucun message automatique ne lui sera envoyé sur ce canal.</div>` : ''}
+${l.opt_out_sms || l.opt_out_email ? `<div class="banner">Ce client s'est désinscrit (${[l.opt_out_sms && 'SMS', l.opt_out_email && 'e-mail'].filter(Boolean).join(', ')}). Plus de relance, de demande d'avis ni de rappel d'entretien sur ce canal. Les devis et les rendez-vous lui parviennent toujours.</div>` : ''}
 <div class="grid g2"><div>
 ${quoteCard(req.account, l)}
 <div class="card" style="margin-top:14px"><h3>${Q.parse(l).length ? 'Devis fait ailleurs ?' : "Que s'est-il passé ?"}</h3>
 ${externalForm(req.account, l)}
+${l.status !== 'devis_envoye' ? '' : l.answered_at ? `<p class="small"><b>Le client vous a répondu</b> le ${U.frDate(l.answered_at, false)} : relances arrêtées.</p><form method="post" action="/app/demandes/${l.id}/reprendre-relances" style="margin:0 0 10px"><button class="btn sm sec">Reprendre les relances</button></form>`
+    : E.relanceState(db, l.id).pending ? `<form method="post" action="/app/demandes/${l.id}/repondu" style="margin:8px 0 10px"><button class="btn sm sec">${icon('check')}Il m'a répondu, stop relances</button></form>` : ''}
 ${l.status === 'devis_envoye' && waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank" style="margin:8px 0 10px"><input type="hidden" name="type" value="relance"><button class="btn sm sec wa">${icon('msg')}Relancer maintenant par WhatsApp</button></form>` : ''}
 <div class="actions">${act('rdv', 'Visite prévue')}${act('accepte', 'Devis signé', 'ok')}${act('termine', 'Chantier terminé, demander un avis')}${act('refuse', 'Refusé')}${act('perdu', 'Sans suite')}${l.status !== 'nouveau' ? act('nouveau', 'Remettre en « nouvelle »') : ''}</div></div>
 ${reviewCard(req.account, l)}
@@ -214,7 +237,7 @@ ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p>
 <label>Notes internes</label><textarea name="notes">${U.esc(l.notes || '')}</textarea>
 <p class="row" style="margin-top:12px"><button class="btn sec" style="flex:0 0 auto">Enregistrer</button></p></form></details></div>
 ${CL.card(db, l)}
-<div class="card" style="margin-top:14px"><h3>${icon('send')}Messages automatiques</h3>${msgs.length ? `<table style="border:0">${msgs.map((m) => `<tr><td><b>${U.esc(KINDS[m.kind] || m.kind)}</b> <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span><div class="small muted msgb">${U.esc(m.body.slice(0, 400))}</div>${m.error ? `<div class="small" style="color:#e03131">${U.esc(m.error)}</div>` : ''}</td>
+<div class="card" style="margin-top:14px"><h3>${icon('send')}Messages automatiques</h3>${msgs.length ? `<table style="border:0">${msgs.map((m) => `<tr><td><b>${U.esc(KINDS[m.kind] || m.kind)}</b> <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span><div class="small muted msgb">${U.esc(m.body.slice(0, 400))}</div>${msgNote(m)}</td>
 <td class="small" style="white-space:nowrap">${mbadge(m.status)}<div class="muted" style="margin-top:3px">${when(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec" style="margin-top:4px">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun message.</p>'}</div>
 <div class="card" style="margin-top:14px"><h3>${icon('clock')}Historique</h3><ul class="timeline">${evs.map((e) => `<li>${U.esc(e.detail || e.type)}<div class="small muted">${when(e.created_at)}</div></li>`).join('')}</ul></div>
 </div></div>`, 'demandes'));
@@ -225,7 +248,7 @@ ${CL.card(db, l)}
     if (!STATUSES[status]) return res.redirect(`/app/demandes/${l.id}`);
     const extra = {};
     if (status === 'devis_envoye') {
-      const amount = parseFloat(String(req.body.quote_amount || '').replace(/\s/g, '').replace(',', '.'));
+      const amount = U.parseNumber(req.body.quote_amount);
       if (amount > 0) extra.quote_amount = amount;
       if (req.body.quote_ref !== undefined) extra.quote_ref = req.body.quote_ref || null;
     }
@@ -233,6 +256,17 @@ ${CL.card(db, l)}
     E.processDue(db).catch(() => {});
     const msg = { devis_envoye: 'Relances programmées. Elles s\'arrêtent dès que le client répond ou que vous changez le statut.', termine: reviewFlash(req.account, l.id), accepte: 'Bravo ! Les relances sont arrêtées.' }[status] || 'Statut mis à jour.';
     back(res, `/app/demandes/${l.id}`, msg);
+  });
+
+  r.post('/demandes/:id/repondu', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    E.clientAnswered(db, req.account, l.id);
+    back(res, `/app/demandes/${l.id}`, 'Relances arrêtées. Le devis reste en attente : notez « Devis signé » ou « Refusé » quand vous saurez.');
+  });
+  r.post('/demandes/:id/reprendre-relances', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    const n = E.resumeRelances(db, req.account, l.id);
+    told(res, `/app/demandes/${l.id}`, n ? { ok: true, text: `Relances reprises : ${E.relanceState(db, l.id).pending} encore prévue(s).` } : { ok: false, text: 'Aucune relance à reprendre : toutes les dates prévues sont passées. Relancez ce client par WhatsApp ou par téléphone.' });
   });
 
   // ---------- Relance en deux temps : résultat de l'appel ----------
@@ -246,7 +280,7 @@ ${CL.card(db, l)}
     const o = String(req.body.outcome || '');
     if (!CALL_OUTCOMES.some(([k]) => k === o)) return res.redirect(`/app/demandes/${l.id}`);
     E.callOutcome(db, req.account, l.id, o);
-    const msg = { joint: 'Appel noté. Les relances automatiques continuent.', absent: (E.getLead(db, l.id).call_done_at ? 'Noté. Plus de rappel prévu : les relances automatiques continuent.' : 'Noté : ce devis reviendra dans « À appeler » dans 2 jours.'), signe: 'Bravo ! Devis signé, les relances sont arrêtées.', refuse: 'Noté. Les relances sont arrêtées.' }[o];
+    const msg = { joint: `Appel noté. ${relLeft(E.relanceState(db, l.id))}`, absent: (E.getLead(db, l.id).call_done_at ? `Noté. Plus d'appel proposé pour ce devis. ${relLeft(E.relanceState(db, l.id))}` : 'Noté : ce devis reviendra dans « À appeler » dans 2 jours.'), signe: 'Bravo ! Devis signé, les relances sont arrêtées.', refuse: 'Noté. Les relances sont arrêtées.' }[o];
     back(res, req.body.from === 'fiche' ? `/app/demandes/${l.id}` : '/app#appeler', msg);
   });
 
@@ -259,7 +293,7 @@ ${CL.card(db, l)}
     const d = new Date(`${v}T09:00:00Z`);
     return d < U.addDays(new Date(), -90) ? U.addDays(new Date(), -90) : d;
   }
-  const amountOf = (v) => { const n = parseFloat(String(v || '').replace(/\s/g, '').replace('€', '').replace(',', '.')); return n > 0 ? Math.round(n * 100) / 100 : null; };
+  const amountOf = (v) => { const n = U.parseNumber(v); return n > 0 ? Math.round(n * 100) / 100 : null; };
   function externalForm(a, l) {
     const f = QF.info(db, l.id);
     const date = l.quote_sent_at && l.status === 'devis_envoye' ? ymd(l.quote_sent_at) : ymd(new Date());
@@ -405,7 +439,22 @@ out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifie
       E.updateLead(db, l.id, { review_requested_at: U.iso(new Date()) });
       E.logEvent(db, a.id, l.id, 'avis', "Demande d'avis Google envoyée par WhatsApp");
     } else return res.redirect(`/app/demandes/${l.id}`);
+    D.markHandled(db, l.id);
     res.redirect(303, `https://wa.me/${digits}?text=${encodeURIComponent(waText(a, E.getLead(db, l.id), key))}`);
+  });
+  const lostMessage = (req) => db.prepare(`SELECT * FROM messages WHERE id=? AND account_id=? AND status='echec' AND lead_id IS NOT NULL`).get(req.params.mid, req.account.id);
+  r.post('/messages/:mid/whatsapp', (req, res) => {
+    const m = lostMessage(req), l = m && E.getLead(db, m.lead_id);
+    if (!l || !waDigits(l) || !waKey(m.kind)) return res.redirect(l ? `/app/demandes/${l.id}` : '/app');
+    D.markHandled(db, l.id);
+    E.logEvent(db, req.account.id, l.id, m.kind.startsWith('relance') ? 'relance_wa' : 'message', `${KINDS[m.kind] || m.kind} : envoyé par WhatsApp`);
+    const text = m.channel === 'sms' ? m.body : waText(req.account, l, m.kind);
+    res.redirect(303, `https://wa.me/${waDigits(l)}?text=${encodeURIComponent(text)}`);
+  });
+  r.post('/messages/:mid/regle', (req, res) => {
+    const m = lostMessage(req);
+    if (m) { D.markHandled(db, m.lead_id); E.logEvent(db, req.account.id, m.lead_id, 'message', `${KINDS[m.kind] || m.kind} non reçu : noté comme réglé`); }
+    back(res, req.get('referer')?.includes('/app/demandes/') && m ? `/app/demandes/${m.lead_id}` : '/app', 'Noté comme réglé.');
   });
 
   // ---------- Avis Google ----------
@@ -433,12 +482,15 @@ out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifie
       : `<p class="small muted">${a.google_review_url ? "Ajoutez l'e-mail ou le mobile du client pour lui demander un avis." : '<a href="/app/reglages#avis">Ajoutez votre lien d\'avis Google</a> pour pouvoir demander des avis.'}</p>`;
     return `<div class="card" style="margin-top:14px"><h3>${icon('star')}Avis Google</h3><p class="small">${state}</p>${l.review_clicked_at ? '' : btn}</div>`;
   }
-  r.post('/demandes/:id/avis', (req, res) => {
+  r.post('/demandes/:id/avis', async (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
     const n = E.scheduleReview(db, req.account, l, new Date(), { manual: true });
-    if (n) { E.logEvent(db, req.account.id, l.id, 'avis', "Demande d'avis Google envoyée à la main"); E.processDue(db).catch(() => {}); }
+    if (n) {
+      E.logEvent(db, req.account.id, l.id, 'avis', "Demande d'avis Google lancée à la main");
+      return told(res, `/app/demandes/${l.id}`, D.summary(await E.deliver(db, l.id, ['avis']), { done: "Demande d'avis Google envoyée", what: "Demande d'avis" }));
+    }
     const why = !n && db.prepare(`SELECT detail FROM events WHERE lead_id=? AND type='alerte' ORDER BY id DESC LIMIT 1`).get(l.id);
-    back(res, `/app/demandes/${l.id}`, n ? "Demande d'avis Google envoyée." : (why ? why.detail : "Demande d'avis non envoyée."));
+    told(res, `/app/demandes/${l.id}`, { ok: false, text: why ? why.detail : "Demande d'avis non envoyée." });
   });
 
   // ---------- Demande d'avis à tous les anciens clients (sans tri, envois étalés) ----------
@@ -470,7 +522,7 @@ ${ok && list.length ? `<form method="post" action="/app/avis-anciens-clients"><d
       // Devis fait dans un autre logiciel : on montre ce que le client voit, pas l'éditeur de devis.
       const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : '';
       return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')} <span class="small muted" style="font-weight:400">fait dans un autre logiciel</span></h3>${l.quote_amount ? `<div class="qbig">${Q.eur2(l.quote_amount)}</div>` : ''}
-${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} joint : <a href="/app/demandes/${l.id}/fichier" target="_blank">${U.esc(ext.filename || 'devis')}</a></p>` : ''}${seen ? `<p class="seen-line">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>` : ''}
+${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} joint : <a href="/app/demandes/${l.id}/fichier" target="_blank">${U.esc(ext.filename || 'devis')}</a></p>` : ''}${seen ? `<p class="seen-line">${seen}${l.client_response === 'accepte' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>` : ''}
 <div class="actions"><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank"><input type="hidden" name="type" value="devis"><button class="btn sm sec wa">${icon('msg')}Envoyer par WhatsApp</button></form>` : ''}</div></div>`;
     }
     if (!lines.length) return `<div class="card"><h3>${icon('file')}Devis</h3><p class="small muted">Préparez le devis ici : le client le reçoit par SMS et par e-mail, voit le détail et la TVA, et l'accepte en un clic. Les relances partent toutes seules.</p>
@@ -478,7 +530,7 @@ ${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} jo
     const tot = Q.totals(lines, l.quote_vat);
     const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : 'Brouillon : pas encore envoyé';
     return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')}</h3><div class="qbig">${Q.eur2(tot.ttc)} <span class="small muted" style="font-weight:400;letter-spacing:0">TVAC</span></div><div class="small muted">${Q.eur2(tot.ht)} HTVA · ${U.esc(Q.rateInfo(a, l.quote_vat)[1])}</div>
-<p class="seen-line">${seen}${l.client_response === 'ok' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
+<p class="seen-line">${seen}${l.client_response === 'accepte' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
 <div class="actions"><a class="btn sm sec" href="/app/demandes/${l.id}/devis">Modifier</a><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${l.quote_sent_at ? '' : `<form method="post" action="/app/demandes/${l.id}/devis/envoyer"><button class="btn sm">Envoyer au client</button></form>`}${waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank"><input type="hidden" name="type" value="devis"><button class="btn sm sec wa">${icon('msg')}${l.quote_sent_at ? 'Renvoyer' : 'Envoyer'} par WhatsApp</button></form>` : ''}</div></div>`;
   }
   r.get('/demandes/:id/devis', (req, res) => {
@@ -513,10 +565,13 @@ ${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} jo
     if (b.action !== 'send') return back(res, `/app/demandes/${l.id}`, 'Devis enregistré (brouillon).');
     sendNow(req, res, l);
   });
-  function sendNow(req, res, l) {
-    const { sent } = E.sendQuote(db, req.account, l.id);
-    E.processDue(db).catch(() => {});
-    back(res, `/app/demandes/${l.id}`, sent ? 'Devis envoyé au client. Les relances sont programmées.' : "Devis prêt, mais ce client n'a ni mobile ni e-mail : copiez-lui le lien « Voir comme le client ».");
+  async function sendNow(req, res, l) {
+    const { sent, lead: fresh } = E.sendQuote(db, req.account, l.id);
+    const none = `Devis prêt, mais pas envoyé : ${E.noContact(fresh)}. Copiez-lui le lien « Voir comme le client ».`;
+    const r = sent ? D.summary(await E.deliver(db, l.id, ['devis']), { done: 'Devis envoyé au client', what: 'Devis', none }) : { ok: false, text: none };
+    const left = E.relanceState(db, l.id).pending;
+    if (r.ok && left) r.text += ` ${left} relance${left > 1 ? 's' : ''} programmée${left > 1 ? 's' : ''}.`;
+    told(res, `/app/demandes/${l.id}`, r);
   }
   r.post('/demandes/:id/devis/envoyer', (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
@@ -539,7 +594,7 @@ ${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} jo
     const past = l.visit_at && new Date(l.visit_at) < new Date();
     return `<div class="card" style="margin-top:14px"><h3>${icon('cal')}Visite</h3>${l.visit_at ? `<p><b>${U.esc(V.label(l.visit_at, a))}</b>${past ? ' <span class="small muted">(passée)</span>' : ''}</p><p class="small"><a href="${U.esc(gcal(a, l))}" target="_blank" rel="noopener">Ajouter à mon agenda Google</a></p>` : '<p class="muted small">Aucune visite prévue.</p>'}
 ${opts.length ? `<form method="post" action="/app/demandes/${l.id}/visite" class="row" style="align-items:flex-end"><div>${sel}</div><div style="flex:0 0 auto"><button class="btn sm">${l.visit_at ? 'Déplacer' : 'Fixer la visite'}</button></div></form>
-<p class="small muted">Le client reçoit une confirmation avec la date, puis un rappel par SMS la veille.</p>` : '<p class="small muted">Aucun créneau libre : vérifiez vos créneaux de visite dans Réglages.</p>'}
+<p class="small muted">Le client reçoit une confirmation avec la date, puis un rappel la veille, par SMS et par e-mail.</p>` : '<p class="small muted">Aucun créneau libre : vérifiez vos créneaux de visite dans Réglages.</p>'}
 ${l.visit_at && !past ? `<form method="post" action="/app/demandes/${l.id}/visite"><input type="hidden" name="visit" value=""><button class="btn sm sec">Annuler la visite</button></form>` : ''}</div>`;
   }
   // ---------- Date du chantier (agenda) ----------
@@ -554,14 +609,15 @@ ${l.visit_at && !past ? `<form method="post" action="/app/demandes/${l.id}/visit
 <div style="flex:0 0 100px"><label>Durée (jours)</label><input name="days" type="number" min="1" max="60" value="${l.job_days || 1}"></div><div style="flex:0 0 auto"><button class="btn sm">${l.job_at ? 'Déplacer' : 'Planifier'}</button></div></form>
 ${l.job_at ? `<form method="post" action="/app/demandes/${l.id}/chantier"><input type="hidden" name="date" value=""><button class="btn sm sec">Retirer la date</button></form>` : ''}</div>`;
   }
-  r.post('/demandes/:id/chantier', (req, res) => {
+  r.post('/demandes/:id/chantier', async (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
     const b = req.body;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(b.date || '');
     const iso = m ? U.iso(V.localToUtc(+m[1], +m[2], +m[3], Math.min(20, Math.max(6, parseInt(b.hour, 10) || 8)))) : null;
     E.setJob(db, req.account, l.id, iso, b.days);
-    E.processDue(db).catch(() => {});
-    back(res, `/app/demandes/${l.id}`, iso ? 'Chantier planifié, le client est prévenu.' : 'Date de chantier retirée.');
+    if (!iso) return back(res, `/app/demandes/${l.id}`, 'Date de chantier retirée. Le client n\'est pas prévenu automatiquement : appelez-le.');
+    const r = D.summary(await E.deliver(db, l.id, ['intervention']), { done: 'Chantier planifié, client prévenu', what: 'Chantier planifié. Confirmation au client', none: `Chantier planifié, mais le client n'est pas prévenu : ${E.noContact(l)}.` });
+    told(res, `/app/demandes/${l.id}`, r);
   });
   // ---------- Assistant IA (facultatif) ----------
   const AI = require('../ai');
@@ -607,24 +663,30 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
     }
   });
 
-  r.post('/demandes/:id/visite', (req, res) => {
+  r.post('/demandes/:id/visite', async (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
     const iso = String(req.body.visit || '');
     if (iso && !V.isAvailable(db, req.account, iso, { keep: l.visit_at })) return res.redirect(`/app/demandes/${l.id}?err=` + encodeURIComponent('Ce créneau n\'est plus libre.'));
     E.setVisit(db, req.account, l.id, iso || null);
-    E.processDue(db).catch(() => {});
-    back(res, `/app/demandes/${l.id}`, iso ? 'Visite enregistrée, le client est prévenu.' : 'Visite annulée.');
+    if (!iso) return back(res, `/app/demandes/${l.id}`, 'Visite annulée. Le client n\'est pas prévenu automatiquement : appelez-le.');
+    if (!E.settingsOf(req.account).confirmation.enabled) return back(res, `/app/demandes/${l.id}`, 'Visite enregistrée. La confirmation au client est désactivée dans Réglages.');
+    const r = D.summary(await E.deliver(db, l.id, ['visite']), { done: 'Visite enregistrée, client prévenu', what: 'Visite enregistrée. Confirmation au client', none: `Visite enregistrée, mais le client n'est pas prévenu : ${E.noContact(l)}.` });
+    told(res, `/app/demandes/${l.id}`, r);
   });
   r.post('/demandes/:id/modifier', (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
     const b = req.body; const fields = {};
     for (const k of ['first_name', 'last_name', 'address', 'postal_code', 'city', 'work_type', 'preferred_slot', 'message', 'notes']) if (b[k] !== undefined) fields[k] = String(b[k]).trim();
-    if (b.phone !== undefined) fields.phone = U.normalizePhone(b.phone, req.account.country);
-    if (b.email !== undefined) fields.email = String(b.email).trim().toLowerCase();
+    // Numéro ou e-mail incorrect : le reste de la fiche est enregistré, l'ancienne valeur est gardée et on dit pourquoi.
+    const issues = [U.phoneIssue(b.phone, req.account.country), U.emailIssue(b.email)];
+    if (b.phone !== undefined && !issues[0]) fields.phone = U.normalizePhone(b.phone, req.account.country);
+    if (b.email !== undefined && !issues[1]) fields.email = String(b.email).trim().toLowerCase();
     C.updateContact(db, l, fields); // les autres projets et les messages prévus suivent
     E.updateLead(db, l.id, fields);
     C.link(db, E.getLead(db, l.id));
-    back(res, `/app/demandes/${l.id}`, 'Fiche enregistrée.');
+    E.contactChanged(db, req.account, l);
+    const bad = issues.filter(Boolean);
+    told(res, `/app/demandes/${l.id}`, bad.length ? { ok: false, text: `${bad.join(' ')} L'ancienne valeur est gardée, le reste de la fiche est enregistré.` } : { ok: true, text: 'Fiche enregistrée.' });
   });
   r.post('/demandes/:id/supprimer', (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
@@ -637,8 +699,8 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
     const s = req.query.statut || 'en_attente';
     const rows = db.prepare(`SELECT m.*, l.first_name, l.last_name FROM messages m LEFT JOIN leads l ON l.id=m.lead_id WHERE m.account_id=? AND m.status=? ORDER BY ${s === 'en_attente' ? 'm.scheduled_at ASC' : 'COALESCE(m.sent_at,m.scheduled_at) DESC'} LIMIT 300`).all(req.account.id, s);
     res.send(appLayout(req, 'Messages', `<h1>Messages</h1><div class="tabs">${Object.entries(MSG_STATUS).map(([k, [l]]) => `<a class="${k === s ? 'on' : ''}" href="?statut=${k}">${l}</a>`).join('')}</div>
-<p class="small muted">Les SMS et e-mails clients partent uniquement du lundi au samedi, de ${E.settingsOf(req.account).window.start}h à ${E.settingsOf(req.account).window.end}h, hors jours fériés.</p>
-${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><th>Date</th></tr>${rows.map((m) => `<tr><td>${U.esc(KINDS[m.kind] || m.kind)} <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span></td><td>${m.lead_id ? `<a href="/app/demandes/${m.lead_id}">${U.esc([m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr)}</a>` : U.esc(m.to_addr)}</td><td class="small" style="max-width:420px">${m.subject ? `<b>${U.esc(m.subject)}</b><br>` : ''}${U.esc(m.body.slice(0, 160))}${m.error ? `<div style="color:#e03131">${U.esc(m.error)}</div>` : ''}</td><td class="small">${mbadge(m.status)}<div class="muted" style="margin-top:3px">${when(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<div class="card muted">Aucun message.</div>'}`, 'messages'));
+<p class="small muted">Les SMS et e-mails clients partent uniquement du lundi au samedi, de ${E.settingsOf(req.account).window.start}h à ${E.settingsOf(req.account).window.end}h, hors jours fériés. SMS ce mois-ci : ${D.smsUsed(db, req.account.id, ...E.monthRange(E.currentMonth()))} sur ${D.smsCap(req.account)}.</p>
+${rows.length ? `<table><tr><th>Type</th><th>Destinataire</th><th>Contenu</th><th>Date</th></tr>${rows.map((m) => `<tr><td>${U.esc(KINDS[m.kind] || m.kind)} <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span></td><td>${m.lead_id ? `<a href="/app/demandes/${m.lead_id}">${U.esc([m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr)}</a>` : U.esc(m.to_addr)}</td><td class="small" style="max-width:420px">${m.subject ? `<b>${U.esc(m.subject)}</b><br>` : ''}${U.esc(m.body.slice(0, 160))}${msgNote(m)}</td><td class="small">${mbadge(m.status)}<div class="muted" style="margin-top:3px">${when(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<div class="card muted">Aucun message.</div>'}`, 'messages'));
   });
   r.post('/messages/:mid/annuler', (req, res) => {
     const m = db.prepare('SELECT * FROM messages WHERE id=? AND account_id=?').get(req.params.mid, req.account.id);
