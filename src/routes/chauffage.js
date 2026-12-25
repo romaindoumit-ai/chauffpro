@@ -3,6 +3,7 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
+const D = require('../delivery');
 const TR = require('../trades');
 const { appLayout, publicLayout, fullName, icon } = require('../views');
 
@@ -100,7 +101,7 @@ ${prev ? `<p class="small muted">Dernier entretien le ${dateFr(prev.done_on)} : 
 <p><button class="btn">Enregistrer l'entretien</button></p></div></form>`, 'demandes'));
   });
 
-  r.post('/demandes/:id/entretien', (req, res) => {
+  r.post('/demandes/:id/entretien', async (req, res) => {
     const a = req.account, l = lead(req); if (!l || !enabled(a)) return res.redirect('/app/demandes');
     const e = equipmentsOf(db, l).find((x) => x.id === Number(req.query.appareil)); if (!e) return res.redirect(`/app/demandes/${l.id}`);
     const b = req.body;
@@ -115,8 +116,8 @@ ${prev ? `<p class="small muted">Dernier entretien le ${dateFr(prev.done_on)} : 
     if (next) { const n = E.scheduleMaintenance(db, a, l, new Date(), new Date(`${next}T09:00:00Z`)); if (n) msg += ` Rappel programmé pour le ${dateFr(next)}.`; }
     if (b.send && l.email) {
       const url = `${E.BASE()}/attestation/${m.token}`;
-      if (E.schedule(db, a, l, 'attestation', 'email', new Date(), { respectWindow: false, buttons: [{ label: require('../i18n').t(l.lang)('e_attest'), href: url, primary: true }] })) msg += ' Attestation envoyée au client.';
-      E.processDue(db).catch(() => {});
+      if (E.schedule(db, a, l, 'attestation', 'email', new Date(), { respectWindow: false, buttons: [{ label: require('../i18n').t(l.lang)('e_attest'), href: url, primary: true }] })) msg += ` ${D.summary(await E.deliver(db, l.id, ['attestation']), { done: 'Attestation envoyée au client', what: 'Attestation' }).text.replace(/ Envoyez-le par WhatsApp.*/, '')}`;
+      else msg += ` Attestation non envoyée : ${E.noContact(l)}.`;
     }
     E.logEvent(db, a.id, l.id, 'entretien', `Entretien du ${dateFr(done)} enregistré : ${eqName(e)} · ${RESULTS[m.result]}`);
     back(res, `/app/demandes/${l.id}`, msg);
