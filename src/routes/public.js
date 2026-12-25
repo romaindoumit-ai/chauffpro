@@ -253,7 +253,7 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
   });
   // SMS entrants (réponse STOP) : Brevo, Twilio ou autre
   r.all('/webhooks/sms-entrant', (req, res) => {
-    if (process.env.INBOUND_KEY && req.query.key !== process.env.INBOUND_KEY) return res.status(403).json({ ok: false });
+    if (!require('../security').inboundKeyOk(req)) return res.status(403).json({ ok: false });
     const src = { ...req.query, ...req.body };
     const from = pick(src, ['From', 'from', 'msisdn', 'sender', 'phone', 'number']);
     const text = pick(src, ['Body', 'text', 'message', 'content', 'body']);

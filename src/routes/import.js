@@ -77,7 +77,7 @@ module.exports = (db) => {
 </script>`, 'demandes'));
   });
 
-  r.post('/importer/fichier', express.raw({ type: 'application/octet-stream', limit: '15mb' }), (req, res) => {
+  r.post('/importer/fichier', require('../quotefiles').guard, express.raw({ type: 'application/octet-stream', limit: '15mb' }), (req, res) => {
     let name = 'fichier';
     try { name = decodeURIComponent(req.headers['x-filename'] || 'fichier').replace(/[\\/]/g, '').slice(0, 120); } catch {}
     let parsed;

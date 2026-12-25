@@ -1,5 +1,6 @@
 // Protections communes : en-têtes HTTP de sécurité, limitation des tentatives, empreinte des jetons de session.
 const crypto = require('node:crypto');
+const net = require('node:net');
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -26,6 +27,25 @@ function limiter({ windowMs, max }) {
     hit(key) { this.add(key); return fresh(key).length > max; },
     reset: (key) => hits.delete(key),
   };
+}
+
+/**
+ * Adresse du visiteur, pour les limites anti-abus. Selon le nombre de relais devant l'appli, celle qu'Express devine peut être
+ * celle d'un relais, commune à tous les visiteurs. /admin/systeme montre ce que l'appli reçoit ; si c'est le cas, mettre dans
+ * Render CLIENT_IP_HEADER=cf-connecting-ip (en-tête posé par le relais d'entrée, que le visiteur ne peut pas falsifier).
+ */
+function clientIp(req, res, next) {
+  const name = String(process.env.CLIENT_IP_HEADER || '').trim().toLowerCase();
+  const v = name && String(req.headers[name] || '').trim();
+  if (v && net.isIP(v)) Object.defineProperty(req, 'ip', { value: v, configurable: true });
+  next();
+}
+
+/** Clé des messages entrants (SMS, e-mails), comparée en temps constant. Sans clé réglée, tout est refusé en production. */
+function inboundKeyOk(req) {
+  const want = process.env.INBOUND_KEY || '';
+  if (!want) return process.env.NODE_ENV !== 'production';
+  return crypto.timingSafeEqual(Buffer.from(sha256(want)), Buffer.from(sha256(req.query.key || '')));
 }
 
 // Le formulaire de devis peut être intégré (iframe) sur le site de l'artisan : seules ces pages peuvent être encadrées.
@@ -63,4 +83,4 @@ function headers(req, res, next) {
   next();
 }
 
-module.exports = { sha256, limiter, headers, csp, FRAMEABLE };
+module.exports = { sha256, limiter, clientIp, inboundKeyOk, headers, csp, FRAMEABLE };
