@@ -2,6 +2,7 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
+const DL = require('../delivery');
 const { appLayout, pageHead } = require('../views');
 const { createSession } = require('../auth');
 const B = require('../billing');
@@ -175,7 +176,8 @@ ${pageHead(U.esc(a.company_name), `${U.esc(TR.tradeLabel(a))}${a.city ? ` · ${U
 ${dueInfo(a, ps) ? `<p>${dueBadge(dueInfo(a, ps))} <span class="small muted">Abonnement payé hors Stripe : chaque paiement « Abonnement » prolonge du nombre de mois indiqué, à partir du ${dateFr(a.activated_at || a.created_at)}.</span></p>` : ''}
 <div class="grid g2" style="margin-top:16px"><div class="card"><h2 style="margin-top:0">Contact</h2><p>${U.esc(a.owner_name || '')}<br><a href="mailto:${U.esc(a.email)}">${U.esc(a.email)}</a>${a.phone ? `<br><a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a>` : ''}${a.siret ? `<br><span class="small muted">BCE ${U.esc(a.siret)}</span>` : ''}</p>
 <div class="actions" style="display:flex;gap:6px;flex-wrap:wrap"><form method="post" action="/admin/comptes/${a.id}/actif"><input type="hidden" name="back" value="${back}"><button class="btn sm ${a.billing_status === 'a_valider' && !a.active ? '' : 'sec'}">${a.active ? 'Suspendre le compte' : a.billing_status === 'a_valider' ? 'Valider le compte' : 'Réactiver le compte'}</button></form><form method="post" action="/admin/comptes/${a.id}/mot-de-passe"><button class="btn sm sec">Nouveau mot de passe</button></form></div></div>
-<div class="card"><h2 style="margin-top:0">Formule et prix</h2>${tarif}</div></div>
+<div class="card"><h2 style="margin-top:0">Formule et prix</h2>${tarif}
+<form method="post" action="/admin/comptes/${a.id}/sms" class="row" style="align-items:flex-end"><div><label>Plafond de SMS par mois (vide = ${DL.smsCap({})})</label><input name="sms_cap" type="number" min="0" max="5000" value="${a.sms_cap ?? ''}"></div><div style="flex:0 0 auto"><button class="btn sec">Enregistrer</button></div></form><p class="small muted">Utilisés ce mois-ci : ${DL.smsUsed(db, a.id, ...E.monthRange(E.currentMonth()))}. Au-delà, seuls les e-mails partent.</p></div></div>
 <div class="card" style="margin-top:16px"><h2 style="margin-top:0">Activité</h2><table style="border:0"><tr><th></th><th>30 derniers jours</th><th>Depuis l'inscription</th></tr>${[['Demandes reçues', 'demandes'], ['Devis envoyés', 'devis'], ['Devis signés', 'signes'], ['Relances envoyées', 'relances'], ['Avis Google demandés', 'avisDemandes']].map(([l, k]) => `<tr><td>${l}</td><td>${d30[k]}</td><td>${all[k]}</td></tr>`).join('')}<tr><td>Chiffre d'affaires signé</td><td>${U.euros(d30.ca) || '0 €'}</td><td>${U.euros(all.ca) || '0 €'}</td></tr></table></div>
 <h2 id="paiement">Paiements reçus</h2>${payRows ? `<div class="tbl-wrap" style="overflow-x:auto"><table><tr><th>Date</th><th>Type</th><th>Moyen</th><th>Note</th><th style="text-align:right">Montant</th><th></th></tr>${payRows}</table></div>` : '<div class="card muted">Aucun paiement enregistré.</div>'}
 <div class="card" style="margin-top:12px;max-width:760px"><h3 style="margin-top:0">Enregistrer un paiement reçu hors Stripe</h3><form method="post" action="/admin/comptes/${a.id}/paiements">
@@ -199,6 +201,11 @@ ${dueInfo(a, ps) ? `<p>${dueBadge(dueInfo(a, ps))} <span class="small muted">Abo
   r.post('/comptes/:id/paiements/:pid/supprimer', (req, res) => {
     db.prepare(`DELETE FROM payments WHERE id=? AND account_id=? AND method<>'stripe'`).run(req.params.pid, req.params.id);
     res.redirect(withMsg(`/admin/comptes/${Number(req.params.id)}`, 'ok', 'Paiement supprimé.'));
+  });
+  r.post('/comptes/:id/sms', (req, res) => {
+    const v = String(req.body.sms_cap ?? '').trim(), cap = v === '' ? null : Math.min(5000, Math.max(0, Math.round(Number(v)) || 0));
+    db.prepare('UPDATE accounts SET sms_cap=?, sms_cap_alert=NULL WHERE id=? AND is_admin=0').run(cap, req.params.id);
+    res.redirect(withMsg(`/admin/comptes/${Number(req.params.id)}`, 'ok', cap === null ? 'Plafond de SMS par défaut.' : `Plafond de ${cap} SMS par mois enregistré.`));
   });
   r.post('/comptes/:id/notes', (req, res) => {
     db.prepare('UPDATE accounts SET admin_notes=? WHERE id=? AND is_admin=0').run(String(req.body.admin_notes || '').slice(0, 5000), req.params.id);

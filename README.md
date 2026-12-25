@@ -128,7 +128,9 @@ Le logiciel est réglé pour la **Belgique** par défaut. Chaque artisan peut pa
 ### Règles d'envoi déjà prises en compte
 
 - **Horaires d'envoi** : les SMS et e-mails aux clients ne partent que du lundi au samedi, de 9 h à 19 h, hors jours fériés (Pâques et Pentecôte comprises). Un message prévu en dehors est décalé automatiquement. Les horaires se règlent par artisan, entre 8 h et 20 h.
-- **STOP** : les relances et les demandes d'avis partent en SMS « marketing » chez Brevo, qui ajoute lui-même la mention « STOP au 3xxxx » et bloque les numéros désinscrits. L'application a aussi sa propre liste STOP : l'adresse « SMS entrants » est à brancher dans Brevo ou Twilio. Chaque e-mail contient un lien de désinscription.
+- **Désinscription** : lien en bas de chaque e-mail. Elle ne vaut que pour l'artisan concerné et arrête relances, demandes d'avis et rappels d'entretien (e-mail et SMS) ; les devis et rendez-vous demandés partent toujours. Un STOP reçu par SMS (adresse « SMS entrants » à brancher) vaut pour le dernier artisan qui a écrit à ce numéro.
+- **Échecs d'envoi** : nouveaux essais pendant environ 24 h si le service est en panne (40 minutes pour un appel manqué). Un message qui n'arrive par aucun canal est affiché « Non reçu », l'artisan est prévenu et peut l'envoyer par WhatsApp. Les adresses refusées sont lues chez Brevo tous les quarts d'heure avec la clé d'envoi, sans réglage.
+- **Coût des SMS** : textes standard en un seul SMS, sans caractère spécial. Plafond de 100 SMS par mois et par artisan (`SMS_MONTHLY_CAP`, ou par compte dans l'administration).
 - **Consentement** : une case est obligatoire sur les formulaires, avec un lien vers une page « Données personnelles » générée pour chaque artisan.
 - **Droits RGPD** : chaque fiche client a un bouton « Supprimer ce client » (droit à l'effacement), et l'export CSV couvre la portabilité.
 - **Appels manqués** : un seul SMS par numéro et par 24 h, aucun SMS vers un numéro fixe. Ces SMS partent de 8 h à 21 h, tous les jours, car ils répondent à un appel du client.
