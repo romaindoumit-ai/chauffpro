@@ -655,12 +655,14 @@ async function processDue(db, at = now()) {
         }
       }
     }
+    require('./health').beat(); // passage complet : lu par la surveillance
   } finally { running = false; }
   return n;
 }
 
 function startScheduler(db, everyMs = 60000) {
   const tick = () => processDue(db).catch((e) => console.error('[planificateur]', e));
+  require('./health').started();
   setTimeout(tick, 3000);
   return setInterval(tick, everyMs);
 }

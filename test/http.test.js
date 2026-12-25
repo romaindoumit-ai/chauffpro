@@ -688,7 +688,7 @@ test('Stripe : mise en place offerte (0 €), compte validé à la main qui pass
   s.resetCookie();
   await s.login('premier@test.be', pw);
   r = await s.req('/app/abonnement');
-  assert.match(r.text, /Activer le paiement mensuel par carte/); assert.doesNotMatch(r.text, /mise en place \(une fois\)/);
+  assert.match(r.text, /Activer le paiement mensuel/); assert.doesNotMatch(r.text, /mise en place \(une fois\)/);
   s.db.prepare("UPDATE accounts SET stripe_customer_id='cus_test_ancien' WHERE id=?").run(a.id); // client créé en mode test, clés réelles depuis
   r = await s.req('/app/abonnement/activer', { method: 'POST', form: {}, headers: { origin: s.base } });
   assert.equal(created[0].customer, 'cus_9'); // client Stripe recréé automatiquement

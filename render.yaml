@@ -45,6 +45,21 @@ services:
         sync: false          # whsec_… (Stripe › Développeurs › Webhooks)
       - key: INVOICE_ISSUER_BCE
         sync: false          # n° d'entreprise d'Ouvrago, imprimé sur chaque facture (ex. 1012.345.678)
+      # Sauvegarde chaque nuit hors de Render : éteinte tant que les 6 variables ne sont pas remplies (EXPLOITATION.md)
+      - key: BACKUP_S3_ENDPOINT
+        sync: false          # ex. https://s3.fr-par.scw.cloud
+      - key: BACKUP_S3_REGION
+        sync: false          # ex. fr-par
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: BACKUP_S3_KEY
+        sync: false
+      - key: BACKUP_S3_SECRET
+        sync: false
+      - key: BACKUP_PASSPHRASE
+        sync: false          # à garder aussi hors de Render : sans elle, les sauvegardes sont illisibles
+      - key: FREE_TRIAL_DAYS
+        sync: false          # facultatif : 30 = premier mois offert à tous les nouveaux abonnés
       - key: CONTACT_URL
         value: https://ouvrago.be/#contact   # lien « Je veux Ouvrago » affiché dans la démo
       - key: APP_NAME

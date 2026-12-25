@@ -1,0 +1,28 @@
+# Filet de sécurité gratuit : GitHub ouvre l'état de l'appli deux fois par heure et envoie un e-mail à Romain si elle ne répond pas.
+# GitHub peut avoir du retard et coupe ces rendez-vous après 60 jours sans activité sur le dépôt :
+# la vraie alerte rapide est le service de surveillance (EXPLOITATION.md).
+name: Surveillance
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  etat:
+    name: L'appli répond
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Cinq essais sur environ 5 minutes : une mise en ligne (quelques secondes de coupure) ne déclenche pas d'alerte.
+      - name: Appli, moteur d'envoi, disque
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 20 https://app.ouvrago.be/etat; then exit 0; fi
+            sleep 60
+          done
+          exit 1
+      - name: Site
+        run: curl -fsS --retry 4 --retry-delay 30 --retry-all-errors --max-time 20 -o /dev/null https://ouvrago.be

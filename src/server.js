@@ -13,6 +13,7 @@ function createApp(db) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(S.clientIp);
   app.use(S.headers);
   // Stripe signe ses messages : il faut le corps brut, avant le décodage JSON.
   app.post('/webhooks/stripe', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
@@ -23,9 +24,10 @@ function createApp(db) {
     try { res.json({ ok: true, handled: B.handleEvent(db, event) }); } catch (e) { console.error('[stripe]', e); res.status(500).json({ ok: false }); }
   });
   // Devis reçus par e-mail (copie cachée ou transfert) : le service de réception envoie l'e-mail en JSON, pièces jointes comprises.
-  app.post('/webhooks/email-entrant', express.json({ limit: '20mb' }), async (req, res) => {
-    if (process.env.INBOUND_KEY && req.query.key !== process.env.INBOUND_KEY) return res.status(403).json({ ok: false });
-    const IN = require('./inbound');
+  // La clé est vérifiée AVANT de lire l'e-mail : un inconnu ne peut pas occuper la mémoire avec de gros envois.
+  const IN = require('./inbound');
+  const inboundGuard = (req, res, next) => (!IN.enabled() ? res.status(404).json({ ok: false }) : S.inboundKeyOk(req) ? next() : res.status(403).json({ ok: false }));
+  app.post('/webhooks/email-entrant', inboundGuard, express.json({ limit: '20mb' }), async (req, res) => {
     const out = [];
     for (const mail of IN.normalize(req.body)) {
       try { out.push(await IN.handle(db, mail)); } catch (e) { console.error('[e-mail entrant]', e); out.push({ ok: false, reason: 'erreur' }); }
@@ -42,7 +44,14 @@ function createApp(db) {
   }));
   app.use(A.loadSession(db));
 
-  app.get('/health', (req, res) => res.json({ ok: true }));
+  // /health : lu par Render, qui relance l'appli s'il échoue. Seulement la base, pour ne pas relancer en boucle pour autre chose.
+  // /etat : lu par la surveillance extérieure, qui prévient Romain. Base, moteur d'envoi et disque.
+  const H = require('./health');
+  app.get('/health', (req, res) => { const ok = H.baseOk(db); res.status(ok ? 200 : 503).json({ ok }); });
+  app.get('/etat', (req, res) => {
+    const s = H.status(db);
+    res.set('Cache-Control', 'no-store').status(s.ok ? 200 : 503).json({ ok: s.ok, ...Object.fromEntries(Object.entries(s.checks).map(([k, v]) => [k, v ? 'ok' : 'probleme'])) });
+  });
   app.get('/', (req, res) => res.redirect(req.account ? (req.account.is_admin ? '/admin' : '/app') : '/connexion'));
 
   const loginPage = (err = '') => publicLayout(`Connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>${U.esc(APP_NAME())}</h1><p class="muted">Espace artisan</p>
@@ -50,6 +59,11 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   app.get('/connexion', (req, res) => res.send(loginPage()));
   // Anti-devinette : 10 essais ratés par connexion internet et 8 par compte, puis 15 minutes d'attente.
   const byIp = S.limiter({ windowMs: 900000, max: 10 }), byEmail = S.limiter({ windowMs: 900000, max: 8 });
+  const T = require('./totp');
+  const PENDING_MS = 5 * 60000, pending = new Map(); // mot de passe accepté, code attendu
+  const codeHits = S.limiter({ windowMs: 900000, max: 10 });
+  const codePage = (id, err = '') => publicLayout(`Code de connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>Code de connexion</h1><p class="muted">Ouvrez votre appli d'authentification et tapez le code à 6 chiffres d'Ouvrago.</p>
+${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion/code"><input type="hidden" name="etape" value="${U.esc(id)}"><label>Code</label><input name="code" required autofocus autocomplete="one-time-code" inputmode="text" maxlength="20"><p><button class="btn" style="width:100%">Valider</button></p></form><p class="small muted">Téléphone perdu ? Tapez un de vos codes de secours. <a href="/connexion">Recommencer</a></p></div>`, { app: true });
   const DUMMY = U.hashPassword(U.token(12)); // même temps de réponse que le compte existe ou non
   app.post('/connexion', A.sameOrigin, (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase().slice(0, 200);
@@ -65,8 +79,29 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     if (!a.active && a.billing_status === 'en_attente_paiement' && require('./billing').enabled()) return require('./billing').checkoutUrl(db, a).then((u) => res.redirect(303, u)).catch(() => res.status(503).send(loginPage('Paiement indisponible pour le moment, réessayez dans un instant.')));
     if (!a.active && a.billing_status === 'a_valider') return res.status(403).send(loginPage('Votre inscription est bien reçue : nous vous appelons très vite pour activer votre compte.'));
     if (!a.active) return res.status(403).send(loginPage('Compte suspendu. Contactez votre prestataire.'));
-    A.createSession(db, res, a.id, null, { remember: req.body.remember === '1' });
+    const remember = req.body.remember === '1';
+    if (a.is_admin && T.active(a)) {
+      const id = U.token(24);
+      for (const [k, v] of pending) if (Date.now() - v.at > PENDING_MS) pending.delete(k);
+      pending.set(id, { accountId: a.id, remember, tries: 0, at: Date.now() });
+      return res.set('Cache-Control', 'no-store').send(codePage(id));
+    }
+    A.createSession(db, res, a.id, null, { remember });
     res.redirect(a.is_admin ? '/admin' : '/app');
+  });
+  // Deuxième étape pour l'administrateur : le code de son appli d'authentification (ou un code de secours).
+  app.post('/connexion/code', A.sameOrigin, (req, res) => {
+    const id = String(req.body.etape || ''), p = pending.get(id);
+    if (!p || Date.now() - p.at > PENDING_MS) { pending.delete(id); return res.status(401).send(loginPage('Délai dépassé : reconnectez-vous.')); }
+    if (codeHits.blocked(p.accountId)) return res.status(429).send(loginPage('Trop de codes faux, réessayez dans 15 minutes.'));
+    if (!T.verify(db, p.accountId, req.body.code)) {
+      codeHits.add(p.accountId);
+      if (++p.tries >= 5) { pending.delete(id); return res.status(401).send(loginPage('Trop de codes faux : reconnectez-vous.')); }
+      return res.status(401).set('Cache-Control', 'no-store').send(codePage(id, 'Code incorrect ou déjà utilisé. Attendez le code suivant et réessayez.'));
+    }
+    pending.delete(id); codeHits.reset(p.accountId);
+    A.createSession(db, res, p.accountId, null, { remember: p.remember, mfa: true });
+    res.redirect('/admin');
   });
   // ---- Démo en ligne : chaque visiteur reçoit son propre compte fictif (effacé après 24 h) ----
   const demoHits = S.limiter({ windowMs: 3600000, max: 10 });
@@ -133,13 +168,15 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
   app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/app')(db));
-  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/admin')(db));
+  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/systeme')(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/signup')(db));
   app.use('/', require('./routes/chauffage').publicRoutes(db));
   app.use('/', require('./routes/public')(db));
   app.use((req, res) => res.status(404).send(publicLayout('Page introuvable', '<div class="card"><h1>Page introuvable</h1><p><a href="/">Retour</a></p></div>')));
-  app.use((err, req, res, next) => { console.error(err); res.status(500).send(publicLayout('Erreur', '<div class="card"><h1>Oups, une erreur est survenue</h1><p>Réessayez dans un instant.</p></div>')); });
+  app.use((err, req, res, next) => {
+    if (err.type === 'entity.too.large') return res.status(413).send(publicLayout('Fichier trop lourd', '<div class="card"><h1>Fichier trop lourd</h1><p>Réduisez sa taille ou choisissez un autre fichier, puis réessayez.</p></div>'));
+    console.error(err); res.status(500).send(publicLayout('Erreur', '<div class="card"><h1>Oups, une erreur est survenue</h1><p>Réessayez dans un instant.</p></div>')); });
   return app;
 }
 
@@ -152,6 +189,7 @@ if (require.main === module) {
     console.log(`${APP_NAME()} démarré sur ${E.BASE()} (port ${port}) · SMS : ${m.sms} · e-mail : ${m.email}`);
   });
   E.startScheduler(db);
+  require('./nightly').start(db);
 }
 
 module.exports = { createApp };

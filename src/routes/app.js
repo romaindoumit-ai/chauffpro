@@ -718,7 +718,7 @@ ${require('../inbound').enabled() ? `<div class="card"><h3>5. Devis envoyés par
     // Compte activé à la main (avant le branchement de Stripe) : l'artisan peut passer au paiement par carte.
     const canStart = B.enabled() && !a.stripe_subscription_id && !a.is_demo;
     res.send(appLayout(req, 'Abonnement', `<h1>Abonnement</h1><div class="card" style="max-width:560px"><p>Formule <b>${p.name}</b> · ${pr.monthly} €/mois</p><p>${U.esc(st)}</p>
-${canStart ? `<form method="post" action="/app/abonnement/activer"><button class="btn">Activer le paiement mensuel par carte</button></form><p class="small muted">${pr.monthly} €/mois${pr.setup ? ` + ${pr.setup} € de mise en place (une fois)` : ''}. Paiement sécurisé par Stripe, résiliable chaque mois.</p>`
+${canStart ? `<form method="post" action="/app/abonnement/activer"><button class="btn">Activer le paiement mensuel</button></form><p class="small muted">${B.trialDays(a) ? `${B.trialDays(a)} jours offerts, puis ` : ''}${pr.monthly} €/mois${pr.setup ? ` + ${pr.setup} € de mise en place (une fois)` : ''}. Paiement sécurisé par Stripe, résiliable chaque mois.</p>`
     : a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonnement/portail"><button class="btn">Gérer ma carte, mes factures ou résilier</button></form>' : '<p class="muted small">Contactez-nous pour toute question sur votre abonnement.</p>'}</div>`, 'abonnement'));
   });
   r.post('/abonnement/activer', async (req, res, next) => {
