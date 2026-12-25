@@ -19,6 +19,7 @@ services:
     plan: starter            # payant (~7 $/mois) : ne s'endort pas, les relances partent à l'heure
     region: frankfurt        # serveurs en Europe (RGPD)
     healthCheckPath: /health
+    autoDeployTrigger: checksPass   # mise en ligne seulement si les tests GitHub sont verts (.github/workflows/tests.yml)
     disk:                    # la base survit aux redémarrages et aux mises à jour (copie automatique chaque jour)
       name: donnees
       mountPath: /var/data
@@ -44,6 +45,21 @@ services:
         sync: false          # whsec_… (Stripe › Développeurs › Webhooks)
       - key: INVOICE_ISSUER_BCE
         sync: false          # n° d'entreprise d'Ouvrago, imprimé sur chaque facture (ex. 1012.345.678)
+      # Sauvegarde chaque nuit hors de Render : éteinte tant que les 6 variables ne sont pas remplies (EXPLOITATION.md)
+      - key: BACKUP_S3_ENDPOINT
+        sync: false          # ex. https://s3.fr-par.scw.cloud
+      - key: BACKUP_S3_REGION
+        sync: false          # ex. fr-par
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: BACKUP_S3_KEY
+        sync: false
+      - key: BACKUP_S3_SECRET
+        sync: false
+      - key: BACKUP_PASSPHRASE
+        sync: false          # à garder aussi hors de Render : sans elle, les sauvegardes sont illisibles
+      - key: PIONEER_PLACES
+        value: "5"           # 1er mois et mise en place offerts aux 5 premiers clients ; 0 = offre terminée
       - key: APP_NAME
         value: Ouvrago
       - key: INBOUND_KEY
@@ -55,6 +71,7 @@ services:
   - type: web
     name: ouvrago-site
     runtime: static
+    autoDeployTrigger: checksPass
     rootDir: site
     buildCommand: echo "page statique"
     staticPublishPath: .

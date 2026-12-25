@@ -850,6 +850,7 @@ async function processDue(db, at = now()) {
     db.prepare('DELETE FROM accounts WHERE is_demo=1 AND created_at<=?').run(U.iso(U.addHours(at, -24)));
     const due = db.prepare(`SELECT id FROM messages WHERE status='en_attente' AND scheduled_at<=? ORDER BY scheduled_at, id LIMIT 100`).all(U.iso(at));
     for (const m of due) if (await sendOne(db, m, at)) n++;
+    require('./health').beat(); // passage complet : lu par la surveillance
   } finally { running = false; }
   return n;
 }
@@ -907,6 +908,7 @@ async function pollEmailEvents(db) {
 
 function startScheduler(db, everyMs = 60000) {
   const tick = () => processDue(db).catch((e) => console.error('[planificateur]', e));
+  require('./health').started();
   setTimeout(tick, 3000);
   // Adresses refusées par la messagerie du client : Brevo ne le sait qu'après l'envoi, on lui demande tous les quarts d'heure.
   const bounces = () => pollEmailEvents(db).catch((e) => console.error('[e-mails refusés]', e.message));

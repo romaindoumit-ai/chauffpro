@@ -142,8 +142,8 @@ Le logiciel est réglé pour la **Belgique** par défaut. Chaque artisan peut pa
 
 - **Node.js 22**, avec une seule dépendance (Express). La base de données est **SQLite**, intégrée à Node : un seul fichier, aucun serveur de base à gérer.
 - Un planificateur interne vérifie chaque minute les messages à envoyer.
-- `npm test` lance les tests automatiques : relances, avis, appels manqués, STOP, horaires et bilan.
-- Sauvegarde : le fichier de base de données se trouve dans `/var/data` sur Render. Render fait des instantanés quotidiens du disque.
+- `npm test` lance les tests automatiques : relances, avis, appels manqués, STOP, horaires et bilan. L'horloge des tests est figée sur un mardi ordinaire (`test/horloge.js`) : le résultat ne dépend plus du jour. GitHub les relance à chaque pull request et à chaque fusion ; Render ne met en ligne que s'ils sont verts.
+- Sauvegarde : le fichier de base de données se trouve dans `/var/data` sur Render. Render fait des instantanés quotidiens du disque. Sauvegarde chiffrée hors de Render, restauration, surveillance, double connexion : `EXPLOITATION.md`.
 
 | Commande | Rôle |
 |---|---|
