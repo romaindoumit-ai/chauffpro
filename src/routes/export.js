@@ -4,6 +4,7 @@ const express = require('express');
 const U = require('../util');
 const C = require('../clients');
 const Q = require('../quotes');
+const IM = require('../images');
 const { zipTo } = require('../zip');
 const { xlsx } = require('../xlsx');
 const { limiter } = require('../security');
@@ -60,7 +61,9 @@ async function* files(db, a) {
     if (Q.parse(l).length) yield await quoteFile(db, a, l);
     const f = require('../quotefiles').get(db, l.id);
     if (f) yield { name: `fichiers-joints/${l.id}_${safe(name(l)) || 'client'}_${safe((f.filename || 'devis').replace(/\.[a-z0-9]{2,4}$/i, ''))}.${{ 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[f.mime] || 'bin'}`, data: Buffer.from(f.data) };
+    for (const p of IM.ofLead(db, l.id)) yield { name: `photos-clients/${l.id}_${safe(name(l)) || 'client'}_${p.id}.${IM.EXT[p.mime]}`, data: Buffer.from(IM.leadPhoto(db, a.id, l.id, p.id).data) };
   }
+  for (const x of IM.ofSite(db, a.id)) yield { name: `mini-site/${x.kind}-${x.id}.${IM.EXT[x.mime]}`, data: Buffer.from(IM.siteImage(db, a.id, x.id).data) };
 }
 
 module.exports = (db) => {
@@ -70,7 +73,7 @@ module.exports = (db) => {
     const c = (sql) => db.prepare(sql).get(req.account.id).n;
     const projets = c('SELECT COUNT(*) n FROM leads WHERE account_id=?'), clients = c('SELECT COUNT(DISTINCT COALESCE(client_id,id)) n FROM leads WHERE account_id=?'), devis = c('SELECT COUNT(*) n FROM leads WHERE account_id=? AND quote_amount>0');
     res.send(appLayout(req, 'Mes données', `${pageHead('Télécharger mes données')}<div class="card" style="max-width:560px"><p>Tout ce que vous avez dans Ouvrago : <b>${clients}</b> client${clients > 1 ? 's' : ''}, <b>${projets}</b> projet${projets > 1 ? 's' : ''}, <b>${devis}</b> devis.</p>
-<ul><li>un fichier Excel avec vos clients, projets, devis, messages et l'historique ;</li><li>chaque devis dans un fichier à part ;</li><li>les fichiers joints.</li></ul>
+<ul><li>un fichier Excel avec vos clients, projets, devis, messages et l'historique ;</li><li>chaque devis dans un fichier à part ;</li><li>les fichiers joints et les photos.</li></ul>
 <p><a class="btn" href="/app/export.zip" download>Tout télécharger</a></p><p class="small muted">Ce fichier contient les coordonnées de vos clients : gardez-le en lieu sûr.</p></div>`, 'reglages'));
   });
   r.get('/export.zip', async (req, res) => {

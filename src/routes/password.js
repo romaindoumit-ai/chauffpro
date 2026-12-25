@@ -45,6 +45,12 @@ module.exports = (db) => {
       providers.sendEmail(M.sender(db), { to: a.email, subject: 'Choisir un nouveau mot de passe', html: M.compose(db, text, [{ label: 'Choisir mon nouveau mot de passe', href }]), text: `${text}\n\n${href}` })
         .catch((e) => console.error('[mot de passe oublié] e-mail non parti :', e.message));
     }
+    // Quelqu'un de l'équipe : même principe, avec le lien « choisir mon mot de passe ».
+    const m = a ? null : db.prepare('SELECT m.* FROM members m JOIN accounts x ON x.id=m.account_id WHERE m.email=? AND x.active=1').get(email);
+    if (m) {
+      const EQ = require('./equipe');
+      EQ.mail(db, m, 'Choisir un nouveau mot de passe', `Bonjour ${m.name},\n\nVous avez demandé un nouveau mot de passe. Le lien ci-dessous marche une seule fois, pendant 1 heure.\n\nVous n'avez rien demandé ? Ignorez cet e-mail.`, 'Choisir mon nouveau mot de passe', EQ.invite(db, m, 1));
+    }
     res.send(box('Regardez vos e-mails', `<p>Si un compte existe pour <b>${U.esc(email)}</b>, un lien vient de partir. Il est valable 1 heure.</p><p class="small muted">Rien après quelques minutes ? Regardez dans les courriers indésirables, ou vérifiez l'adresse.</p><p><a class="btn sec" href="/mot-de-passe-oublie">Essayer une autre adresse</a></p>`));
   });
 
@@ -64,7 +70,7 @@ module.exports = (db) => {
     if (pw.length < MIN || pw.length > 200) return res.status(400).send(newForm(req.params.token, a, pw.length < MIN ? `Le mot de passe doit faire au moins ${MIN} caractères.` : 'Mot de passe trop long (200 caractères maximum).'));
     db.prepare('UPDATE accounts SET password_hash=? WHERE id=?').run(U.hashPassword(pw), a.id);
     db.prepare('DELETE FROM password_resets WHERE account_id=?').run(a.id);
-    db.prepare('DELETE FROM sessions WHERE account_id=? AND admin_id IS NULL').run(a.id); // tous les appareils sont déconnectés
+    db.prepare('DELETE FROM sessions WHERE account_id=? AND admin_id IS NULL AND member_id IS NULL').run(a.id); // tous les appareils sont déconnectés
     M.passwordChanged(db, a);
     require('../engine').processDue(db).catch(() => {});
     res.redirect('/connexion?ok=1');

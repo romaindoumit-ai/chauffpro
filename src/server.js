@@ -52,6 +52,7 @@ function createApp(db) {
     next();
   });
 
+  const EQ = require('./routes/equipe');
   // /health : lu par Render, qui relance l'appli s'il échoue. Seulement la base, pour ne pas relancer en boucle pour autre chose.
   // /etat : lu par la surveillance extérieure, qui prévient Romain. Base, moteur d'envoi et disque.
   const H = require('./health');
@@ -78,6 +79,14 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     if (byIp.blocked(req.ip) || byEmail.blocked(email)) return res.status(429).send(loginPage('Trop de tentatives, réessayez dans 15 minutes.'));
     const a = db.prepare('SELECT * FROM accounts WHERE email=?').get(email);
     const ok = U.checkPassword(String(req.body.password || '').slice(0, 200), a ? a.password_hash : DUMMY);
+    // Pas un compte d'artisan : peut-être quelqu'un de son équipe.
+    const m = a ? null : db.prepare('SELECT m.*, x.active FROM members m JOIN accounts x ON x.id=m.account_id WHERE m.email=? AND m.password_hash IS NOT NULL').get(email);
+    if (m && U.checkPassword(String(req.body.password || '').slice(0, 200), m.password_hash)) {
+      byEmail.reset(email);
+      if (!m.active) return res.status(403).send(loginPage('Le compte de votre entreprise est suspendu. Parlez-en à votre patron.'));
+      A.createSession(db, res, m.account_id, null, { remember: req.body.remember === '1', member: m.id });
+      return res.redirect(m.role === 'associe' ? '/app' : '/equipe');
+    }
     if (!a || !ok) {
       byIp.add(req.ip); byEmail.add(email);
       if (a && byEmail.blocked(email)) console.warn(`[sécurité] connexion bloquée 15 min pour ${email} (trop d'essais ratés)`);
@@ -181,7 +190,9 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
-  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/devis').app(db), require('./routes/app')(db));
+  app.use(EQ.join(db), require('./ical').publicRoute(db));
+  app.use('/equipe', A.requireLogin, A.sameOrigin, EQ.worker(db));
+  app.use('/app', A.requireLogin, A.sameOrigin, EQ.gate, navCounts, EQ.owner(db), require('./ical').appRoutes(db), require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/devis').app(db), require('./routes/app')(db));
   app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/devis').admin(db), require('./routes/systeme')(db), require('./routes/contact').adminRoutes(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/password')(db));
@@ -192,7 +203,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   app.use('/', require('./routes/public')(db));
   app.use((req, res) => res.status(404).send(publicLayout('Page introuvable', '<div class="card"><h1>Page introuvable</h1><p><a href="/">Retour</a></p></div>')));
   app.use((err, req, res, next) => {
-    if (err.type === 'entity.too.large') return res.status(413).send(publicLayout('Fichier trop lourd', '<div class="card"><h1>Fichier trop lourd</h1><p>Réduisez sa taille ou choisissez un autre fichier, puis réessayez.</p></div>'));
+    if (err.status === 413 || err.type === 'entity.too.large') return res.status(413).send(publicLayout('Fichier trop lourd', '<div class="card"><h1>Fichier trop lourd</h1><p>Réduisez sa taille, ou envoyez moins de photos, puis réessayez.</p><p lang="nl">Het bestand is te zwaar. Verstuur minder of kleinere foto\'s.</p></div>'));
     console.error(err); res.status(500).send(publicLayout('Erreur', '<div class="card"><h1>Oups, une erreur est survenue</h1><p>Réessayez dans un instant.</p></div>')); });
   return app;
 }

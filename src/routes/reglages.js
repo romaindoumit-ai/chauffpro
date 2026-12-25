@@ -7,6 +7,7 @@ const QV = require('../quoteversions');
 const V = require('../visits');
 const TR = require('../trades');
 const CH = require('./chauffage');
+const IM = require('../images');
 const { appLayout, pageHead } = require('../views');
 const { DEFAULT_SETTINGS, KINDS, reviewTextIssue } = require('../defaults');
 
@@ -27,7 +28,7 @@ const isUrl = (v) => /^https:\/\/[^\s<>"']+\.[^\s<>"']+$/i.test(v);
 const TEXT_LABEL = {
   accord: 'Devis accepté : confirmation au client', acompte: "Demande d'acompte", retractation: 'Accusé de rétractation',
   relance_1: '1re relance du devis', relance_2: '2e relance du devis', relance_3: '3e et dernière relance', devis: 'Envoi du devis', confirmation: 'Demande bien reçue',
-  avis: "Demande d'avis Google", avis_relance: "Rappel de la demande d'avis", visite: 'Visite confirmée', rappel_visite: 'Rappel la veille de la visite',
+  avis: "Demande d'avis Google", avis_relance: "Rappel de la demande d'avis", visite: 'Visite confirmée', visite_attente: 'Visite demandée, à confirmer par vous', visite_refusee: 'Vous n\'êtes pas libre pour la visite', rappel_visite: 'Rappel la veille de la visite',
   intervention: 'Date du chantier confirmée', rappel_intervention: 'Rappel la veille du chantier', attestation: "Attestation d'entretien",
   entretien: "Rappel d'entretien (chaudière, boiler, clim…)", suivi: 'Nouvelles après un autre chantier', appel: 'Après un appel manqué',
 };
@@ -82,6 +83,8 @@ ${CH.enabled(a) ? `<label for="agrement">N° d'agrément technicien (imprimé su
 <div class="card" style="max-width:760px;margin-top:14px" id="avis"><h3>Vos avis Google</h3>
 <label for="google_review_url">Lien pour laisser un avis</label><input id="google_review_url" name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review" inputmode="url">
 <p class="small muted">Pour le trouver : cherchez le nom de votre entreprise sur Google (connecté à votre compte), touchez « Demander des avis », puis copiez le lien.${a.google_review_url ? ` <a href="${U.esc(a.google_review_url)}" target="_blank" rel="noopener">Tester mon lien</a>` : ''}</p></div>
+<div class="card" style="max-width:760px;margin-top:14px"><h3>Vos factures</h3><label for="billing_email">Envoyer chaque devis accepté à (facultatif)</label><input id="billing_email" name="billing_email" type="email" value="${v('billing_email')}" placeholder="L'e-mail de votre comptable ou de votre logiciel de facturation">
+<p class="small muted">Dès qu'un client accepte, Ouvrago envoie ses coordonnées, le détail des travaux et la TVA. Il ne reste qu'à faire la facture.</p></div>
 ${save}</form>
 <div class="grid g2" style="max-width:760px;margin-top:14px"><div class="card"><h3>Mot de passe</h3><form method="post" action="/app/mot-de-passe"><label for="pw0">Mot de passe actuel</label><input id="pw0" type="password" name="current" required autocomplete="current-password"><label for="pw1">Nouveau mot de passe (10 caractères minimum)</label><input id="pw1" type="password" name="password" minlength="10" required autocomplete="new-password"><p class="small muted">Vos autres appareils seront déconnectés.</p><p><button class="btn sec">Changer</button></p></form></div>
 <div class="card"><h3>Vos données</h3><p class="small">Clients, projets, devis et historique : tout est à vous. Téléchargez une copie quand vous voulez.</p><p><a class="btn sec" href="/app/export">Télécharger mes données</a></p><p class="small"><a href="/app/abonnement">Mon abonnement</a></p></div></div>`, { error });
@@ -95,16 +98,38 @@ ${save}</form>
     const pi = b.phone !== undefined && phoneIssue(b.phone, country);
     if (pi) return fail(pi);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("L'adresse e-mail semble incorrecte.");
-    if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return fail('Cet e-mail est déjà utilisé par un autre compte.');
+    if (require('../auth').emailTaken(db, email, a.id)) return fail('Cet e-mail est déjà utilisé par un autre compte.');
     if (url && !isUrl(url)) return fail("Le lien d'avis Google doit commencer par https:// (copiez-le depuis « Demander des avis » sur Google).");
+    const bill = String(b.billing_email ?? (a.billing_email || '')).trim().toLowerCase().slice(0, 150);
+    if (bill && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(bill)) return fail("L'e-mail pour les factures semble incorrect.");
     const trade = TR.tradeKey(b.trade || a.trade);
     const txt = (k, max = 200) => (b[k] !== undefined ? String(b[k]).trim().slice(0, max) : a[k] || '');
     update(a.id, { company_name: txt('company_name'), owner_name: txt('owner_name'), phone: b.phone !== undefined ? U.normalizePhone(b.phone, country) : a.phone, email, address: txt('address'), siret: txt('siret', 40),
-      google_review_url: url, trade, agrement: txt('agrement', 40) || null, ...(b.trades_extra_sent ? { trades_extra: TR.cleanExtra(b.trades_extra, trade) } : {}) });
+      google_review_url: url, billing_email: bill || null, trade, agrement: txt('agrement', 40) || null, ...(b.trades_extra_sent ? { trades_extra: TR.cleanExtra(b.trades_extra, trade) } : {}) });
     back(res, '/app/reglages', 'Réglages enregistrés.');
   });
 
   // ---------- 2. Mon mini-site ----------
+  /** Logo et photos de chantiers : envoyés dès qu'ils sont choisis, à part du reste de la page. */
+  function pictures(a) {
+    const all = IM.ofSite(db, a.id), logo = all.find((x) => x.kind === 'logo'), works = all.filter((x) => x.kind === 'photo');
+    const pic = (x, alt) => `<div class="pic"><img loading="lazy" src="/app/reglages/images/${x.id}" alt="${alt}"><form method="post" action="/app/reglages/images/${x.id}/supprimer"><button class="btn sm sec" aria-label="Supprimer : ${alt}">Supprimer</button></form></div>`;
+    const add = (kind, label, n, extra) => `<form method="post" enctype="multipart/form-data" action="/app/reglages/images/${kind}"><label for="up-${kind}">${label}</label><input id="up-${kind}" type="file" name="photos" accept="image/jpeg,image/png,image/webp" ${n > 1 ? 'multiple' : ''} data-photos="${n}" data-auto="1" data-wait="Envoi en cours…" data-over="${IM.SITE_MAX} photos au maximum." data-remove="Retirer" ${extra}><p id="up-${kind}-info" class="small muted" role="status"></p><noscript><button class="btn sm">Envoyer</button></noscript></form>`;
+    return `<div class="card" style="max-width:760px;margin-top:14px" id="photos"><h3>Votre logo</h3>${logo ? pic(logo, 'votre logo') : '<p class="small muted">Il s\'affiche en haut de votre mini-site et de votre formulaire.</p>'}
+${a.is_demo ? '' : add('logo', logo ? 'Changer le logo' : 'Choisir un logo', 1, 'data-side="600" data-png="1"')}</div>
+<div class="card" style="max-width:760px;margin-top:14px"><h3>Photos de vos chantiers <span class="small muted">${works.length} sur ${IM.SITE_MAX}</span></h3><p class="small muted">Des avant/après, une salle de bain finie... Demandez l'accord du client, et évitez les visages et les plaques de voiture.</p>
+${works.length ? `<div class="pics">${works.map((x, i) => pic(x, `photo ${i + 1}`)).join('')}</div>` : ''}${a.is_demo || works.length >= IM.SITE_MAX ? '' : add('photo', 'Ajouter des photos', IM.SITE_MAX - works.length, 'data-side="1600"')}</div><script src="/client.js?v=1" defer></script>`;
+  }
+  r.get('/reglages/images/:id', (req, res) => { const x = IM.siteImage(db, req.account.id, req.params.id); if (!x) return res.redirect('/app/reglages/site'); IM.send(res, x); });
+  r.post('/reglages/images/:id/supprimer', (req, res) => { IM.removeSite(db, req.account.id, req.params.id); res.redirect('/app/reglages/site?ok=Image%20supprim%C3%A9e.#photos'); });
+  r.post('/reglages/images/:kind', IM.multipart, async (req, res, next) => {
+    try {
+      const kind = req.params.kind; if (!['logo', 'photo'].includes(kind) || req.account.is_demo) return res.redirect('/app/reglages/site');
+      const { files } = await IM.parseForm(req), out = IM.addSite(db, req.account.id, kind, files);
+      const msg = out.error ? `err=${encodeURIComponent(out.error)}` : out.added ? `ok=${encodeURIComponent(kind === 'logo' ? 'Logo enregistré.' : `${out.added} photo${out.added > 1 ? 's' : ''} ajoutée${out.added > 1 ? 's' : ''}.`)}` : `err=${encodeURIComponent('Choisissez une image.')}`;
+      res.redirect(`/app/reglages/site?${msg}#photos`);
+    } catch (e) { next(e); }
+  });
   function site(req, b, error) {
     const a = req.account, s = E.settingsOf(a), v = val(a, b), vis = s.visites;
     const vv = (k, d) => U.esc(b && b[k] !== undefined ? b[k] : d);
@@ -116,18 +141,25 @@ ${save}</form>
 <div class="row"><div><label for="city">Commune principale</label><input id="city" name="city" value="${v('city')}"></div><div><label for="zone">Où travaillez-vous ?</label><input id="zone" name="zone" value="${v('zone')}" placeholder="Bruxelles et les 19 communes"></div><div style="flex:0 0 90px"><label for="primary_color">Couleur</label><input id="primary_color" name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
 <label for="about">Présentation</label><textarea id="about" name="about" placeholder="Ex. Plombier à Jette depuis 12 ans, je m'occupe de vos fuites, boilers et salles de bain.">${v('about')}</textarea>
 <label for="services">Vos prestations (une par ligne)</label><textarea id="services" name="services" placeholder="${U.esc(TR.servicesOf({ ...a, services: '' }))}">${v('services')}</textarea>
-<p class="small muted">Laissez vide pour garder la liste de votre métier, en gris.</p></div>
+<p class="small muted">Laissez vide pour garder la liste de votre métier, en gris.</p>
+<label for="reviews_url">Lien vers vos avis Google</label><input id="reviews_url" name="reviews_url" value="${v('reviews_url')}" placeholder="https://maps.app.goo.gl/…" inputmode="url">
+<p class="small muted">Sur Google Maps, ouvrez votre entreprise, touchez « Partager », puis « Copier le lien ».</p>
+<details ${v('about_nl') || v('services_nl') ? 'open' : ''}><summary class="small">Votre page en néerlandais (facultatif)</summary><p class="small muted">Sans texte ici, vos clients néerlandophones lisent une présentation standard de votre métier.</p>
+<label for="about_nl">Présentation en néerlandais</label><textarea id="about_nl" name="about_nl">${v('about_nl')}</textarea>
+<label for="services_nl">Prestations en néerlandais (une par ligne)</label><textarea id="services_nl" name="services_nl" placeholder="${U.esc(TR.servicesOf({ ...a, services_nl: '' }, 'nl'))}">${v('services_nl')}</textarea></details></div>
 <div class="card" style="max-width:760px;margin-top:14px"><h3>Votre formulaire de devis</h3>
 <label for="work_types">Projets proposés au client (un par ligne)</label><textarea id="work_types" name="work_types" rows="4" placeholder="${U.esc(TR.allTrades(a).flatMap((t) => t.work).map(([w]) => w).join('\n'))}">${vv('work_types', s.work_types || '')}</textarea>
 <p class="small muted">Laissez vide pour garder ceux de votre métier, en gris.</p></div>
 <div class="card" style="max-width:760px;margin-top:14px" id="visites"><h3>Visites chez le client</h3>
 ${chk('vis_enabled', b ? b.vis_enabled : vis.enabled, '<b>Le client choisit un créneau de visite</b> dans le formulaire')}
+${chk('vis_confirm', b ? b.vis_confirm : vis.confirm, "<b>Je confirme chaque visite moi-même</b> avant que le client soit prévenu qu'elle est fixée")}
+${chk('vis_jobs', b ? b.vis_jobs : vis.block_jobs, '<b>Pas de visite les jours de chantier</b> notés dans mon agenda')}
 <label>Jours de visite</label><div class="days">${DAYS.map((d) => chk(`vis_day_${d}`, day(d), V.DAY_LABELS[d])).join('')}</div>
 <div class="row"><div><label for="vis_slots">Heures proposées</label><input id="vis_slots" name="vis_slots" value="${vv('vis_slots', vis.slots)}" placeholder="8h-10h, 10h-12h, 13h-15h, 15h-17h"></div><div style="flex:0 0 160px"><label for="vis_per">Visites par créneau</label><input id="vis_per" name="vis_per" type="number" min="1" max="5" value="${vv('vis_per', vis.per_slot)}"></div></div>
 <div class="row"><div><label for="vis_min">Prévenu au moins (heures avant)</label><input id="vis_min" name="vis_min" type="number" min="0" max="168" value="${vv('vis_min', vis.min_hours)}"></div><div><label for="vis_horizon">Réservable jusqu'à (jours à l'avance)</label><input id="vis_horizon" name="vis_horizon" type="number" min="1" max="60" value="${vv('vis_horizon', vis.horizon_days)}"></div></div>
 <div class="row"><div><label for="vis_cf">Congés : du</label><input id="vis_cf" name="vis_cf" type="date" value="${vv('vis_cf', vis.closed_from)}"></div><div><label for="vis_ct">au</label><input id="vis_ct" name="vis_ct" type="date" value="${vv('vis_ct', vis.closed_to)}"></div></div>
 <details><summary class="small">Vous utilisez déjà un agenda en ligne (Calendly…) ?</summary><label for="booking_url">Lien de votre agenda</label><input id="booking_url" name="booking_url" value="${v('booking_url')}" placeholder="https://…" inputmode="url"><p class="small muted">Le client prendra rendez-vous là-bas au lieu de la page d'Ouvrago.</p></details></div>
-${save}</form>`, { error });
+${save}</form>${pictures(a)}`, { error });
   }
   r.get('/reglages/site', (req, res) => res.send(site(req)));
   r.post('/reglages/site', (req, res) => {
@@ -141,17 +173,19 @@ ${save}</form>`, { error });
     }
     const booking = asUrl(b.booking_url);
     if (booking && !isUrl(booking)) return fail('Le lien de votre agenda en ligne doit commencer par https://');
+    const reviews = b.reviews_url === undefined ? a.reviews_url || '' : asUrl(b.reviews_url);
+    if (reviews && !isUrl(reviews)) return fail('Le lien vers vos avis Google doit commencer par https://');
     const slots = V.parseSlots(b.vis_slots);
     if (String(b.vis_slots || '').trim() && !slots.length) return fail('Heures de visite illisibles. Écrivez par exemple : 8h-10h, 13h-15h.');
     const ymd = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '');
     if (ymd(b.vis_cf) && ymd(b.vis_ct) && b.vis_cf > b.vis_ct) return fail('Congés : la date de fin est avant la date de début.');
     // Un seul jour de congé : on le comprend, même sans date de fin.
     const cf = ymd(b.vis_cf) || ymd(b.vis_ct), ct = ymd(b.vis_ct) || ymd(b.vis_cf);
-    s.visites = { ...s.visites, enabled: !!b.vis_enabled, days: DAYS.filter((d) => b[`vis_day_${d}`]), slots: slots.length ? V.slotsText(slots) : s.visites.slots,
+    s.visites = { ...s.visites, enabled: !!b.vis_enabled, confirm: !!b.vis_confirm, block_jobs: !!b.vis_jobs, days: DAYS.filter((d) => b[`vis_day_${d}`]), slots: slots.length ? V.slotsText(slots) : s.visites.slots,
       per_slot: Math.min(5, Math.max(1, n(b.vis_per, 1))), min_hours: Math.min(168, Math.max(0, n(b.vis_min, 18))), horizon_days: Math.min(60, Math.max(1, n(b.vis_horizon, 14))), closed_from: cf, closed_to: ct };
     if (b.work_types !== undefined) s.work_types = listOf(b.work_types).slice(0, 30).map((x) => x.slice(0, 80)).join('\n');
     const txt = (k, max) => (b[k] !== undefined ? String(b[k]).trim().slice(0, max) : a[k] || '');
-    update(a.id, { slug, city: txt('city', 100), zone: txt('zone', 200), about: txt('about', 3000), services: txt('services', 3000), booking_url: booking, primary_color: /^#[0-9a-f]{6}$/i.test(b.primary_color || '') ? b.primary_color : a.primary_color });
+    update(a.id, { slug, city: txt('city', 100), zone: txt('zone', 200), about: txt('about', 3000), services: txt('services', 3000), reviews_url: reviews, about_nl: txt('about_nl', 3000), services_nl: txt('services_nl', 3000), booking_url: booking, primary_color: /^#[0-9a-f]{6}$/i.test(b.primary_color || '') ? b.primary_color : a.primary_color });
     saveSettings(a, s);
     if (slug !== a.slug) E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`);
     back(res, '/app/reglages/site', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
