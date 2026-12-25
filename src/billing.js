@@ -12,6 +12,13 @@ const PLANS = {
   },
 };
 
+// Offre de lancement, écrite une seule fois ici pour l'inscription et les conditions générales.
+// Le site vitrine (site/index.html) reprend la même offre : modifier les deux ensemble.
+const OFFER = {
+  seats: 5,
+  short: 'Pour les 5 premiers artisans : mise en place offerte (au lieu de 45 €), premier mois offert, prix garanti 12 mois.',
+};
+
 // Mentions des factures : Ouvrago est en régime de franchise TVA (aucune TVA facturée).
 const INVOICE_FOOTER = () => process.env.INVOICE_FOOTER || 'Régime particulier de franchise des petites entreprises. TVA non applicable.';
 
@@ -198,4 +205,4 @@ async function portalUrl(account) {
   return s.url;
 }
 
-module.exports = { PLANS, prices, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };
+module.exports = { OFFER, PLANS, prices, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };

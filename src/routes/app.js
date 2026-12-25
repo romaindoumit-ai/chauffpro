@@ -85,10 +85,12 @@ ${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source 
     const card = (title, link, inner) => `<div class="card flush"><div class="ch"><h3>${title}</h3>${link || ''}</div>${inner}</div>`;
 
     const perso = a.is_demo ? require('../demo').linkOfAccount(db, a.id) : null;
-    const welcome = perso ? `<div class="banner info"><b>Bienvenue${perso.owner_name ? ` ${U.esc(perso.owner_name.split(' ')[0])}` : ''} !</b> Voici à quoi ressemblerait ${U.esc(APP_NAME())} pour ${U.esc(a.company_name)} après un mois. Les clients sont fictifs. À voir : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">votre mini-site</a>, <a href="/app/demandes?statut=devis_envoye">vos devis relancés tout seuls</a>, <a href="/app/devis-externe">relancer un devis fait dans votre logiciel actuel</a>.</div>` : '';
+    const steps = a.is_demo ? require('../demo').tour(db, a) : [];
+    const welcome = steps.length ? `<section class="tour" aria-label="Visite guidée"><div class="tour-h"><b>${perso ? `Bienvenue${perso.owner_name ? ` ${U.esc(perso.owner_name.split(' ')[0])}` : ''} ! ` : ''}Le tour en 60 secondes</b><span>${perso ? `${U.esc(a.company_name)} avec ${U.esc(APP_NAME())}, après un mois. Clients fictifs. Voir aussi <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">votre mini-site</a>.` : `Trois choses à regarder, dans l'ordre.`}</span></div>
+<ol>${steps.map(([t, d, href, tab], i) => `<li><a href="${U.esc(href)}"${tab ? ' target="_blank" rel="noopener"' : ''}><i>${i + 1}</i><span><b>${U.esc(t)}</b><small>${U.esc(d)}</small></span></a></li>`).join('')}</ol></section>` : '';
     res.send(appLayout(req, 'Tableau de bord', `${welcome}${pageHead(`Bonjour ${U.esc((a.owner_name || '').split(' ')[0])}`, U.esc(sub), `<a class="btn sec" target="_blank" href="/f/${U.esc(a.slug)}">${icon('eye')}Voir le formulaire client</a><a class="btn sec" href="/app/devis-externe">${icon('send')}Relancer un devis fait ailleurs</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
 ${a.is_demo ? '' : '<div id="pwa-nudge" class="nudge" hidden></div>'}${health && health.level === 'err' ? `<div class="banner err">${icon('missed')} <span><b>SMS après appel manqué :</b> ${U.esc(health.text)} <a href="/app/integration#appels">Voir l'état</a></span></div>` : ''}${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
-<div class="strip">${k(`Demandes reçues`, `${st.demandes}<small>${period}</small>`, st.appels ? `dont ${st.appels} appel${st.appels > 1 ? 's' : ''} manqué${st.appels > 1 ? 's' : ''} rattrapé${st.appels > 1 ? 's' : ''}` : 'formulaire, site et appels manqués')}
+<div class="strip">${k(`Demandes reçues`, `${st.demandes}<small>${period}</small>`, st.appels ? `dont ${st.appels} appel${st.appels > 1 ? 's' : ''} manqué${st.appels > 1 ? 's' : ''} rattrapé${st.appels > 1 ? 's' : ''}` : 'formulaire et mini-site')}
 ${k('Devis envoyés', `${st.devis}<small>${enRelance} en relance</small>`, `${st.relances} relances parties toutes seules`)}
 ${k('Chiffre signé', U.euros(st.ca) || '0 €', st.signesApresRelance ? `<b>${st.signesApresRelance}</b> devis signé${st.signesApresRelance > 1 ? 's' : ''} après relance (${U.euros(st.caApresRelance)})` : `${st.signes} devis signé${st.signes > 1 ? 's' : ''}`)}
 ${k('Avis Google', `${st.avisDemandes}<small>demandés</small>`, `${st.avisClics} client${st.avisClics > 1 ? 's' : ''} ${st.avisClics > 1 ? 'sont allés' : 'est allé'} sur Google`)}</div>
@@ -389,7 +391,8 @@ out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifie
       E.updateLead(db, l.id, { review_requested_at: U.iso(new Date()) });
       E.logEvent(db, a.id, l.id, 'avis', "Demande d'avis Google envoyée par WhatsApp");
     } else return res.redirect(`/app/demandes/${l.id}`);
-    res.redirect(303, `https://wa.me/${digits}?text=${encodeURIComponent(waText(a, E.getLead(db, l.id), key))}`);
+    const text = encodeURIComponent(waText(a, E.getLead(db, l.id), key));
+    res.redirect(303, require('../demo').isFictif(digits) ? `/demo/contact?via=whatsapp&text=${text}` : `https://wa.me/${digits}?text=${text}`);
   });
 
   // ---------- Avis Google ----------

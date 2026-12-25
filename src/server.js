@@ -41,6 +41,12 @@ function createApp(db) {
     setHeaders: (res, file) => { if (/(sw\.js|manifest\.webmanifest|offline\.html)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
   }));
   app.use(A.loadSession(db));
+  // Démo : aucun lien « Appeler », « SMS » ou « WhatsApp » ne part vers un numéro fictif.
+  app.use((req, res, next) => {
+    const send = res.send.bind(res);
+    res.send = (body) => send(typeof body === 'string' && body.includes('324700000') ? require('./demo').neutralize(body) : body);
+    next();
+  });
 
   app.get('/health', (req, res) => res.json({ ok: true }));
   app.get('/', (req, res) => res.redirect(req.account ? (req.account.is_admin ? '/admin' : '/app') : '/connexion'));
@@ -71,21 +77,27 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   // ---- Démo en ligne : chaque visiteur reçoit son propre compte fictif (effacé après 24 h) ----
   const demoHits = S.limiter({ windowMs: 3600000, max: 10 });
   app.get('/demo', (req, res) => {
-    const { head, icon, MARK, TRADE_ICON } = require('./views');
+    const { head, icon, MARK } = require('./views');
     const TRS = require('./trades');
-    const sel = TRS.tradeKey(req.query.metier);
-    const metiers = Object.entries(TRS.TRADES).map(([k, t]) => `<label class="metier"><input type="radio" name="metier" value="${k}" ${k === sel ? 'checked' : ''}><span class="sic">${icon(TRADE_ICON[k] || 'tool')}</span>${U.esc(t.label === 'Entreprise de rénovation' ? 'Rénovation' : t.label)}</label>`).join('');
-    const seen = ['Les demandes du mois : formulaire, site et appels manqués rattrapés par SMS', 'Des devis détaillés avec TVA 6 % ou 21 %, acceptés en ligne par le client', 'Les relances J+2, J+7, J+14 qui partent toutes seules', "L'agenda des visites et des chantiers, les avis Google et le bilan du mois"];
+    const steps = [['Un devis sans réponse', 'Les relances sont parties toutes seules, à J+2, J+7 et J+14.'], ['Ce que voit votre client', 'Le devis sur son téléphone. Il répond en un clic.'], ['Votre mois en euros', 'Devis envoyés, signés, et ceux signés après une relance.']];
     res.send(`${head(`Démo · ${APP_NAME()}`)}<body><div class="demo-page"><div class="demo-l">
 <a class="brand" href="https://ouvrago.be"><span class="mark">${MARK}</span>${U.esc(APP_NAME())}</a>
-<div><h1>Essayez ${U.esc(APP_NAME())} avec un vrai compte d'artisan</h1></div>
-<p class="lead">Vous entrez dans l'espace d'une entreprise bruxelloise fictive, avec un mois d'activité : 22 clients, des devis en cours, un agenda rempli. Cliquez partout, rien n'est envoyé.</p>
-<form method="post" action="/demo" style="display:grid;gap:18px"><fieldset class="metiers"><legend>Votre métier</legend>${metiers}</fieldset>
+<div><h1>Faites le tour en 60 secondes</h1></div>
+<p class="lead">Vous entrez dans le compte d'un artisan fictif, après un mois d'activité. Sans inscription.</p>
+<form method="post" action="/demo" class="demo-form"><label for="metier">Votre métier</label><select id="metier" name="metier">${TRS.tradeOptions(req.query.metier)}</select>
 <button class="btn">Ouvrir la démo ${icon('right')}</button></form>
-<ul class="seen">${seen.map((x) => `<li>${icon('check')}<span>${U.esc(x)}</span></li>`).join('')}</ul>
-<p class="demo-note">Clients et montants fictifs. Aucun SMS ni e-mail n'est envoyé. Votre compte de démonstration s'efface tout seul après 24 heures. Sans inscription.</p>
+<div><p class="demo-t">Trois choses à regarder</p><ol class="demo-steps">${steps.map(([t, d]) => `<li><b>${U.esc(t)}</b><span>${U.esc(d)}</span></li>`).join('')}</ol></div>
+<p class="demo-note">Clients, numéros et montants fictifs. Aucun message n'est envoyé. Votre démo s'efface toute seule après 24 heures.</p>
+<p class="demo-note">Une question ? <a href="/rappelez-moi?de=demo">Romain vous rappelle</a>, ou appelez le <a href="tel:+32478753618">0478 75 36 18</a>.</p>
 </div><div class="demo-r" aria-hidden="true"><img src="/demo-apercu.webp" alt="" width="960" loading="eager"></div></div>${require('./legal').footer()}</body></html>`);
   });
+  // Pages d'arrêt de la démo : un bouton « Appeler », « WhatsApp » ou « Avis Google » ne contacte jamais personne.
+  const demoStop = (title, text) => publicLayout(`${title} · ${APP_NAME()}`, `<div class="card"><h1>${title}</h1>${text}<p><a class="btn" href="/app" onclick="if(history.length>1){history.back();return false}window.close()">Revenir à la démo</a></p></div>`, { meta: '<meta name="robots" content="noindex">' });
+  app.get('/demo/contact', (req, res) => {
+    const via = req.query.via, msg = String(req.query.text || '').slice(0, 1500);
+    res.send(demoStop('Ce client est fictif', `<p>${via === 'whatsapp' ? "Dans votre compte, ce bouton ouvre WhatsApp sur votre téléphone, avec le message déjà écrit. Vous n'avez plus qu'à l'envoyer." : via === 'sms' ? 'Dans votre compte, ce bouton ouvre vos SMS, avec le message déjà écrit.' : 'Dans votre compte, ce bouton lance l\'appel depuis votre téléphone.'}</p>${msg ? `<blockquote class="demo-msg">${U.esc(msg)}</blockquote>` : ''}`));
+  });
+  app.get('/demo/avis-google', (req, res) => res.send(demoStop('Ici s\'ouvre votre fiche Google', "<p>Dans votre compte, le client arrive directement sur la page pour laisser un avis sur votre entreprise. L'avis reste sur votre fiche Google, même si vous arrêtez Ouvrago.</p>")));
   app.post('/demo', async (req, res, next) => {
     try {
       if (demoHits.blocked(req.ip)) return res.status(429).send(publicLayout('Démo', '<div class="card">Trop de démos ouvertes depuis votre connexion. Réessayez dans une heure.</div>'));
@@ -106,8 +118,8 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     const meta = `<meta name="robots" content="noindex"><meta property="og:title" content="${U.esc(`${link.company_name} avec ${APP_NAME()} : votre démo`)}"><meta property="og:description" content="Vos demandes, vos devis relancés automatiquement et vos avis Google, au nom de ${U.esc(link.company_name)}.">`;
     res.send(publicLayout(`Démo ${link.company_name} · ${APP_NAME()}`, `<div class="card"><div class="muted small">${U.esc(APP_NAME())} · démo préparée pour vous</div>
 <h1>${first ? `Bonjour ${U.esc(first)}, voici` : 'Voici'} ${U.esc(link.company_name)} avec ${U.esc(APP_NAME())}</h1>
-<p>Un espace déjà au nom de ${U.esc(link.company_name)} (${U.esc(T.label.toLowerCase())}${link.city ? `, ${U.esc(link.city)}` : ''}) : votre mini-site, votre formulaire « Demander un devis », des devis relancés tout seuls, l'agenda et les avis Google.</p>
-<ul class="small" style="line-height:1.8;padding-left:18px"><li>Les clients et les montants sont fictifs.</li><li>Aucun SMS ni e-mail n'est envoyé : cliquez partout sans risque.</li><li>Rien à installer, aucune inscription.</li></ul>
+<p>Un espace déjà au nom de ${U.esc(link.company_name)} (${U.esc(T.label.toLowerCase())}${link.city ? `, ${U.esc(link.city)}` : ''}) : votre mini-site, votre formulaire « Demander un devis », des devis relancés tout seuls, l'agenda et les avis Google. Le tour prend 60 secondes.</p>
+<ul class="small" style="line-height:1.8;padding-left:18px"><li>Les clients et les montants sont fictifs.</li><li>Aucun message n'est envoyé : cliquez partout sans risque.</li><li>Rien à installer, aucune inscription.</li></ul>
 <form method="post"><button class="btn" style="width:100%">Ouvrir ma démo ${icon('right')}</button></form>
 <p class="small muted" style="margin-top:14px">Une question ? Romain, ${U.esc(APP_NAME())} : <a href="tel:+32478753618">0478 75 36 18</a> (appel ou WhatsApp).</p></div>`, { meta, legal: true }));
   });
@@ -133,9 +145,10 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
   app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/app')(db));
-  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/admin')(db));
+  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/contact').adminRoutes(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/signup')(db));
+  app.use('/', require('./routes/contact').publicRoutes(db));
   app.use('/', require('./routes/chauffage').publicRoutes(db));
   app.use('/', require('./routes/public')(db));
   app.use((req, res) => res.status(404).send(publicLayout('Page introuvable', '<div class="card"><h1>Page introuvable</h1><p><a href="/">Retour</a></p></div>')));
@@ -152,6 +165,9 @@ if (require.main === module) {
     console.log(`${APP_NAME()} démarré sur ${E.BASE()} (port ${port}) · SMS : ${m.sms} · e-mail : ${m.email}`);
   });
   E.startScheduler(db);
+  // Demandes « Rappelez-moi » : effacées au bout d'un an.
+  const purgeCallbacks = () => { try { require('./routes/contact').purge(db); } catch (e) { console.error('[rappels]', e); } };
+  purgeCallbacks(); setInterval(purgeCallbacks, 86400000);
 }
 
 module.exports = { createApp };

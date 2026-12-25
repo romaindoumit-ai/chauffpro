@@ -44,8 +44,6 @@ services:
         sync: false          # whsec_… (Stripe › Développeurs › Webhooks)
       - key: INVOICE_ISSUER_BCE
         sync: false          # n° d'entreprise d'Ouvrago, imprimé sur chaque facture (ex. 1012.345.678)
-      - key: CONTACT_URL
-        value: https://ouvrago.be/#contact   # lien « Je veux Ouvrago » affiché dans la démo
       - key: APP_NAME
         value: Ouvrago
       - key: INBOUND_KEY
@@ -77,5 +75,5 @@ services:
         name: Permissions-Policy
         value: camera=(), microphone=(), geolocation=(), payment=(), usb=()
       - path: /*
-        name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        name: Content-Security-Policy   # form-action : le formulaire « Rappelez-moi » est envoyé à l'appli
+        value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://app.ouvrago.be; frame-ancestors 'none'"
