@@ -30,7 +30,7 @@ async function boot() {
 }
 const count = (s) => s.db.prepare('SELECT COUNT(*) n FROM callbacks').get().n;
 
-test('Rappelez-moi : numéro vérifié, robots ignorés, pas de doublon, liste dans l\'admin', async (t) => {
+test('Rappelez-moi : numéro vérifié, robots signalés sans rien perdre, pas de doublon, liste dans l\'admin', async (t) => {
   const s = await boot(); t.after(() => s.server.close());
   assert.equal((await s.req('/rappelez-moi')).status, 200);
   let r = await s.req('/rappelez-moi', { name: 'Jean', phone: '12' });
@@ -38,8 +38,12 @@ test('Rappelez-moi : numéro vérifié, robots ignorés, pas de doublon, liste d
   assert.match(r.text, /numéro semble incomplet/);
   assert.match(r.text, /value="Jean"/); // ce qui est déjà écrit n'est pas perdu
   assert.equal((await s.req('/rappelez-moi', { name: '', phone: '0470 12 34 56' })).status, 400);
-  await s.req('/rappelez-moi', { name: 'Robot', phone: '0470 12 34 56', website: 'x' });
   assert.equal(count(s), 0);
+  // Champ caché rempli par le navigateur : la demande est gardée, signalée, et l'alerte part.
+  await s.req('/rappelez-moi', { name: 'Rempli tout seul', phone: '0470 65 43 21', ne_pas_remplir: 'x' });
+  assert.match(s.db.prepare('SELECT message FROM callbacks').get().message, /robot/);
+  assert.match(s.db.prepare("SELECT subject FROM messages WHERE kind='notif' AND channel='email'").get().subject, /À rappeler : Rempli tout seul/);
+  s.db.exec('DELETE FROM callbacks');
   const form = { name: 'Jean <b>Toit</b>', phone: '0470 12 34 56', metier: 'plombier', moment: 'Le matin', de: 'site' };
   r = await s.req('/rappelez-moi', form);
   assert.equal(r.location, '/rappelez-moi/merci');
@@ -88,6 +92,7 @@ test('Site : aucun trou à compléter, formulaire relié au logiciel, images et 
   for (const f of ['index.html', 'mentions-legales.html', 'conditions-generales.html', 'confidentialite.html']) assert.doesNotMatch(read(f), /à compléter|@@|lorem/i, f);
   const home = read('index.html');
   assert.doesNotMatch(home, /places sur 5/);
+  assert.doesNotMatch(home, /name="website"/); // nom que les navigateurs remplissent tout seuls
   assert.match(home, /action="https:\/\/app\.ouvrago\.be\/rappelez-moi"/);
   for (const [, f] of home.matchAll(/(?:src|poster)="([^":]+\.(?:webp|jpg|mp4|png))"/g)) assert.ok(fs.existsSync(path.join(dir, f)), f);
 });

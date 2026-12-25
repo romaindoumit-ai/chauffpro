@@ -60,6 +60,8 @@ services:
         sync: false          # à garder aussi hors de Render : sans elle, les sauvegardes sont illisibles
       - key: PIONEER_PLACES
         value: "5"           # 1er mois et mise en place offerts aux 5 premiers clients ; 0 = offre terminée
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip   # vraie adresse du visiteur (constaté le 25/12/2026) : sans elle, tous les visiteurs partagent les limites anti-abus
       - key: APP_NAME
         value: Ouvrago
       - key: INBOUND_KEY

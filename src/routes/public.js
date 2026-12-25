@@ -84,7 +84,7 @@ ${photos < IM.LEAD_MAX ? `<input id="f-photos" type="file" name="photos" accept=
 ${picker}
 ${picker ? addressField(t, v.address) : ''}
 <div class="row">${field('postal_code', t('postal'), v.postal_code, 'required autocomplete="postal-code" maxlength="12"')}${field('city', t('city'), v.city, 'autocomplete="address-level2" maxlength="80"')}</div>
-<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">${v.email_seen ? `<input type="hidden" name="email_seen" value="${U.esc(v.email_seen)}">` : ''}
+<input class="hp" name="ne_pas_remplir" tabindex="-1" autocomplete="off" aria-hidden="true">${v.email_seen ? `<input type="hidden" name="email_seen" value="${U.esc(v.email_seen)}">` : ''}
 ${consentBox(a, t, lang, 'consent', v.consent)}
 <p><button class="btn" style="width:100%">${t('submit_quote')}</button></p><p class="small muted" style="margin:0">${t('required_fields')}</p></form>${SCRIPT}`;
   }
@@ -102,7 +102,7 @@ ${consentBox(a, t, lang, 'consent', v.consent)}
     const lang = I.pickLang(req, b.lang || 'fr');
     const t = I.t(lang);
     const embed = !!req.query.embed;
-    if (b.website) return res.redirect(withLang(`/f/${a.slug}/merci`, lang)); // robot
+    if (b.ne_pas_remplir) return res.redirect(withLang(`/f/${a.slug}/merci`, lang)); // robot
     const twin = sentAlready(a, b);
     if (twin) return res.redirect(thanksUrl(a, twin, { embed, lang }));
     if (limited(req.ip)) return res.status(429).send(publicLayout(t('too_many_t'), `<div class="card">${t('too_many')}</div>`, { lang }));
@@ -206,7 +206,7 @@ ${pick || `<div class="row"><div><label for="f-day">${t('day')}</label><select i
 ${field('phone', t('phone'), v.phone, 'type="tel" required autocomplete="tel" maxlength="40"')}
 ${addressField(t, v.address)}
 ${field('city', t('postal_city'), v.city, 'required maxlength="80"')}
-<label for="f-message">${t('details_short')}</label><textarea id="f-message" name="message" maxlength="3000">${U.esc(v.message || '')}</textarea><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<label for="f-message">${t('details_short')}</label><textarea id="f-message" name="message" maxlength="3000">${U.esc(v.message || '')}</textarea><input class="hp" name="ne_pas_remplir" tabindex="-1" autocomplete="off" aria-hidden="true">
 ${consentBox(a, t, lang, 'rdv_consent', v.consent)}
 <p><button class="btn" style="width:100%">${t('submit')}</button></p><p class="small muted" style="margin:0">${t('required_fields')}</p></form>${SCRIPT}</div>`, { color: a.primary_color, lang });
   }
@@ -223,7 +223,7 @@ ${consentBox(a, t, lang, 'rdv_consent', v.consent)}
     const a = bySlug(req.params.slug); if (!a) return notFound(res);
     const b = trimmed({ ...(req.body || {}) });
     const lang = I.pickLang(req, b.lang || 'fr'), t = I.t(lang);
-    if (b.website) return res.redirect(withLang(`/f/${a.slug}/merci`, lang));
+    if (b.ne_pas_remplir) return res.redirect(withLang(`/f/${a.slug}/merci`, lang));
     const twin = sentAlready(a, b);
     if (twin) return res.redirect(thanksUrl(a, twin, { lang }));
     if (limited(req.ip)) return res.status(429).send(publicLayout(t('too_many_t'), `<div class="card">${t('too_many')}</div>`, { lang }));

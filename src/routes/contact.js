@@ -39,7 +39,7 @@ ${error ? `<div class="flash err" role="alert">${U.esc(error)}</div>` : ''}
 <div class="row"><div><label for="cb-trade">Votre métier</label><select id="cb-trade" name="metier"><option value="">Choisir</option>${TR.tradeOptions(v.metier || null).replace(v.metier ? '' : / selected/g, '')}</select></div>
 <div><label for="cb-when">Quand vous appeler ?</label><select id="cb-when" name="moment">${MOMENTS.map((m) => `<option${m === v.moment ? ' selected' : ''}>${U.esc(m)}</option>`).join('')}</select></div></div>
 <label for="cb-msg">Un mot sur votre besoin (facultatif)</label><textarea id="cb-msg" name="message" maxlength="1000">${x('message')}</textarea>
-<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<input class="hp" name="ne_pas_remplir" tabindex="-1" autocomplete="off" aria-hidden="true">
 <p><button class="btn" style="width:100%">Rappelez-moi</button></p>
 <p class="small muted">Votre numéro sert uniquement à vous rappeler. <a href="/confidentialite">Confidentialité</a></p></form>
 <p class="small">Plus rapide : <a href="${WHATSAPP}" rel="noopener">écrire sur WhatsApp</a> ou appeler le <a href="${TEL_LINK}">${TEL}</a>. Déjà décidé ? <a href="/inscription${v.metier ? `?metier=${encodeURIComponent(v.metier)}` : ''}">Créer votre compte</a>.</p></div>`, { legal: true });
@@ -59,12 +59,13 @@ ${error ? `<div class="flash err" role="alert">${U.esc(error)}</div>` : ''}
   r.post('/rappelez-moi', (req, res) => {
     const b = req.body || {};
     const f = (k, n) => String(b[k] || '').trim().slice(0, n);
-    if (b.website) return res.redirect(303, '/rappelez-moi/merci'); // robot
     const v = { name: f('name', 80), phone: f('phone', 30), metier: TR.TRADES[b.metier] ? b.metier : '', moment: MOMENTS.includes(b.moment) ? b.moment : MOMENTS[0], message: f('message', 1000), de: FROM[b.de] ? b.de : '' };
     if (hits.hit(req.ip)) return res.status(429).send(page(v, `Trop de demandes depuis votre connexion. Appelez directement le ${TEL}.`));
     const phone = U.normalizePhone(v.phone, 'BE');
     if (!v.name) return res.status(400).send(page(v, 'Indiquez votre nom.'));
     if (!phone) return res.status(400).send(page(v, 'Ce numéro semble incomplet. Exemple : 0470 12 34 56.'));
+    // Champ caché rempli : souvent un robot, parfois le remplissage automatique du navigateur. On garde la demande et on le signale, pour ne jamais perdre un artisan.
+    if (b.ne_pas_remplir) v.message = `[Peut-être un robot] ${v.message}`.trim();
     const now = new Date();
     // Double clic ou page rechargée : une seule demande par numéro et par heure.
     const twice = db.prepare('SELECT 1 FROM callbacks WHERE phone=? AND done_at IS NULL AND created_at>?').get(phone, U.iso(U.addHours(now, -1)));
