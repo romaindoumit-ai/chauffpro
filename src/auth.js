@@ -1,6 +1,7 @@
 const U = require('./util');
 const providers = require('./providers');
 const { sha256 } = require('./security');
+const T = require('./totp');
 
 const COOKIE = 'sid';
 const parseCookies = (h = '') => Object.fromEntries(h.split(';').map((c) => c.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
@@ -14,11 +15,11 @@ const secure = () => (process.env.BASE_URL || '').startsWith('https');
 const LONG_DAYS = 365;
 const ADMIN_DAYS = 30;
 const cookieFor = (id, days, persist) => `${COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax${persist ? `; Max-Age=${days * 86400}` : ''}${secure() ? '; Secure' : ''}`;
-function createSession(db, res, accountId, adminId = null, { remember = true, member = null } = {}) {
+function createSession(db, res, accountId, adminId = null, { remember = true, mfa = false, member = null } = {}) {
   const id = U.token(32);
   const isAdmin = !!db.prepare('SELECT 1 FROM accounts WHERE id=? AND is_admin=1').get(accountId);
   const days = remember ? (isAdmin ? ADMIN_DAYS : LONG_DAYS) : 1;
-  db.prepare('INSERT INTO sessions (id, account_id, admin_id, expires_at, days, persist) VALUES (?,?,?,?,?,?)').run(sha256(id), accountId, adminId, U.iso(U.addDays(new Date(), days)), days, remember ? 1 : 0);
+  db.prepare('INSERT INTO sessions (id, account_id, admin_id, expires_at, days, persist, mfa) VALUES (?,?,?,?,?,?,?)').run(sha256(id), accountId, adminId, U.iso(U.addDays(new Date(), days)), days, remember ? 1 : 0, mfa ? 1 : 0);
   if (member) db.prepare('UPDATE sessions SET member_id=? WHERE id=?').run(member, sha256(id));
   res.setHeader('Set-Cookie', cookieFor(id, days, remember));
   return sha256(id);
@@ -51,9 +52,13 @@ const loadSession = (db) => (req, res, next) => {
       const a = db.prepare('SELECT * FROM accounts WHERE id=?').get(s.account_id);
       // Accès d'équipe : la personne doit toujours faire partie du compte.
       const member = s.member_id ? db.prepare('SELECT id, account_id, name, email, role, last_seen_at FROM members WHERE id=? AND account_id=?').get(s.member_id, s.account_id) : null;
-      if (a && (a.active || s.admin_id) && (!s.member_id || member)) {
+      // Double connexion activée : une connexion d'administrateur ouverte sans le code ne donne accès à rien,
+      // quel que soit l'écran qui l'a créée (y compris quand l'administrateur a ouvert le compte d'un artisan).
+      const admin = a && a.is_admin ? a : s.admin_id ? db.prepare('SELECT * FROM accounts WHERE id=?').get(s.admin_id) : null;
+      const needsCode = admin && T.active(admin) && !s.mfa;
+      if (a && (a.active || s.admin_id) && !needsCode && (!s.member_id || member)) {
         req.member = member;
-        req.account = a; req.sessionId = s.id; req.adminId = s.admin_id;
+        req.account = a; req.sessionId = s.id; req.adminId = s.admin_id; req.mfa = !!s.mfa;
         // Session glissante : prolongée (au plus une fois par jour) tant que l'appli est utilisée.
         const days = a.is_admin ? Math.min(s.days || 30, ADMIN_DAYS) : s.days || 30;
         const left = new Date(s.expires_at) - now;

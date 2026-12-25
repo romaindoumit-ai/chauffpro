@@ -18,9 +18,9 @@ function addMonths(ymd, n) {
 }
 /** Compte payé hors Stripe : fin du mois déjà payé, ou du mois en cours depuis l'ouverture du compte. */
 function endOfPaid(db, a, today = ymdOf(new Date())) {
-  const start = ymdOf(a.activated_at || a.created_at);
+  const free = B.trialDays(a), start = ymdOf(U.addDays(a.activated_at || a.created_at, free)); // les jours offerts décalent le premier paiement
   const paid = db.prepare("SELECT COALESCE(SUM(COALESCE(months,1)),0) n FROM payments WHERE account_id=? AND kind='abonnement'").get(a.id).n;
-  let n = Math.max(1, paid);
+  let n = free ? paid : Math.max(1, paid);
   while (addMonths(start, n) < today && n < 1200) n++;
   return addMonths(start, n);
 }
@@ -40,7 +40,7 @@ module.exports = (db) => {
       ? `<div class="card" style="max-width:560px;margin-top:14px"><h3>Résiliation demandée</h3><p>Votre abonnement s'arrête le <b>${dateFr(a.cancel_on)}</b>. D'ici là, tout continue de marcher.</p><p class="small">Pensez à <a href="/app/export">télécharger vos données</a> avant cette date. Vos données sont ensuite supprimées sous 30 jours.</p><form method="post" action="/app/abonnement/garder"><button class="btn sec">Finalement, je reste</button></form></div>`
       : `<div class="card" style="max-width:560px;margin-top:14px"><h3>Arrêter</h3><p class="small">Sans engagement : vous arrêtez quand vous voulez, et votre compte marche jusqu'à la fin du mois déjà payé.</p><p><a class="btn sec" href="/app/abonnement/resilier">Résilier mon abonnement</a></p></div>`;
     res.send(appLayout(req, 'Abonnement', `${pageHead('Mon abonnement')}<div class="card" style="max-width:560px"><p>Formule <b>${U.esc(p.name)}</b> · ${pr.monthly} €/mois</p><p><span class="badge st-${a.billing_status === 'impaye' ? 'err' : 'ok'}">${U.esc(st)}</span></p>
-${canStart ? `<form method="post" action="/app/abonnement/activer"><button class="btn">Activer le paiement mensuel par carte</button></form><p class="small muted">${pr.monthly} €/mois${pr.setup ? ` + ${pr.setup} € de mise en place (une fois)` : ''}. Paiement sécurisé par Stripe, résiliable chaque mois.</p>`
+${canStart ? `<form method="post" action="/app/abonnement/activer"><button class="btn">Activer le paiement mensuel</button></form><p class="small muted">${B.trialDays(a) ? `${B.trialDays(a)} jours offerts, puis ` : ''}${pr.monthly} €/mois${pr.setup ? ` + ${pr.setup} € de mise en place (une fois)` : ''}. Paiement sécurisé par Stripe, résiliable chaque mois.</p>`
     : a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonnement/portail"><button class="btn">Gérer ma carte et mes factures</button></form>' : ''}
 <p class="small muted">Une question ? Romain : <a href="tel:+32478753618">0478 75 36 18</a> ou <a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a>.</p></div>${stop}`, 'abonnement'));
   });
