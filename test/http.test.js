@@ -341,7 +341,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   let r = await s.req('/inscription');
   assert.match(r.text, /Complet/);
   assert.match(r.text, /49 €/);
-  assert.match(r.text, /45 €/);
+  assert.match(r.text, /1er mois et mise en place offerts/); // 5 premiers clients
   const form = { plan: 'complet', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123.456.789' };
   r = await s.req('/inscription', { method: 'POST', form });
   assert.match(r.text, /\(BCE\) semble incorrect/); // 0123.456.789 : clé de contrôle fausse
