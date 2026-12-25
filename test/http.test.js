@@ -530,7 +530,7 @@ test('devis fait dans l\'appli : lignes, TVA 6 %, envoi, ouverture et acceptatio
   r = await s.req(`/app/demandes/${l.id}`);
   assert.match(r.text, /Préparer le devis/);
   r = await s.req(`/app/demandes/${l.id}/devis`);
-  assert.match(r.text, /TVA 6 %/);
+  assert.match(r.text, /<option value="6" selected>6 %/);
   assert.match(r.text, /value="\d{4}-001"/);
 
   const body = new URLSearchParams();
@@ -563,7 +563,7 @@ test('devis fait dans l\'appli : lignes, TVA 6 %, envoi, ouverture et acceptatio
   r = await s.req(`/c/${lead.token}?lang=nl`);
   assert.match(r.text, /Totaal incl. btw/);
   assert.equal(s.db.prepare('SELECT quote_views FROM leads WHERE id=?').get(l.id).quote_views, 2);
-  r = await s.req(`/c/${lead.token}`, { method: 'POST', form: { choix: 'ok' } });
+  r = await s.req(`/c/${lead.token}`, { method: 'POST', form: { choix: 'ok', v: s.db.prepare('SELECT id FROM quote_versions').get().id, nom: 'Eva Claes', accord: '1' } });
   lead = s.db.prepare('SELECT * FROM leads WHERE id=?').get(l.id);
   assert.equal(lead.status, 'accepte');
   assert.equal(s.db.prepare(`SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status='en_attente'`).get(l.id).n, 0);

@@ -52,7 +52,9 @@ function headers(req, res, next) {
   const frameable = FRAMEABLE.test(req.path);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  // Micro : seulement sur l'éditeur de devis (dictée), et seulement si l'artisan l'autorise.
+  const mic = /^\/app\/demandes\/\d+\/devis$/.test(req.path) ? '(self)' : '()';
+  res.setHeader('Permissions-Policy', `camera=(), microphone=${mic}, geolocation=(), payment=(), usb=()`);
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', csp(frameable));
   if (!frameable) res.setHeader('X-Frame-Options', 'SAMEORIGIN');

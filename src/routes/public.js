@@ -6,18 +6,6 @@ const { publicLayout, head } = require('../views');
 const V = require('../visits');
 const I = require('../i18n');
 const TR = require('../trades');
-const Q = require('../quotes');
-const QF = require('../quotefiles');
-
-// En-tête du devis détaillé : artisan, client, numéro et date.
-function quoteHead(a, lead, lang) {
-  const t = Q.L[lang === 'nl' ? 'nl' : 'fr'];
-  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ');
-  const date = new Date(lead.quote_sent_at || lead.updated_at || Date.now()).toLocaleDateString(I.locale(lang), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Brussels' });
-  return `<div class="qhead"><div><b>${U.esc(a.company_name)}</b>${a.address ? `<br>${U.esc(a.address)}` : ''}${a.siret ? `<br>${U.C(a).bizShort} ${U.esc(a.siret)}` : ''}${a.phone ? `<br>${U.esc(U.displayPhone(a.phone))}` : ''}${a.email ? `<br>${U.esc(a.email)}` : ''}</div>
-<div><b>${t.client}</b><br>${U.esc(who)}${lead.address ? `<br>${U.esc(lead.address)}` : ''}${lead.postal_code || lead.city ? `<br>${U.esc([lead.postal_code, lead.city].filter(Boolean).join(' '))}` : ''}</div></div>
-<p class="small muted">${t.quote} ${U.esc(lead.quote_ref || '')} · ${t.date} : ${U.esc(date)}</p>`;
-}
 
 // Anti-abus simple : 8 envois par IP et par heure
 const hits = require('../security').limiter({ windowMs: 3600000, max: 8 });
@@ -201,43 +189,6 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     // Page de remerciement : toujours la fiche de CE client (jamais celle d'un autre).
     const after = created || existing;
     res.redirect(`/f/${a.slug}/merci${after ? `?l=${after.token}` : '?x=1'}${lang === 'nl' ? '&lang=nl' : ''}`);
-  });
-
-  // ---- Réponse du client à une relance ----
-  r.get('/c/:token', (req, res) => {
-    const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
-    const lang = I.pickLang(req, req.query.lang ? null : lead.lang);
-    const t = I.t(lang);
-    const a = accountOf(lead);
-    const done = lead.client_response;
-    const pre = req.query.choix;
-    const detailed = Q.parse(lead).length > 0;
-    const file = QF.info(db, lead.id); // devis fait dans un autre logiciel (PDF ou photo joint par l'artisan)
-    // L'artisan qui regarde son propre devis ne compte pas comme une ouverture du client.
-    if ((detailed || file) && lead.quote_sent_at && !(req.account && req.account.id === lead.account_id)) E.quoteViewed(db, lead);
-    const fileBtn = file ? `<p><a class="btn sec" style="width:100%" href="/c/${U.esc(lead.token)}/devis" target="_blank" rel="noopener">${t(file.mime === 'application/pdf' ? 'see_pdf' : 'see_photo')}</a></p>` : '';
-    const btn = (v, label, cls) => `<form method="post" style="margin:6px 0"><input type="hidden" name="choix" value="${v}"><input type="hidden" name="lang" value="${lang}"><button class="btn ${cls}" style="width:100%;${pre === v ? 'outline:3px solid #000' : ''}">${label}</button></form>`;
-    res.send(publicLayout(`${t('quote')} · ${a.company_name}`, `<div class="card"><div class="muted small">${U.esc(a.company_name)}</div><h1>${t('quote')}${lead.work_type ? ' : ' + U.esc(I.workLabel(lead.work_type, lang)) : ''}</h1>
-${detailed ? quoteHead(a, lead, lang) + Q.table(a, lead, lang) : lead.quote_amount ? `<p>${t('amount')} : <b>${Number.isInteger(lead.quote_amount) ? U.euros(lead.quote_amount) : Q.eur2(lead.quote_amount)}</b>${lead.quote_ref ? ` · ${t('ref')} ${U.esc(lead.quote_ref)}` : ''}</p>` : ''}
-${fileBtn}${done ? `<div class="flash">${t('answered')}</div>` : `<p class="noprint">${t('where')}</p>`}
-<div class="noprint">${btn('ok', t('c_ok'), 'ok')}${detailed ? `<p class="small muted">${t('accept_note')}</p>` : ''}${btn('rappel', t('c_rappel'), 'sec')}${btn('non', t('c_non'), 'grey')}
-${detailed ? `<p class="small"><a href="#" onclick="print();return false">${t('print')}</a></p>` : ''}</div>
-${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a></p>` : ''}</div>`, { color: a.primary_color, lang }));
-  });
-  r.get('/c/:token/devis', (req, res) => {
-    const lead = byToken(req.params.token); const f = lead && QF.get(db, lead.id);
-    if (!f) return notFound(res, I.pickLang(req));
-    QF.send(res, f);
-  });
-  r.post('/c/:token', (req, res) => {
-    const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
-    const lang = I.pickLang(req, lead.lang);
-    const t = I.t(lang);
-    const c = req.body.choix;
-    if (['ok', 'rappel', 'non'].includes(c)) E.clientChoice(db, lead, c);
-    const a = accountOf(lead);
-    const msg = { ok: t('m_ok'), rappel: t('m_rappel'), non: t('m_non') }[c] || t('thanks');
-    res.send(publicLayout(t('thanks'), `<div class="card"><div class="muted small">${U.esc(a.company_name)}</div><h1>${t('thanks')}</h1><p>${msg}</p></div>`, { color: a.primary_color, lang }));
   });
 
   // ---- Lien d'avis Google (compte les clics puis redirige) ----

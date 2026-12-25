@@ -118,4 +118,16 @@ Réponds uniquement avec un objet JSON sur une ligne, avec ces clés (chaîne vi
   try { const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); return j && typeof j === 'object' ? j : {}; } catch { return {}; }
 }
 
-module.exports = { enabled, summarize, draftReply, reviewReply, readQuote, AiError, usage, _client: null };
+/** Devis dicté ou tapé en vrac par l'artisan -> lignes de devis. Prix null si l'artisan ne l'a pas dit. */
+async function quoteLines(db, account, text) {
+  const out = await ask(db, account, 'dictee_devis', `Un artisan dicte les lignes d'un devis. Transforme son texte en lignes.
+<client>
+${String(text).slice(0, 4000)}
+</client>
+Pour chaque ligne : une description courte et claire, la quantité (1 si non dite), l'unité (h, m², m, pc, forfait, jour…), le prix unitaire hors TVA en euros (null s'il n'est pas dit : n'en invente jamais) et le taux de TVA seulement s'il est dit (sinon null).
+Réponds uniquement avec un tableau JSON : [{"desc":"","qty":1,"unit":"","price":null,"vat":null}]`, { maxTokens: 2000 });
+  try { const j = JSON.parse(out.slice(out.indexOf('['), out.lastIndexOf(']') + 1)); if (Array.isArray(j)) return j; } catch { /* réponse illisible */ }
+  throw new AiError("L'assistant IA n'a pas compris la dictée.");
+}
+
+module.exports = { enabled, quoteLines, summarize, draftReply, reviewReply, readQuote, AiError, usage, _client: null };

@@ -69,7 +69,7 @@ const PRIVACY = {
   fr: (a) => ({
     title: 'Mentions légales et données personnelles',
     rows: [
-      ['Éditeur', a.editor], ['Données collectées', "nom, prénom, téléphone, e-mail, adresse et description de votre projet, uniquement pour répondre à votre demande (devis, prise de rendez-vous, suivi de votre devis, demande d'avis après intervention)."],
+      ['Éditeur', a.editor], ['Données collectées', "nom, prénom, téléphone, e-mail, adresse et description de votre projet, uniquement pour répondre à votre demande (devis, prise de rendez-vous, suivi de votre devis, demande d'avis après intervention). Si vous acceptez un devis en ligne : votre nom, la date, l'heure, l'adresse IP et, si vous signez, votre signature, gardés comme preuve de l'accord."],
       ['Base légale', 'votre consentement et les mesures précontractuelles prises à votre demande.'], ['Durée de conservation', '3 ans après le dernier contact, puis suppression.'],
       ['Destinataires', `${a.company} et ses sous-traitants techniques (hébergement, envoi de SMS et d'e-mails), situés dans l'Union européenne. Vos données ne sont jamais vendues.`],
       ['Vos droits', `accès, rectification, effacement, opposition. Écrivez à ${a.email}. Vous pouvez répondre STOP à tout SMS et utiliser le lien de désinscription présent dans chaque e-mail. Vous pouvez aussi introduire une réclamation auprès de ${a.authority}.`],
@@ -78,7 +78,7 @@ const PRIVACY = {
   nl: (a) => ({
     title: 'Wettelijke vermeldingen en persoonsgegevens',
     rows: [
-      ['Uitgever', a.editor], ['Verzamelde gegevens', 'naam, voornaam, telefoon, e-mail, adres en beschrijving van uw project, enkel om uw aanvraag te beantwoorden (offerte, afspraak, opvolging van uw offerte, vraag om een review na de werken).'],
+      ['Uitgever', a.editor], ['Verzamelde gegevens', 'naam, voornaam, telefoon, e-mail, adres en beschrijving van uw project, enkel om uw aanvraag te beantwoorden (offerte, afspraak, opvolging van uw offerte, vraag om een review na de werken). Aanvaardt u een offerte online: uw naam, de datum, het uur, het IP-adres en, als u tekent, uw handtekening, bewaard als bewijs van het akkoord.'],
       ['Rechtsgrond', 'uw toestemming en de precontractuele maatregelen op uw verzoek.'], ['Bewaartermijn', '3 jaar na het laatste contact, daarna worden ze gewist.'],
       ['Ontvangers', `${a.company} en zijn technische onderaannemers (hosting, verzending van sms'en en e-mails), gevestigd in de Europese Unie. Uw gegevens worden nooit verkocht.`],
       ['Uw rechten', `inzage, verbetering, wissing, bezwaar. Schrijf naar ${a.email}. U kunt op elke sms STOP antwoorden en de uitschrijflink in elke e-mail gebruiken. U kunt ook klacht indienen bij ${a.authority}.`],

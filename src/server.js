@@ -132,11 +132,12 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
-  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/app')(db));
-  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/admin')(db));
+  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/devis').app(db), require('./routes/app')(db));
+  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/devis').admin(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/signup')(db));
   app.use('/', require('./routes/chauffage').publicRoutes(db));
+  app.use('/', require('./routes/devis').publicPages(db));
   app.use('/', require('./routes/public')(db));
   app.use((req, res) => res.status(404).send(publicLayout('Page introuvable', '<div class="card"><h1>Page introuvable</h1><p><a href="/">Retour</a></p></div>')));
   app.use((err, req, res, next) => { console.error(err); res.status(500).send(publicLayout('Erreur', '<div class="card"><h1>Oups, une erreur est survenue</h1><p>Réessayez dans un instant.</p></div>')); });

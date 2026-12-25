@@ -141,6 +141,21 @@ function migrate(db) {
   // Devis reçus par e-mail (copie cachée ou transfert) : chaque e-mail n'est traité qu'une fois.
   db.exec(`CREATE TABLE IF NOT EXISTS inbound_emails (message_id TEXT PRIMARY KEY, account_id INTEGER, lead_id INTEGER, created_at TEXT DEFAULT (datetime('now')))`);
   addColumns(db, 'leads', { quote_lines: 'TEXT', quote_vat: 'REAL', quote_notes: 'TEXT', quote_valid_days: 'INTEGER', quote_views: 'INTEGER DEFAULT 0', quote_viewed_at: 'TEXT' }); // début du créneau de visite choisi (UTC)
+  // Devis solides : TVA par ligne, remise, acompte, et préférences de devis de l'artisan (franchise, IBAN, conditions…).
+  addColumns(db, 'leads', { quote_regime: 'TEXT', quote_discount: 'TEXT', quote_deposit: 'TEXT', quote_vat_ok: 'INTEGER DEFAULT 0', quote_withdraw: 'TEXT', client_vat: 'TEXT',
+    deposit_asked_at: 'TEXT', deposit_received_at: 'TEXT', deposit_received: 'REAL' });
+  addColumns(db, 'accounts', { quote_prefs: 'TEXT' });
+  addColumns(db, 'messages', { attach: 'TEXT' }); // pièce jointe de l'e-mail : { "version": n° de quote_versions }
+  // Chaque devis envoyé est copié tel quel : le client répond à cette copie, que personne ne peut plus modifier.
+  db.exec(`CREATE TABLE IF NOT EXISTS quote_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL, ref TEXT, state TEXT NOT NULL DEFAULT 'envoye', content TEXT NOT NULL, hash TEXT NOT NULL, amount REAL,
+    file BLOB, file_mime TEXT, file_name TEXT, sent_at TEXT NOT NULL, valid_until TEXT, late INTEGER DEFAULT 0, created_at TEXT NOT NULL,
+    decided_at TEXT, decided_by TEXT, signer_name TEXT, signer_ip TEXT, signer_ua TEXT, chosen TEXT, start_early INTEGER DEFAULT 0, signature TEXT,
+    withdrawn_at TEXT, withdrawn_name TEXT, pdf BLOB, UNIQUE(lead_id, version));
+  CREATE TABLE IF NOT EXISTS price_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    label TEXT NOT NULL, unit TEXT, price REAL NOT NULL, vat REAL, uses INTEGER DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(account_id, label));`);
 }
 
 function addColumns(db, table, cols) {
