@@ -425,7 +425,7 @@ ${waiting ? `<p class="small"><a class="muted" href="/desinscription/${U.esc(lea
     const a = accountOf(l), lang = I.pickLang(req, req.query.lang || (req.body && req.body.lang) ? null : l.lang), q = QT.t(lang), v = QV.accepted(db, l), wrap = (h) => res.status(error ? 400 : 200).send(publicLayout(q('wd_page'), `<div class="card"><div class="muted small">${U.esc(a.company_name)}</div><h1>${q('wd_page')}</h1>${h}</div>`, { color: a.primary_color, lang, meta: noindex }));
     if (!QV.canWithdraw(v)) return wrap(`<p>${q('wd_closed')}</p><p><a href="/c/${U.esc(l.token)}">${q('e_copy')}</a></p>`);
     return wrap(`${error ? `<div class="flash err" role="alert">${U.esc(error)}</div>` : ''}<p>${U.esc(q('mail_quote', v))}. ${U.esc(q('done', QT.dateTime(v.decided_at, lang), v.signer_name))}</p><form method="post"><input type="hidden" name="lang" value="${lang}"><label for="nom">${q('name')}</label><input id="nom" name="nom" required minlength="3" maxlength="80" value="${U.esc(v.signer_name || '')}">
-<label for="mail">E-mail</label><input id="mail" name="email" type="email" required value="${U.esc(l.email || '')}"><p><button class="btn danger" style="width:100%">${q('wd_confirm')}</button></p></form>`);
+${l.email ? `<p class="small muted">E-mail : ${U.esc(l.email)}</p>` : '<label for="mail">E-mail</label><input id="mail" name="email" type="email" required>'}<p><button class="btn danger" style="width:100%">${q('wd_confirm')}</button></p></form>`);
   }
   r.post('/c/:token/retractation', withLead((req, res, l) => {
     const lang = I.pickLang(req, l.lang), q = QT.t(lang), nom = field(req.body.nom, 80), email = field(req.body.email, 160).toLowerCase();
