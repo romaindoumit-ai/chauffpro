@@ -88,7 +88,7 @@ ${main.map(link).join('')}<div class="navlbl">Configuration</div>${conf.map(link
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
 <nav class="tabbar" aria-label="Navigation">${tab('/app', 'Accueil', 'home', 'home')}${tab('/app/demandes', 'Demandes', 'demandes', 'inbox')}${tab('/app/agenda', 'Agenda', 'agenda', 'cal')}${tab('/app/rapport', 'Bilan', 'rapport', 'chart')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
 <div class="more-menu">${[...main.slice(2), ...conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
-<script src="/app.js?v=4" defer></script></body></html>`;
+<script src="/app.js?v=5" defer></script></body></html>`;
 }
 
 /** Date lisible : « aujourd'hui 8:12 », « hier 18:05 », « demain 9:00 », « jeu. 3 déc. ». */
