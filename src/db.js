@@ -132,6 +132,14 @@ function migrate(db) {
     paid_on TEXT NOT NULL, amount_cents INTEGER NOT NULL, kind TEXT DEFAULT 'abonnement', months INTEGER DEFAULT 1,
     method TEXT DEFAULT 'virement', note TEXT, stripe_invoice_id TEXT UNIQUE, created_at TEXT DEFAULT (datetime('now')));
   CREATE INDEX IF NOT EXISTS idx_payments_account ON payments(account_id, paid_on);`);
+  // Suivi des envois : essais ratés, messages non reçus (handled_at : l'artisan s'en est occupé), nombre de SMS facturés.
+  addColumns(db, 'messages', { attempts: 'INTEGER DEFAULT 0', handled_at: 'TEXT', sms_parts: 'INTEGER' });
+  // email_bad : adresse refusée par la messagerie du client ; answered_at : « Il m'a répondu » ; call_alerted_at : alerte « à appeler » déjà envoyée.
+  addColumns(db, 'leads', { email_bad: 'TEXT', answered_at: 'TEXT', call_alerted_at: 'TEXT' });
+  addColumns(db, 'accounts', { last_call_recap: 'TEXT', sms_cap: 'INTEGER', sms_cap_alert: 'TEXT' });
+  // Avant, se désinscrire chez un artisan bloquait les e-mails de tous les autres : on rend la main à ceux qui n'étaient pas concernés.
+  db.exec(`UPDATE leads SET opt_out_email=0 WHERE opt_out_email=1 AND EXISTS (SELECT 1 FROM opt_outs o WHERE o.email=leads.email AND o.account_id<>leads.account_id)
+    AND NOT EXISTS (SELECT 1 FROM opt_outs o WHERE o.email=leads.email AND (o.account_id=leads.account_id OR o.account_id IS NULL))`);
   // Devis fait dans un autre logiciel (Trust Up, Excel, papier…) : le PDF ou la photo joint, montré au client avec ses relances.
   db.exec(`CREATE TABLE IF NOT EXISTS quote_files (
     lead_id INTEGER PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

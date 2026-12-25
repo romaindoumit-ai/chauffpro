@@ -83,14 +83,18 @@ test('erreur dans le formulaire : tout est gardé, photos et accord compris', as
   const draft = r.text.match(/name="photos_draft" value="([^"]+)"/)[1], key = r.text.match(/name="form_key" value="([^"]+)"/)[1];
   r = await c('/f/garde-tout', { ...F, work_type: w, photos_draft: draft, form_key: key }, []);
   assert.equal(r.status, 302); assert.equal(IM.ofLead(s.db, s.leads(a)[0].id).length, 1);
-  for (const [bad, msg] of [[{ email: 'ana@' }, /e-mail semble incorrecte/], [{ postal_code: 'abc' }, /code postal semble incorrect/], [{ first_name: '' }, /votre prénom/]]) {
+  for (const [bad, msg] of [[{ email: 'ana@' }, /e-mail est incomplète ou incorrecte/], [{ postal_code: 'abc' }, /code postal semble incorrect/], [{ first_name: '' }, /votre prénom/]]) {
     r = await s.client()('/f/garde-tout', { ...F, work_type: w, ...bad }); assert.equal(r.status, 400); assert.match(r.text, msg);
   }
+  // Faute de frappe probable dans l'e-mail : la correction est proposée une fois, puis le client peut garder la sienne.
+  const typo = { ...F, work_type: w, email: 'ana@gmial.com' };
+  r = await s.client()('/f/garde-tout', typo); assert.equal(r.status, 400); assert.match(r.text, /ana@gmail\.com/); assert.match(r.text, /name="email_seen" value="ana@gmial\.com"/);
+  assert.equal((await s.client()('/f/garde-tout', { ...typo, email_seen: typo.email })).status, 302);
   await s.client()('/f/garde-tout', { ...F, work_type: w, message: 'x'.repeat(9000) });
   assert.ok(s.leads(a).pop().message.length < 3200);
   // Rendez-vous : le message d'erreur est affiché et la saisie revient.
   r = await c('/rdv/garde-tout', { work_type: w, first_name: 'Ana', phone: '12', city: '1090 Jette', consent: '1' });
-  assert.equal(r.status, 400); assert.match(r.text, /téléphone semble incorrect/); assert.match(r.text, /value="1090 Jette"/);
+  assert.equal(r.status, 400); assert.match(r.text, /téléphone est incomplet/); assert.match(r.text, /value="1090 Jette"/);
 });
 
 test('double envoi : une seule fiche, et le créneau reste réservé', async (t) => {
@@ -145,7 +149,7 @@ test('visite à confirmer par l\'artisan : confirmer, ou proposer un autre momen
   const l2 = s.leads(a)[1];
   await me(`/app/demandes/${l2.id}/visite/refuser`, {});
   const m = s.db.prepare("SELECT body FROM messages WHERE lead_id=? AND kind='visite_refusee'").get(l2.id);
-  assert.match(m.body, /\/rdv\/je-confirme\?l=/); assert.equal(s.leads(a)[1].visit_at, null); assert.equal(s.leads(a)[1].status, 'nouveau'); assert.ok(V.isAvailable(s.db, a, v2));
+  assert.match((await c2(m.body.match(/\/r\/[\w-]+/)[0])).location, /\/rdv\/je-confirme\?l=/); assert.equal(s.leads(a)[1].visit_at, null); assert.equal(s.leads(a)[1].status, 'nouveau'); assert.ok(V.isAvailable(s.db, a, v2));
 });
 
 test('mini-site : logo, photos de chantiers et lien vers les avis', async (t) => {

@@ -62,9 +62,15 @@ module.exports = (db) => {
   // Clé du formulaire affiché : le même envoi reçu deux fois (double clic, réseau lent) ne crée qu'une fiche.
   const formKey = (v) => `<input type="hidden" name="form_key" value="${/^[\w-]{16,64}$/.test(v || '') ? v : U.token()}">`;
   const sentAlready = (a, b) => (/^[\w-]{16,64}$/.test(b.form_key || '') ? db.prepare('SELECT * FROM leads WHERE account_id=? AND form_key=? AND work_type=? ORDER BY id DESC').get(a.id, b.form_key, b.work_type) : undefined);
-  const LIMITS = { first_name: 80, last_name: 80, phone: 40, email: 150, address: 150, postal_code: 12, city: 80, work_type: 120, housing: 60, surface: 10, delay: 60, message: 3000, visit: 40, day: 60, slot: 60 };
+  const LIMITS = { first_name: 80, last_name: 80, phone: 40, email: 150, email_seen: 150, address: 150, postal_code: 12, city: 80, work_type: 120, housing: 60, surface: 10, delay: 60, message: 3000, visit: 40, day: 60, slot: 60 };
   const trimmed = (b) => { for (const [k, n] of Object.entries(LIMITS)) if (b[k] !== undefined) b[k] = String(b[k]).trim().slice(0, n); return b; };
-  const emailOk = (e) => !e || /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[a-z]{2,}$/i.test(e);
+  /** Faute probable dans l'e-mail : on propose la correction une fois, le client peut garder la sienne. */
+  const mailIssue = (b, lang) => {
+    const issue = U.emailIssue(b.email, lang);
+    if (!issue || (U.validEmail(b.email) && b.email_seen === b.email)) return '';
+    b.email_seen = b.email;
+    return issue;
+  };
   const postalOk = (p) => /^(?:[a-z]{1,2}-?)?\d{4,5}(?: ?[a-z]{2})?$/i.test(p);
   /** Lecture d'un formulaire avec photos. Une photo illisible n'empêche jamais la demande de partir. */
   const withPhotos = (fn) => [IM.multipart, async (req, res, next) => {
@@ -90,7 +96,7 @@ ${photos < IM.LEAD_MAX ? `<input id="f-photos" type="file" name="photos" accept=
 ${picker}
 ${picker ? addressField(t, v.address) : ''}
 <div class="row">${field('postal_code', t('postal'), v.postal_code, 'required autocomplete="postal-code" maxlength="12"')}${field('city', t('city'), v.city, 'autocomplete="address-level2" maxlength="80"')}</div>
-<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">${v.email_seen ? `<input type="hidden" name="email_seen" value="${U.esc(v.email_seen)}">` : ''}
 ${consentBox(a, t, lang, 'consent', v.consent)}
 <p><button class="btn" style="width:100%">${t('submit_quote')}</button></p><p class="small muted" style="margin:0">${t('required_fields')}</p></form>${SCRIPT}`;
   }
@@ -113,8 +119,8 @@ ${consentBox(a, t, lang, 'consent', v.consent)}
     if (twin) return res.redirect(thanksUrl(a, twin, { embed, lang }));
     if (limited(req.ip)) return res.status(429).send(publicLayout(t('too_many_t'), `<div class="card">${t('too_many')}</div>`, { lang }));
     const phone = U.normalizePhone(b.phone, a.country);
-    const error = !b.work_type ? t('err_work') : !b.first_name ? t('err_first_name') : !phone ? t('err_phone') : !emailOk(b.email) ? t('err_email')
-      : !postalOk(b.postal_code || '') ? t('err_postal') : visitIssue(a, b, t) || (!b.consent ? t('err_consent') : '');
+    const error = !b.work_type ? t('err_work') : !b.first_name ? t('err_first_name') : !phone ? U.phoneIssue(b.phone, a.country, lang) || t('err_phone')
+      : mailIssue(b, lang) || (!postalOk(b.postal_code || '') ? t('err_postal') : visitIssue(a, b, t) || (!b.consent ? t('err_consent') : ''));
     const ph = IM.saveDraft(db, a, req.photos, b.photos_draft);
     if (error) return res.status(400).send(publicLayout(`${t('quote_title')} · ${a.company_name}`, `<div class="card"><h1>${t('quote_title')}</h1>${quoteForm(a, { embed, values: { ...b, photos_draft: ph.draft }, error, lang, photos: ph.count, action: source === 'site' ? `/f/${a.slug}?src=site` : '' })}</div>`, { color: a.primary_color, embed, lang }));
     const details = [b.housing && `Logement : ${b.housing}${b.surface ? `, ${b.surface} m²` : ''}`, (() => { const x = TR.tradeOf(a).extra; return x && b[x[0]] && `${x[3]} : ${String(b[x[0]]).slice(0, 80)}`; })(), b.delay && `Délai : ${b.delay}`, lang === 'nl' && 'Langue : néerlandais'].filter(Boolean).join(' · ');
@@ -235,7 +241,7 @@ ${consentBox(a, t, lang, 'rdv_consent', v.consent)}
     if (limited(req.ip)) return res.status(429).send(publicLayout(t('too_many_t'), `<div class="card">${t('too_many')}</div>`, { lang }));
     const phone = U.normalizePhone(b.phone, a.country);
     const existing = ownLead(a, b.l);
-    const error = !b.first_name ? t('err_first_name') : !phone ? t('err_phone') : visitIssue(a, b, t) || (!b.city ? t('err_city') : !b.consent ? t('err_consent') : '');
+    const error = !b.first_name ? t('err_first_name') : !phone ? U.phoneIssue(b.phone, a.country, lang) || t('err_phone') : visitIssue(a, b, t) || (!b.city ? t('err_city') : !b.consent ? t('err_consent') : '');
     if (error) return res.status(400).send(rdvPage(req, a, { lang, lead: existing, values: b, error }));
     const visit = b.visit || null, pending = !!V.config(a).confirm;
     const slot = visit ? V.label(visit, a) : b.day ? `${b.day} · ${b.slot || ''}` : 'Rappelez-moi dès que possible';
@@ -294,7 +300,12 @@ ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone
   });
 
   // ---- Lien d'avis Google (compte les clics puis redirige) ----
-  r.get('/avis/:token', (req, res) => {
+  // Adresses courtes pour les SMS : /a = avis, /r = rendez-vous.
+  r.get('/r/:token', (req, res) => {
+    const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
+    res.redirect(`/rdv/${accountOf(lead).slug}?l=${lead.token}${lead.lang === 'nl' ? '&lang=nl' : ''}`);
+  });
+  r.get(['/avis/:token', '/a/:token'], (req, res) => {
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
     const a = accountOf(lead);
     if (!lead.review_clicked_at) {
@@ -307,7 +318,7 @@ ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone
     res.send(publicLayout(t('thanks'), `<div class="card"><h1>${t('thanks')}</h1></div>`, { lang: lead.lang }));
   });
 
-  // ---- Désinscription e-mail ----
+  // ---- Désinscription (cet artisan seulement) ----
   r.get('/desinscription/:token', (req, res) => {
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
     const lang = I.pickLang(req, req.query.lang ? null : lead.lang);
@@ -318,7 +329,7 @@ ${a.phone ? `<p class="small muted">${t('or_call')} <a href="tel:${U.esc(a.phone
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
     const lang = I.pickLang(req, lead.lang);
     const t = I.t(lang);
-    E.optOutEmail(db, lead);
+    E.optOutLead(db, lead);
     res.send(publicLayout(t('unsub_t'), `<div class="card"><h1>${t('unsub_done_h')}</h1><p>${t('unsub_done')}</p></div>`, { lang }));
   });
 
