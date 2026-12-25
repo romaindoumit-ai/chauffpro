@@ -360,7 +360,8 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.match(r.text, /nous vous appelons pour ouvrir votre compte/);
   assert.equal((await s.req('/inscription', { method: 'POST', form })).status, 400); // e-mail déjà pris
   await s.login('admin@test.be', 'admin-secret');
-  assert.match((await s.req('/admin')).text, /À valider/);
+  assert.match((await s.req('/admin')).text, /Inscrit, à valider/);
+  assert.match((await s.req('/admin/clients')).text, /À valider/);
   await s.req(`/admin/comptes/${a.id}/actif`, { method: 'POST', form: {} });
   r = await s.login('ali@thermo.be', 'motdepasse1');
   assert.equal(r.location, '/app');
@@ -473,7 +474,7 @@ test('Ouvrago multi-métiers : un plombier a son propre formulaire, son mini-sit
   const s = await boot();
   t.after(() => s.server.close());
   await s.login('admin@test.be', 'admin-secret');
-  let r = await s.req('/admin');
+  let r = await s.req('/admin/clients');
   assert.match(r.text, /<select name="trade">/);
   await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Janssens', email: 'janssens@test.be', phone: '0470 99 88 77', country: 'BE', trade: 'plombier' } });
   const acc = s.db.prepare("SELECT * FROM accounts WHERE email='janssens@test.be'").get();
@@ -858,7 +859,8 @@ test('tableau de bord propriétaire : clients, prix spécial hors Stripe, paieme
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='premier@test.be'").get();
   assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 80); assert.ok(a.activated_at);
   let r = await s.req('/admin');
-  assert.match(r.text, /Premier Client/); assert.match(r.text, /Prix spécial/); assert.match(r.text, /Hors Stripe/);
+  assert.match(r.text, /Premier Client/);
+  const list = (await s.req('/admin/clients')).text; assert.match(list, /Prix spécial/); assert.match(list, /Hors Stripe/);
   assert.match(r.text, /49 €/); // revenu mensuel récurrent
   assert.match(r.text, /abonnement à encaisser/); // rien payé encore
   // Paiements reçus par virement : mise en place + 1 mois
@@ -877,9 +879,10 @@ test('tableau de bord propriétaire : clients, prix spécial hors Stripe, paieme
   assert.match((await s.req(`/admin/comptes/${a.id}`)).text, /Accord : 80 €/);
   r = await s.req(`/admin/comptes/${a.id}/actif`, { method: 'POST', form: { back: `/admin/comptes/${a.id}` } });
   assert.match(r.location, new RegExp(`^/admin/comptes/${a.id}\\?ok=`));
-  r = await s.req('/admin?f=suspendus');
+  assert.equal((await s.req('/admin?f=suspendus')).location, '/admin/clients?f=suspendus'); // ancienne adresse
+  r = await s.req('/admin/clients?f=suspendus');
   assert.match(r.text, /Premier Client/);
-  assert.doesNotMatch((await s.req('/admin?f=actifs')).text, /Premier Client<\/b>/);
+  assert.doesNotMatch((await s.req('/admin/clients?f=actifs')).text, /Premier Client<\/b>/);
   // Suppression d'un paiement saisi à la main
   const pid = s.db.prepare('SELECT id FROM payments WHERE account_id=? ORDER BY id LIMIT 1').get(a.id).id;
   await s.req(`/admin/comptes/${a.id}/paiements/${pid}/supprimer`, { method: 'POST', form: {} });
