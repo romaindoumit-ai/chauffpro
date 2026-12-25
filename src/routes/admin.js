@@ -6,6 +6,7 @@ const DL = require('../delivery');
 const { appLayout, pageHead } = require('../views');
 const { createSession } = require('../auth');
 const B = require('../billing');
+const M = require('../accountmail');
 const TR = require('../trades');
 
 module.exports = (db) => {
@@ -96,6 +97,7 @@ module.exports = (db) => {
     const todo = [
       ...(rappels ? [`<li><b>${rappels} artisan${rappels > 1 ? 's' : ''} à rappeler</b> : <a href="/admin/rappels">voir les numéros</a></li>`] : []),
       ...waiting.map((a) => `<li><b>${U.esc(a.company_name)}</b> ${a.billing_status === 'a_valider' ? 'attend votre validation' : 'n\'a pas encore payé'} (inscrit le ${dateFr(a.created_at)}). <a href="/admin/comptes/${a.id}">Voir</a></li>`),
+      ...accounts.filter((a) => a.cancel_requested_at && a.active).map((a) => `<li><b>${U.esc(a.company_name)}</b> a demandé à résilier : fin le ${dateFr(a.cancel_on)}. ${viaStripe(a) ? 'Stripe arrête l\'abonnement tout seul à cette date.' : 'Suspendez le compte après cette date.'} <a href="/admin/comptes/${a.id}">Voir</a></li>`),
       ...late.map(({ a, d }) => `<li><b>${U.esc(a.company_name)}</b> : abonnement à encaisser (${d.days ? `${d.days} j de retard` : "aujourd'hui"}, ${a.monthly_price} €). <a href="/admin/comptes/${a.id}#paiement">Enregistrer le paiement</a></li>`),
       ...(fails ? [`<li>${fails} envoi(s) en échec ces 7 derniers jours : ouvrez les comptes concernés, onglet Messages › Échec.</li>`] : []),
     ];
@@ -301,10 +303,15 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
     res.redirect('/admin');
   });
   r.post('/comptes/:id/actif', (req, res) => {
+    const before = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id);
     db.prepare('UPDATE accounts SET active=1-active WHERE id=? AND is_admin=0').run(req.params.id);
     db.prepare(`UPDATE accounts SET billing_status='manuel' WHERE id=? AND active=1 AND billing_status='a_valider'`).run(req.params.id);
+    db.prepare('UPDATE accounts SET cancel_requested_at=NULL, cancel_on=NULL WHERE id=? AND active=1').run(req.params.id); // compte rouvert : l'ancienne résiliation ne compte plus
     db.prepare('UPDATE accounts SET activated_at=? WHERE id=? AND active=1 AND activated_at IS NULL').run(U.iso(new Date()), req.params.id);
-    res.redirect(withMsg(backTo(req), 'ok', 'Compte mis à jour.')); });
+    // Inscription validée : l'artisan reçoit « votre compte est ouvert » avec le lien de connexion (une seule fois).
+    const opened = before && before.billing_status === 'a_valider' && !before.active;
+    if (opened) { M.accountOpen(db, before); E.processDue(db).catch(() => {}); }
+    res.redirect(withMsg(backTo(req), 'ok', opened ? `Compte ouvert : ${before.company_name} reçoit un e-mail avec le lien de connexion.` : 'Compte mis à jour.')); });
   // Prix d'un artisan avant son premier paiement (ex. mise en place offerte = 0 €). Ensuite, se gère dans Stripe.
   r.post('/comptes/:id/tarif', (req, res) => {
     const n = (v) => Math.min(100000, Math.max(0, Math.round(Number(v) || 0)));

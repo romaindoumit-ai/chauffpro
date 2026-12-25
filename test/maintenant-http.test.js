@@ -117,10 +117,11 @@ test("écrans : à appeler aujourd'hui, résultat de l'appel, bilan en euros, av
   r = await s.req('/app/integration');
   assert.match(r.text, /Mode simulation/);
   // Réglages : un texte d'avis qui filtre les clients est refusé.
-  r = await s.req('/app/reglages');
+  r = await s.req('/app/reglages/messages');
   assert.match(r.text, /Conforme aux règles de Google/);
-  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Rénov Alain', email: 'alain@test.be', avis_enabled: '1', avis_email: '1', tpl_avis_email: 'Si vous êtes satisfait, un avis : {lien_avis}' } });
-  assert.match(decodeURIComponent(r.location), /refusé/);
+  r = await s.req('/app/reglages/textes', { method: 'POST', form: { tpl_avis_email: 'Si vous êtes satisfait, un avis : {lien_avis}' } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /refusé/);
   // Anciens clients : page et envoi.
   const old = E.createLead(s.db, a, { first_name: 'Ancien', email: 'ancien@ex.be', consent: 1 }, { source: 'import', notify: false, confirm: false });
   E.updateLead(s.db, old.id, { status: 'termine' });

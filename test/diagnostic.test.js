@@ -39,7 +39,7 @@ test("intégration : la clé des messages entrants n'est jamais montrée dans un
     const page = await fetch(`${base}/app/integration`, { headers: { cookie: demo.headers.get('set-cookie').split(';')[0] } });
     const html = await page.text();
     assert.equal(page.status, 200);
-    assert.match(html, /Formulaire de devis/);
+    assert.match(html, /formulaire de devis/);
     assert.doesNotMatch(html, /cle-interne-de-test|sms-entrant/);
   } finally {
     server.close();

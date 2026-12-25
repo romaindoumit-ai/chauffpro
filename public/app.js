@@ -168,3 +168,14 @@ document.addEventListener('click', (e) => {
     }, 300);
   });
 })();
+
+// Bouton « Copier » à côté d'un lien
+document.addEventListener('click', function (e) {
+  const b = e.target.closest && e.target.closest('[data-copy]');
+  if (!b) return;
+  const input = document.getElementById(b.dataset.copy), label = b.textContent;
+  const done = function () { b.textContent = 'Copié'; setTimeout(function () { b.textContent = label; }, 1600); };
+  input.select();
+  if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done, function () { if (document.execCommand('copy')) done(); });
+  else if (document.execCommand('copy')) done();
+});
