@@ -344,7 +344,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   let r = await s.req('/inscription');
   assert.match(r.text, /Complet/);
   assert.match(r.text, /49 €/);
-  assert.match(r.text, /45 €/);
+  assert.match(r.text, /1er mois et mise en place offerts/); // 5 premiers clients
   const form = { plan: 'complet', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123.456.789' };
   r = await s.req('/inscription', { method: 'POST', form });
   assert.match(r.text, /\(BCE\) semble incorrect/); // 0123.456.789 : clé de contrôle fausse
@@ -354,7 +354,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.equal(s.db.prepare("SELECT siret FROM accounts WHERE email='ali@thermo.be'").get().siret, '0123.456.749');
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='ali@thermo.be'").get();
   assert.match(a.cgv_accepted, /version du /); // acceptation des conditions enregistrée
-  assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'complet'); assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 45);
+  assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'complet'); assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 0); assert.equal(a.trial_days, 30); // offre Pionniers
   assert.ok(s.db.prepare("SELECT 1 FROM messages WHERE subject LIKE 'Nouvelle inscription%'").get());
   r = await s.login('ali@thermo.be', 'motdepasse1');
   assert.match(r.text, /nous vous appelons pour ouvrir votre compte/);
@@ -390,7 +390,8 @@ test('inscription avec Stripe (mode test) : paiement, activation, impayé, rési
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
   const s = await boot();
   process.env.INVOICE_ISSUER_BCE = '1012.345.678';
-  t.after(() => { s.server.close(); B._stripe = null; B._fetchPdf = null; delete process.env.STRIPE_WEBHOOK_SECRET; delete process.env.INVOICE_ISSUER_BCE; });
+  process.env.PIONEER_PLACES = '0'; // offre Pionniers terminée : prix complet
+  t.after(() => { s.server.close(); B._stripe = null; B._fetchPdf = null; delete process.env.STRIPE_WEBHOOK_SECRET; delete process.env.INVOICE_ISSUER_BCE; delete process.env.PIONEER_PLACES; });
   let r = await s.req('/inscription', { method: 'POST', form: { plan: 'complet', company_name: 'Thermo Plus', owner_name: 'Ali Ben', email: 'ali@thermo.be', phone: '0478 11 22 33', password: 'motdepasse1', cgv: '1', country: 'BE', siret: '0123456749' } });
   assert.equal(r.status, 303);
   assert.match(r.location, /checkout\.stripe\.test/);
@@ -682,7 +683,7 @@ test('Stripe : mise en place offerte (0 €), compte validé à la main qui pass
   await s.login('admin@test.be', 'admin-secret');
   await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Premier Client', email: 'premier@test.be', phone: '0470 11 11 11', country: 'BE', plan: 'complet', trade: 'electromenager' } });
   const a = s.db.prepare("SELECT * FROM accounts WHERE email='premier@test.be'").get();
-  assert.equal(a.setup_fee, 45);
+  assert.equal(a.setup_fee, 0);
   let r = await s.req(`/admin/comptes/${a.id}/tarif`, { method: 'POST', form: { monthly_price: '79', setup_fee: '0' } });
   assert.match(decodeURIComponent(r.location), /Prix enregistrés/);
   assert.equal(s.db.prepare('SELECT setup_fee FROM accounts WHERE id=?').get(a.id).setup_fee, 0);
@@ -691,7 +692,7 @@ test('Stripe : mise en place offerte (0 €), compte validé à la main qui pass
   s.resetCookie();
   await s.login('premier@test.be', pw);
   r = await s.req('/app/abonnement');
-  assert.match(r.text, /Activer le paiement mensuel par carte/); assert.doesNotMatch(r.text, /mise en place \(une fois\)/);
+  assert.match(r.text, /Activer le paiement mensuel/); assert.doesNotMatch(r.text, /mise en place \(une fois\)/);
   s.db.prepare("UPDATE accounts SET stripe_customer_id='cus_test_ancien' WHERE id=?").run(a.id); // client créé en mode test, clés réelles depuis
   r = await s.req('/app/abonnement/activer', { method: 'POST', form: {}, headers: { origin: s.base } });
   assert.equal(created[0].customer, 'cus_9'); // client Stripe recréé automatiquement

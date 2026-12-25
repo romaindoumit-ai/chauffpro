@@ -24,8 +24,24 @@ function normalizeBce(raw) {
 }
 const displayBce = (v) => { const n = normalizeBce(v); return n ? `${n.slice(2, 6)}.${n.slice(6, 9)}.${n.slice(9)}` : String(v || ''); };
 
+// Programme Pionniers (décisions de Romain, 17 et 25/12/2026) : mise en place et 1er mois offerts aux 5 premiers clients.
+// PIONEER_PLACES change le nombre de places (0 = offre terminée).
+const PIONEER = { setup: 0, trial: 30 };
+/** Places restantes. Une inscription jamais payée ni validée ne prend pas de place ; un client résilié garde la sienne. */
+function pioneersLeft(db) {
+  const env = String(process.env.PIONEER_PLACES ?? '').trim();
+  const places = env === '' ? 5 : Math.max(0, Number(env) || 0);
+  const used = db.prepare("SELECT COUNT(*) n FROM accounts WHERE pioneer=1 AND (active=1 OR activated_at IS NOT NULL OR billing_status='a_valider')").get().n;
+  return Math.max(0, places - used);
+}
+/** L'offre est notée sur le compte dès sa création : elle ne change plus ensuite pour ce client. */
+const makePioneer = (db, id) => db.prepare('UPDATE accounts SET pioneer=1, setup_fee=?, trial_days=? WHERE id=?').run(PIONEER.setup, PIONEER.trial, id);
+
 const key = () => process.env.STRIPE_SECRET_KEY || '';
-const enabled = () => !!key() || !!module.exports._stripe;
+const liveKey = () => /^(sk|rk)_live_/.test(key());
+/** Clé réelle sans n° d'entreprise valide : paiement bloqué, on ne peut pas encaisser ni facturer avant l'inscription à la BCE. */
+const blocked = () => liveKey() && !normalizeBce(process.env.INVOICE_ISSUER_BCE);
+const enabled = () => (!!key() && !blocked()) || !!module.exports._stripe;
 const testMode = () => key().startsWith('sk_test_') || key().startsWith('rk_test_');
 let stripe = null;
 function client() {
@@ -41,9 +57,11 @@ function createAccount(db, { company_name, owner_name, email, phone, password, p
   let slug = U.slugify(company_name), i = 1;
   while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(company_name)}-${++i}`;
   const cc = U.COUNTRIES[country] ? country : U.DEFAULT_COUNTRY();
+  const pioneer = pioneersLeft(db) > 0; // compté avant d'ajouter ce compte
   const r = db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, webhook_token, country, plan, monthly_price, setup_fee, active, billing_status, created_at, trade)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(slug, company_name, owner_name || '', email, U.hashPassword(password), U.normalizePhone(phone, cc), city || '', U.token(), cc,
     PLANS[plan] ? plan : 'complet', p.monthly, p.setup, active, billing_status, U.iso(new Date()), require('./trades').tradeKey(trade));
+  if (pioneer) makePioneer(db, Number(r.lastInsertRowid));
   if (siret) db.prepare('UPDATE accounts SET siret=? WHERE id=?').run(normalizeBce(siret) ? displayBce(siret) : String(siret).trim(), Number(r.lastInsertRowid));
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(Number(r.lastInsertRowid));
 }
@@ -75,10 +93,17 @@ function prices(account) {
   return { monthly: n(account.monthly_price, p.monthly) || p.monthly, setup: n(account.setup_fee, p.setup) };
 }
 
+/** Jours offerts au début de l'abonnement, notés sur le compte (Pionniers, ou geste réglé dans l'administration). */
+function trialDays(account) {
+  const n = Number(account && account.trial_days);
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 365) : 0;
+}
+
 /** Page de paiement Stripe : mise en place (une fois) + abonnement mensuel. */
 async function checkoutUrl(db, account, retried = false) {
   const p = PLANS[account.plan] || PLANS.complet;
   const { monthly, setup } = prices(account);
+  const trial = trialDays(account);
   const customer = await ensureCustomer(db, account);
   let s;
   try { s = await client().checkout.sessions.create({
@@ -90,7 +115,8 @@ async function checkoutUrl(db, account, retried = false) {
     customer_update: { address: 'auto', name: 'auto' },
     client_reference_id: String(account.id),
     metadata: { account_id: String(account.id) },
-    subscription_data: { metadata: { account_id: String(account.id) } },
+    // Mois offert : la carte ou le compte Bancontact est enregistré, le premier prélèvement part à la fin de l'essai.
+    subscription_data: { metadata: { account_id: String(account.id) }, ...(trial ? { trial_period_days: trial } : {}) },
     // Prix du compte (modifiable dans l'administration : ex. prix spécial ou mise en place à 0 €).
     line_items: [
       { quantity: 1, price_data: { currency: 'eur', unit_amount: Math.round(monthly * 100), recurring: { interval: 'month' }, product_data: { name: `${process.env.APP_NAME || 'Ouvrago'} ${p.name} (abonnement mensuel)` } } },
@@ -114,12 +140,13 @@ function activateFromSession(db, session) {
   const id = Number(session.client_reference_id || (session.metadata && session.metadata.account_id));
   const a = id && db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(id);
   if (!a) return null;
-  const paid = session.status === 'complete' || session.payment_status === 'paid';
+  // « unpaid » : paiement encore en route (ou échoué plus tard). « no_payment_required » : mois offert.
+  const paid = session.payment_status ? session.payment_status !== 'unpaid' : session.status === 'complete';
   if (!paid) return null;
   const first = a.billing_status !== 'actif';
   db.prepare(`UPDATE accounts SET active=1, billing_status='actif', cancel_requested_at=NULL, cancel_on=NULL, activated_at=COALESCE(activated_at, ?), stripe_customer_id=?, stripe_subscription_id=? WHERE id=?`)
     .run(U.iso(new Date()), String(session.customer || a.stripe_customer_id || ''), String(session.subscription || a.stripe_subscription_id || ''), a.id);
-  if (first) notifyAdmin(db, `🎉 Nouveau client payé : ${a.company_name}`, `${a.company_name} (${a.email}) vient de payer la formule ${(PLANS[a.plan] || PLANS.complet).name}. Le compte est actif.`);
+  if (first) notifyAdmin(db, `🎉 Nouveau client payé : ${a.company_name}`, `${a.company_name} (${a.email}) vient de s'abonner à la formule ${(PLANS[a.plan] || PLANS.complet).name}. Le compte est actif.`);
   if (first && !a.active) require('./accountmail').accountOpen(db, a);
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
 }
@@ -132,6 +159,18 @@ function handleEvent(db, event) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       return !!activateFromSession(db, o);
+    case 'checkout.session.async_payment_failed': {
+      const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(Number(o.client_reference_id || 0)); if (!a) return false;
+      notifyAdmin(db, `⚠ Premier paiement refusé : ${a.company_name}`, `Le premier paiement de ${a.company_name} (${a.email}) n'est pas passé. Le compte n'a pas été activé.`);
+      return true;
+    }
+    case 'customer.subscription.trial_will_end': { // 3 jours avant la fin du mois offert
+      const a = bySub(o.id, o.customer); if (!a) return false;
+      const end = o.trial_end ? new Date(o.trial_end * 1000).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'long' }) : 'dans 3 jours';
+      require('./engine').notifyArtisan(db, a, null, `Votre période offerte se termine ${o.trial_end ? `le ${end}` : end}`,
+        `Votre abonnement Ouvrago continue ensuite à ${prices(a).monthly} € par mois, prélevé automatiquement. Rien à faire si cela vous convient. Pour arrêter avant, ouvrez la page Abonnement : ${BASE()}/app/abonnement`);
+      return true;
+    }
     case 'invoice.payment_failed': {
       const a = bySub(o.subscription, o.customer); if (!a) return false;
       db.prepare(`UPDATE accounts SET billing_status='impaye' WHERE id=?`).run(a.id);
@@ -199,4 +238,4 @@ async function portalUrl(account) {
   return s.url;
 }
 
-module.exports = { PLANS, prices, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };
+module.exports = { PLANS, PIONEER, pioneersLeft, makePioneer, prices, trialDays, blocked, enabled, testMode, createAccount, ensureCustomer, checkoutUrl, activateFromSession, handleEvent, portalUrl, notifyAdmin, client, normalizeBce, displayBce, paidInvoices, invoicePdf, euros, INVOICE_FOOTER, _stripe: null, _fetchPdf: null };

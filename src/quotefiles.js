@@ -4,7 +4,24 @@ const express = require('express');
 
 const MAX_BYTES = 6 * 1024 * 1024;
 // Formulaires avec fichier (multipart) : lus seulement sur les routes qui en ont besoin.
-const multipart = express.raw({ type: 'multipart/form-data', limit: '8mb' });
+// Garde placée AVANT la lecture du fichier : la démo est ouverte à tous, un fichier refusé ne doit pas occuper la mémoire.
+const MB = 1024 * 1024;
+const DEMO_MAX = 2 * MB;                              // un devis PDF normal pèse quelques centaines de Ko
+const quota = (isDemo) => (isDemo ? 5 : 200) * MB;    // place totale des fichiers d'un compte (disque de 1 Go partagé)
+const { limiter } = require('./security');
+const perDemo = limiter({ windowMs: 3600000, max: 10 }), perAccount = limiter({ windowMs: 3600000, max: 120 });
+function guard(req, res, next) {
+  const a = req.account || {}, size = Number(req.headers['content-length'] || 0);
+  const refuse = (status, msg) => {
+    req.resume(); // le reste de l'envoi est ignoré, sans être gardé en mémoire
+    if (/\/(lire|fichier)$/.test(req.path)) return res.status(status).json({ ok: false, error: msg });
+    res.redirect(303, `${req.path.startsWith('/demandes/') ? `/app/demandes/${Number(req.params.id)}` : '/app/devis-externe'}?err=${encodeURIComponent(msg)}`);
+  };
+  if (a.is_demo && (!size || size > DEMO_MAX)) return refuse(413, 'Fichier trop lourd pour la démo (2 Mo au maximum).');
+  if ((a.is_demo ? perDemo : perAccount).hit(a.id)) return refuse(429, 'Trop de fichiers envoyés. Réessayez dans une heure.');
+  next();
+}
+const multipart = [guard, express.raw({ type: 'multipart/form-data', limit: '8mb' })];
 
 /** Champs et fichiers d'un formulaire multipart (lecture par le moteur de Node, sans dépendance). */
 async function parseForm(req) {
@@ -32,6 +49,9 @@ function save(db, accountId, leadId, file) {
   if (file.data.length > MAX_BYTES) return 'Fichier trop lourd (6 Mo au maximum).';
   const mime = sniff(file.data);
   if (!mime) return 'Format non reconnu : joignez un PDF, ou une photo JPG ou PNG du devis.';
+  const used = db.prepare('SELECT COALESCE(SUM(size),0) n FROM quote_files WHERE account_id=? AND lead_id<>?').get(accountId, leadId).n;
+  const acc = db.prepare('SELECT is_demo FROM accounts WHERE id=?').get(accountId);
+  if (used + file.data.length > quota(acc && acc.is_demo)) return acc && acc.is_demo ? 'La démo ne garde que quelques fichiers.' : 'Votre espace de fichiers est plein. Contactez-nous pour l\'agrandir.';
   db.prepare(`INSERT INTO quote_files (lead_id, account_id, filename, mime, size, data, created_at) VALUES (?,?,?,?,?,?,datetime('now'))
     ON CONFLICT(lead_id) DO UPDATE SET filename=excluded.filename, mime=excluded.mime, size=excluded.size, data=excluded.data, created_at=excluded.created_at`)
     .run(leadId, accountId, file.name.replace(/[^\p{L}\p{N} ._()-]/gu, '_'), mime, file.data.length, file.data);
@@ -55,4 +75,4 @@ function send(res, f) {
   res.end(Buffer.from(f.data));
 }
 
-module.exports = { multipart, parseForm, sniff, save, info, get, remove, send, MAX_BYTES };
+module.exports = { guard, multipart, parseForm, sniff, save, info, get, remove, send, MAX_BYTES };
