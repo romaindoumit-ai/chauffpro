@@ -1,0 +1,47 @@
+# Tests automatiques à chaque pull request et à chaque fusion sur main.
+# Render ne met en ligne que si tout est vert (autoDeployTrigger: checksPass dans render.yaml).
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Tests du logiciel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  demarrage:
+    name: Démarrage comme sur Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t ouvrago .
+      # Avec un disque, Render arrête l'ancienne version avant de lancer la nouvelle : si elle ne démarre pas, l'appli est coupée.
+      # On vérifie donc ici qu'elle démarre et répond, avec une base neuve sur disque.
+      - run: |
+          docker run -d --name ouvrago -p 3000:3000 -e DATABASE_FILE=/var/data/ouvrago.db -e ADMIN_EMAIL=ci@exemple.be -e ADMIN_PASSWORD=ci-seulement ouvrago
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs ouvrago
+          exit 1

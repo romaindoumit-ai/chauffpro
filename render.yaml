@@ -19,6 +19,7 @@ services:
     plan: starter            # payant (~7 $/mois) : ne s'endort pas, les relances partent à l'heure
     region: frankfurt        # serveurs en Europe (RGPD)
     healthCheckPath: /health
+    autoDeployTrigger: checksPass   # mise en ligne seulement si les tests GitHub sont verts (.github/workflows/tests.yml)
     disk:                    # la base survit aux redémarrages et aux mises à jour (copie automatique chaque jour)
       name: donnees
       mountPath: /var/data
@@ -57,6 +58,7 @@ services:
   - type: web
     name: ouvrago-site
     runtime: static
+    autoDeployTrigger: checksPass
     rootDir: site
     buildCommand: echo "page statique"
     staticPublishPath: .
