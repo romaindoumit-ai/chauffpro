@@ -55,23 +55,21 @@ ${s.error ? `<p class="small">Dernier échec le ${U.frDate(s.errorAt)} : ${U.esc
   });
 
   // ---------- Double connexion ----------
-  const setups = new Map(); // compte -> clé proposée, tant qu'elle n'est pas confirmée
   const page = (req, res, body) => res.set('Cache-Control', 'no-store').send(appLayout(req, 'Double connexion', `${pageHead('Double connexion', 'Un code à 6 chiffres sur votre téléphone, en plus du mot de passe.', '<a class="btn sec" href="/admin/systeme">État du système</a>')}${body}`, 'systeme'));
   r.get('/securite', (req, res) => {
     const a = req.account;
     if (T.active(a)) return page(req, res, `<div class="card" style="max-width:560px"><p>${ok('Active')} ${T.recoveryLeft(a)} code(s) de secours restant(s).</p><h3>Désactiver</h3><form method="post" action="/admin/securite/desactiver"><label>Mot de passe</label><input type="password" name="password" required autocomplete="current-password"><label>Code du téléphone (ou code de secours)</label><input name="code" required autocomplete="one-time-code" maxlength="20"><p><button class="btn sec">Désactiver</button></p></form><p class="small muted">Pour changer de téléphone ou refaire des codes de secours : désactivez, puis réactivez.</p></div>`);
-    const secret = setups.get(a.id) || T.newSecret(); setups.set(a.id, secret);
-    page(req, res, `<div class="card" style="max-width:560px"><ol><li>Installez une appli d'authentification sur votre téléphone : Google Authenticator, Microsoft Authenticator, ou « Mots de passe » sur iPhone.</li><li>Scannez ce code avec elle.<div style="width:220px;background:#fff;margin:10px 0">${T.qrSvg(T.uri(secret, a.email))}</div><span class="small muted">Vous êtes sur le téléphone ? <a href="${U.esc(T.uri(secret, a.email))}">Ouvrir dans l'appli</a>, ou tapez cette clé : <code>${secret.replace(/(.{4})(?=.)/g, '$1 ')}</code></span></li><li>Tapez le code à 6 chiffres qu'elle affiche.</li></ol>
+    const secret = T.setupSecret(db, a.id);
+    page(req, res, `<div class="card" style="max-width:560px"><ol><li>Installez une appli d'authentification sur votre téléphone : Google Authenticator, Microsoft Authenticator, ou « Mots de passe » sur iPhone.</li><li>Déjà une entrée « Ouvrago » dans cette appli, d'un essai précédent ? Supprimez-la d'abord. Puis scannez ce code.<div style="width:220px;background:#fff;margin:10px 0">${T.qrSvg(T.uri(secret, a.email))}</div><span class="small muted">Vous êtes sur le téléphone ? <a href="${U.esc(T.uri(secret, a.email))}">Ouvrir dans l'appli</a>, ou tapez cette clé : <code>${secret.replace(/(.{4})(?=.)/g, '$1 ')}</code></span></li><li>Tapez le code à 6 chiffres qu'elle affiche.</li></ol>
 <form method="post" action="/admin/securite/activer"><label>Mot de passe Ouvrago</label><input type="password" name="password" required autocomplete="current-password"><label>Code à 6 chiffres</label><input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7"><p><button class="btn">Activer</button></p></form></div>`);
   });
   r.post('/securite/activer', (req, res) => {
-    const a = req.account, secret = setups.get(a.id);
+    const a = req.account, secret = a.totp_secret;
     if (T.active(a) || !secret) return res.redirect('/admin/securite');
     if (!U.checkPassword(String(req.body.password || '').slice(0, 200), a.password_hash)) return res.redirect(to('/admin/securite', 'err', 'Mot de passe incorrect.'));
     const step = T.match(secret, req.body.code);
-    if (!step) return res.redirect(to('/admin/securite', 'err', "Code incorrect. Vérifiez que l'heure du téléphone est automatique, puis réessayez."));
+    if (!step) return res.redirect(to('/admin/securite', 'err', `Code incorrect. ${T.refusal(a, req.body.code)}`));
     const codes = T.enable(db, a.id, secret, step);
-    setups.delete(a.id);
     // Cet appareil reste connecté ; toutes les autres connexions d'administrateur sont fermées.
     db.prepare('UPDATE sessions SET mfa=1 WHERE id=?').run(req.sessionId);
     db.prepare('DELETE FROM sessions WHERE (account_id=? OR admin_id=?) AND id<>?').run(a.id, a.id, req.sessionId);
@@ -81,7 +79,7 @@ ${s.error ? `<p class="small">Dernier échec le ${U.frDate(s.errorAt)} : ${U.esc
   r.post('/securite/desactiver', (req, res) => {
     const a = req.account;
     if (!T.active(a)) return res.redirect('/admin/securite');
-    if (!U.checkPassword(String(req.body.password || '').slice(0, 200), a.password_hash) || !T.verify(db, a.id, req.body.code)) return res.redirect(to('/admin/securite', 'err', 'Mot de passe ou code incorrect.'));
+    if (!U.checkPassword(String(req.body.password || '').slice(0, 200), a.password_hash) || !T.verify(db, a.id, req.body.code)) return res.redirect(to('/admin/securite', 'err', 'Mot de passe incorrect, ou code déjà utilisé ou incorrect. Attendez le code suivant et réessayez.'));
     T.disable(db, a.id);
     console.log('[sécurité] double connexion désactivée');
     res.redirect(to('/admin/securite', 'ok', 'Double connexion désactivée.'));

@@ -114,7 +114,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     if (!T.verify(db, p.accountId, req.body.code)) {
       codeHits.add(p.accountId);
       if (++p.tries >= 5) { pending.delete(id); return res.status(401).send(loginPage('Trop de codes faux : reconnectez-vous.')); }
-      return res.status(401).set('Cache-Control', 'no-store').send(codePage(id, 'Code incorrect ou déjà utilisé. Attendez le code suivant et réessayez.'));
+      return res.status(401).set('Cache-Control', 'no-store').send(codePage(id, T.refusal(db.prepare('SELECT * FROM accounts WHERE id=?').get(p.accountId), req.body.code)));
     }
     pending.delete(id); codeHits.reset(p.accountId);
     A.createSession(db, res, p.accountId, null, { remember: p.remember, mfa: true });
