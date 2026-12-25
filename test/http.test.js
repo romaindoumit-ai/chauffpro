@@ -190,6 +190,9 @@ test('appli mobile : manifeste complet, service worker sans cache HTTP, page hor
   r = await s.req('/admin/comptes', { method: 'POST', form: { company_name: 'Plomberie Peeters', email: 'peeters@test.be', country: 'BE' } });
   await s.login('peeters@test.be', await s.pw(r));
   r = await s.req('/app');
+  assert.match(r.text, /Pour bien démarrer/, 'compte neuf : le guide de démarrage propose déjà d\'installer l\'appli');
+  await s.req('/app/demarrage/masquer', { method: 'POST', form: {} });
+  r = await s.req('/app');
   assert.match(r.text, /id="pwa-nudge"/);
   assert.match(r.text, /viewport-fit=cover/);
   assert.match((await s.req('/app/appli')).text, /Sur l'écran d'accueil/);
@@ -354,7 +357,7 @@ test('inscription sans Stripe : compte « à valider », l\'admin valide', async
   assert.equal(a.active, 0); assert.equal(a.billing_status, 'a_valider'); assert.equal(a.plan, 'complet'); assert.equal(a.monthly_price, 49); assert.equal(a.setup_fee, 0); assert.equal(a.trial_days, 30); // offre Pionniers
   assert.ok(s.db.prepare("SELECT 1 FROM messages WHERE subject LIKE 'Nouvelle inscription%'").get());
   r = await s.login('ali@thermo.be', 'motdepasse1');
-  assert.match(r.text, /nous vous appelons très vite/);
+  assert.match(r.text, /nous vous appelons pour ouvrir votre compte/);
   assert.equal((await s.req('/inscription', { method: 'POST', form })).status, 400); // e-mail déjà pris
   await s.login('admin@test.be', 'admin-secret');
   assert.match((await s.req('/admin')).text, /À valider/);
@@ -654,9 +657,9 @@ test('électroménager et déménagement : formulaire, TVA 21 % par défaut, dé
   const pw = await s.pw(await s.req('/admin/comptes/' + fix.id + '/mot-de-passe', { method: 'POST', form: {} }));
   s.resetCookie();
   await s.login('fix@test.be', pw);
-  r = await s.req('/app/reglages');
+  r = await s.req('/app/reglages/site');
   assert.match(r.text, /name="work_types"/);
-  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Fix Ménager', email: 'fix@test.be', trade: 'electromenager', work_types: 'Réparation lave-linge\nDéménagement\n\nTransport de meubles' } });
+  r = await s.req('/app/reglages/site', { method: 'POST', form: { work_types: 'Réparation lave-linge\nDéménagement\n\nTransport de meubles' } });
   assert.equal(r.status, 302);
   s.resetCookie();
   r = await s.req('/f/fix-menager');
@@ -735,16 +738,17 @@ test('tous les métiers : formulaire, mini-site et démo fonctionnent ; adresse 
   await s.login('karim@test.be', pw);
   // Électroménager : le créneau proposé est l'intervention elle-même
   assert.match((await s.req('/f/karim-services')).text, /créneau pour l(&#39;|')intervention/);
-  let r = await s.req('/app/reglages');
+  let r = await s.req('/app/reglages/site');
   assert.match(r.text, /name="slug" value="karim-services"/);
   assert.match((await s.req('/app')).text, /Votre mini-site est en ligne/);
   assert.deepEqual(JSON.parse((await s.req('/app/adresse-dispo?v=Pris%20D%C3%A9j%C3%A0')).text).ok, false);
   assert.deepEqual(JSON.parse((await s.req('/app/adresse-dispo?v=admin')).text).ok, false);
   const ok = JSON.parse((await s.req('/app/adresse-dispo?v=Karim%20D%C3%A9pannage')).text);
   assert.equal(ok.ok, true); assert.equal(ok.slug, 'karim-depannage');
-  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Services', email: 'karim@test.be', trade: 'electromenager', slug: 'pris-deja' } });
-  assert.match(decodeURIComponent(r.location), /déjà prise/);
-  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Karim Services', email: 'karim@test.be', trade: 'electromenager', slug: 'Karim Dépannage' } });
+  r = await s.req('/app/reglages/site', { method: 'POST', form: { slug: 'pris-deja', about: 'Texte à garder' } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /déjà prise/); assert.match(r.text, /Texte à garder/, 'la saisie est gardée');
+  r = await s.req('/app/reglages/site', { method: 'POST', form: { slug: 'Karim Dépannage' } });
   assert.match(decodeURIComponent(r.location), /karim-depannage/);
   s.resetCookie();
   assert.equal((await s.req('/s/karim-depannage')).status, 200);
@@ -896,9 +900,10 @@ test("avis Google : lien vérifié dans les réglages, carte sur la fiche, envoi
   await s.login('avis@test.be', pw);
   r = await s.req('/app/reglages');
   assert.match(r.text, /Demander des avis/);
-  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', google_review_url: 'mon avis', avis_enabled: '1', avis_email: '1' } });
-  assert.match(decodeURIComponent(r.location), /doit commencer par https/);
-  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', google_review_url: 'https://g.page/r/abc/review', avis_enabled: '1', avis_email: '1', avis_delay: '3', avis_rem: '4' } });
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', google_review_url: 'mon avis' } });
+  assert.equal(r.status, 400);
+  assert.match(r.text, /doit commencer par https/);
+  r = await s.req('/app/reglages', { method: 'POST', form: { company_name: 'Plomberie Avis', email: 'avis@test.be', google_review_url: 'https://g.page/r/abc/review' } });
   assert.match(decodeURIComponent(r.location), /Réglages enregistrés/);
   r = await s.req('/app/reglages/avis-test', { method: 'POST', form: {} });
   assert.match(decodeURIComponent(r.location), /Exemple envoyé à avis@test.be/);

@@ -4,12 +4,14 @@ const U = require('../util');
 const E = require('../engine');
 const D = require('../delivery');
 const { appLayout, badge, fullName, APP_NAME, icon, initials, pageHead, when } = require('../views');
-const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS, reviewTextIssue } = require('../defaults');
+const { STATUSES, SOURCES, KINDS, DEFAULT_SETTINGS } = require('../defaults');
 const TR = require('../trades');
 const V = require('../visits');
 const Q = require('../quotes');
 const CH = require('./chauffage');
 const QF = require('../quotefiles');
+const C = require('../clients');
+const CL = require('./clients');
 
 const MSG_STATUS = { en_attente: ['Programmé', 'info'], envoye: ['Envoyé', 'ok'], simule: ['Simulé', 'rdv'], echec: ['Non reçu', 'err'], annule: ['Annulé', 'mut'] };
 // Explication sous un message : raison de l'échec en français, prochain essai ou motif d'annulation (détail technique au survol).
@@ -57,14 +59,11 @@ module.exports = (db) => {
     const enRelance = pipe.devis_envoye?.n || 0;
     const nNew = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'`).get(a.id).n;
 
+    // Nouveau compte : 3 étapes à cocher. Ensuite, un seul rappel utile à la fois.
+    const start = require('../onboarding').card(db, a, E.BASE());
     const setup = [];
-    if (!a.is_demo && !require('../push').count(db, a.id)) setup.push(`${icon('bell')} <span><a href="/app/appli">Installez l'appli sur votre téléphone</a> pour être prévenu à chaque nouvelle demande.</span>`);
-    if (!a.google_review_url) setup.push(`${icon('star')} <span><a href="/app/reglages">Ajoutez votre lien d'avis Google</a> pour activer les demandes d'avis.</span>`);
-    if (!a.is_demo && (!a.address || !a.siret)) setup.push(`${icon('file')} <span><a href="/app/reglages">Ajoutez votre adresse et votre numéro d'entreprise</a> : ils sont imprimés sur vos devis et votre mini-site.</span>`);
-    if (!a.is_demo && !db.prepare('SELECT 1 FROM leads WHERE account_id=? LIMIT 1').get(a.id)) setup.push(`${icon('globe')} <span>Votre mini-site est en ligne : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/${U.esc(a.slug)}</a>. Faites une demande test pour voir ce que reçoit votre client.</span>`);
-    if (!a.is_demo && db.prepare('SELECT COUNT(*) n FROM leads WHERE account_id=?').get(a.id).n < 10 && !db.prepare("SELECT 1 FROM leads WHERE account_id=? AND source='import' LIMIT 1").get(a.id)) setup.push(`${icon('inbox')} <span><a href="/app/importer">Importez vos anciens clients</a> (Gmail, Outlook, téléphone ou Excel) pour les retrouver ici et programmer leurs rappels d'entretien.</span>`);
-    if (!a.is_demo && !db.prepare("SELECT 1 FROM leads WHERE account_id=? AND status='devis_envoye' LIMIT 1").get(a.id)) setup.push(`${icon('send')} <span>Vos devis sont faits dans un autre logiciel ? <a href="/app/devis-externe">Ajoutez ceux en attente de réponse</a> : Ouvrago relance les clients pour vous.</span>`);
-    if (!a.phone) setup.push(`${icon('phone')} <span><a href="/app/reglages">Ajoutez votre numéro</a> pour qu'il apparaisse dans les messages.</span>`);
+    if (!start && !a.google_review_url) setup.push(`${icon('star')} <span><a href="/app/reglages#avis">Ajoutez votre lien d'avis Google</a> pour activer les demandes d'avis.</span>`);
+    else if (!start && !a.phone) setup.push(`${icon('phone')} <span><a href="/app/reglages">Ajoutez votre numéro</a> pour qu'il apparaisse dans les messages.</span>`);
 
     const today = new Date().toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' });
     const sub = `${today.charAt(0).toUpperCase()}${today.slice(1)} · ${nNew ? `${nNew} nouvelle${nNew > 1 ? 's' : ''} demande${nNew > 1 ? 's' : ''}` : 'aucune nouvelle demande'}, ${enRelance} devis en relance automatique`;
@@ -102,7 +101,7 @@ ${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source 
     const perso = a.is_demo ? require('../demo').linkOfAccount(db, a.id) : null;
     const welcome = perso ? `<div class="banner info"><b>Bienvenue${perso.owner_name ? ` ${U.esc(perso.owner_name.split(' ')[0])}` : ''} !</b> Voici à quoi ressemblerait ${U.esc(APP_NAME())} pour ${U.esc(a.company_name)} après un mois. Les clients sont fictifs. À voir : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">votre mini-site</a>, <a href="/app/demandes?statut=devis_envoye">vos devis relancés tout seuls</a>, <a href="/app/devis-externe">relancer un devis fait dans votre logiciel actuel</a>.</div>` : '';
     res.send(appLayout(req, 'Tableau de bord', `${welcome}${pageHead(`Bonjour ${U.esc((a.owner_name || '').split(' ')[0])}`, U.esc(sub), `<a class="btn sec" target="_blank" href="/f/${U.esc(a.slug)}">${icon('eye')}Voir le formulaire client</a><a class="btn sec" href="/app/devis-externe">${icon('send')}Relancer un devis fait ailleurs</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
-${a.is_demo ? '' : '<div id="pwa-nudge" class="nudge" hidden></div>'}${health && health.level === 'err' ? `<div class="banner err">${icon('missed')} <span><b>SMS après appel manqué :</b> ${U.esc(health.text)} <a href="/app/integration#appels">Voir l'état</a></span></div>` : ''}${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
+${start}${a.is_demo || start ? '' : '<div id="pwa-nudge" class="nudge" hidden></div>'}${health && health.level === 'err' ? `<div class="banner err">${icon('missed')} <span><b>SMS après appel manqué :</b> ${U.esc(health.text)} <a href="/app/integration#appels">Voir l'état</a></span></div>` : ''}${setup.length ? `<div class="banner">${setup.join('<br>')}</div>` : ''}
 ${lost.length ? `<div style="margin-bottom:16px">${card('<span id="non-recus"></span>Messages non reçus par vos clients', `<span class="lnk">${lost.length} client${lost.length > 1 ? 's' : ''}</span>`, `<ul class="rows calls">${lost.slice(0, 8).map(lostRow).join('')}</ul>${lost.length > 8 ? `<div class="cb"><a href="/app/messages?statut=echec">Voir les ${lost.length - 8} autres</a></div>` : ''}`)}</div>` : ''}
 <div class="strip">${k(`Demandes reçues`, `${st.demandes}<small>${period}</small>`, st.appels ? `dont ${st.appels} appel${st.appels > 1 ? 's' : ''} manqué${st.appels > 1 ? 's' : ''} rattrapé${st.appels > 1 ? 's' : ''}` : 'formulaire, site et appels manqués')}
 ${k('Devis envoyés', `${st.devis}<small>${enRelance} en relance</small>`, `${st.relances} relances parties toutes seules`)}
@@ -119,6 +118,8 @@ ${card('Prochains envois automatiques', '<a class="lnk" href="/app/messages">Voi
 </div></div>`, 'home'));
   });
 
+  r.post('/demarrage/masquer', (req, res) => { db.prepare('UPDATE accounts SET onboarding_hidden=1 WHERE id=?').run(req.account.id); res.redirect('/app'); });
+
   // ---------- Liste des demandes ----------
   r.get('/demandes', (req, res) => {
     const a = req.account;
@@ -127,7 +128,7 @@ ${card('Prochains envois automatiques', '<a class="lnk" href="/app/messages">Voi
     let sql = 'SELECT * FROM leads WHERE account_id=?'; const args = [a.id];
     if (s === 'rappel') sql += " AND client_response='rappel' AND status='devis_envoye'";
     else if (s) { sql += ' AND status=?'; args.push(s); }
-    if (q) { sql += ' AND (first_name LIKE ? OR last_name LIKE ? OR phone LIKE ? OR email LIKE ? OR city LIKE ? OR quote_ref LIKE ?)'; const like = `%${q}%`; args.push(like, like, `%${q.replace(/^0/, '')}%`, like, like, like); }
+    if (q) { const f = C.searchSql(q.slice(0, 100)); sql += f.sql; args.push(...f.args); }
     const rows = db.prepare(sql + ' ORDER BY updated_at DESC LIMIT 300').all(...args);
     const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) n FROM leads WHERE account_id=? GROUP BY status').all(a.id).map((x) => [x.status, x.n]));
     const tab = (v, l) => `<a class="${s === v ? 'on' : ''}" href="/app/demandes${v ? '?statut=' + v : ''}">${l}${v && counts[v] ? `<span class="c">${counts[v]}</span>` : ''}</a>`;
@@ -137,7 +138,8 @@ ${card('Prochains envois automatiques', '<a class="lnk" href="/app/messages">Voi
       return `<div class="small muted" style="margin-top:3px"><span class="relance">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span> ${n ? `${n} relance${n > 1 ? 's' : ''}` : 'relances prévues'}${l.quote_views ? ` · ouvert ${l.quote_views}×` : ''}</div>`;
     };
     const total = rows.reduce((x, l) => x + (Number(l.quote_amount) || 0), 0);
-    res.send(appLayout(req, 'Demandes', `${pageHead('Demandes & devis', `${rows.length} ${s || q ? 'résultat' : 'client'}${rows.length > 1 ? 's' : ''}${total ? ` · ${U.euros(total)} de devis` : ''}`, `<a class="btn sec" href="/app/importer">Importer des contacts</a><a class="btn sec" href="/app/devis-externe">Relancer un devis fait ailleurs</a><a class="btn sec" href="/app/export.csv">Export CSV</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
+    res.send(appLayout(req, 'Demandes', `${pageHead('Demandes & devis', `${rows.length} ${s || q ? 'résultat' : 'projet'}${rows.length > 1 ? 's' : ''}${total ? ` · ${U.euros(total)} de devis` : ''}`, `<a class="btn sec" href="/app/importer">Importer des contacts</a><a class="btn sec" href="/app/devis-externe">Relancer un devis fait ailleurs</a><a class="btn sec" href="/app/export">Exporter</a><a class="btn" href="/app/demandes/nouvelle">${icon('plus')}Nouvelle demande</a>`)}
+${CL.switcher('projets')}
 <div class="tabs">${tab('', 'Toutes')}${Object.entries(STATUSES).map(([k, v]) => tab(k, v.label.replace(' (relances actives)', ''))).join('')}${tab('rappel', 'À rappeler')}</div>
 <form class="row noprint" style="margin-bottom:14px;max-width:560px"><input name="q" value="${U.esc(q)}" placeholder="Rechercher un nom, téléphone, ville, n° de devis…">${s ? `<input type="hidden" name="statut" value="${U.esc(s)}">` : ''}<div style="flex:0"><button class="btn sec">Rechercher</button></div></form>
 ${rows.length ? `<div class="tbl-wrap"><table class="t-resp"><thead><tr><th>Client</th><th class="hide-s">Projet</th><th>Statut</th><th class="right">Montant</th><th class="hide-s">Reçue</th></tr></thead><tbody>${rows.map((l) => `<tr class="click" data-href="/app/demandes/${l.id}"><td><div class="cell-who"><span class="ava">${l.first_name || l.last_name ? U.esc(initials([l.first_name, l.last_name].filter(Boolean).join(' '))) : icon('phone')}</span><div><b>${fullName(l)}</b><div class="small muted">${U.esc([U.displayPhone(l.phone), l.city || l.postal_code].filter(Boolean).join(' · '))}</div></div></div></td>
@@ -145,34 +147,47 @@ ${rows.length ? `<div class="tbl-wrap"><table class="t-resp"><thead><tr><th>Clie
   });
 
   // ---------- Nouvelle demande (saisie manuelle, ex. devis fait sur place) ----------
-  r.get('/demandes/nouvelle', (req, res) => {
-    res.send(appLayout(req, 'Nouvelle demande', `<h1>Ajouter un client / un devis</h1><p class="small muted">Plusieurs anciens clients à ajouter ? <a href="/app/importer">Importez-les d'un coup</a> depuis Gmail, Outlook, votre téléphone ou un fichier Excel.</p><div class="card" style="max-width:720px"><form method="post" action="/app/demandes">
-<div class="row"><div><label>Prénom</label><input name="first_name"></div><div><label>Nom</label><input name="last_name"></div></div>
-<div class="row"><div><label>Mobile</label><input name="phone" placeholder="${U.C(req.account).mobileExample}"></div><div><label>E-mail</label><input name="email" type="email"></div></div>
-<div class="row"><div><label>Adresse</label><input name="address"></div><div><label>Code postal</label><input name="postal_code"></div><div><label>Ville</label><input name="city"></div></div>
-<label>Projet</label><select name="work_type">${TR.workTypes(req.account).map(([w]) => `<option>${U.esc(w)}</option>`).join('')}</select>
-<label>Notes</label><textarea name="message"></textarea>
-<h2>Le devis est déjà envoyé ?</h2><p class="small muted">Si vous remplissez le montant, la demande passe en « Devis envoyé » et les relances automatiques démarrent. Devis fait dans Trust Up, Excel ou sur papier ? <a href="/app/devis-externe">Utilisez plutôt cette page</a> : vous pouvez joindre le PDF et indiquer la date d'envoi.</p>
-<div class="row"><div><label>Montant ${U.C(req.account).tax} (€)</label><input name="quote_amount" inputmode="decimal"></div><div><label>N° de devis</label><input name="quote_ref"></div></div>
-<h2>Ancien client à recontacter pour l'entretien ?</h2><p class="small muted">Indiquez la date de votre dernier passage : la fiche est classée « Chantier terminé » (sans demande d'avis) et le rappel d'entretien part ${E.settingsOf(req.account).entretien.months} mois après cette date.</p>
-<div class="row"><div><label>Dernier passage le</label><input name="last_service" type="date" max="${new Date().toISOString().slice(0, 10)}"></div><div></div></div>
-<label class="chk"><input type="checkbox" name="consent" value="1" checked> Le client a accepté d'être recontacté (SMS / e-mail) au sujet de ce devis.</label>
-<p><button class="btn">Enregistrer</button></p></form></div>`, 'demandes'));
-  });
+  // values : saisie à garder après une erreur. known : client existant, pour un nouveau projet.
+  function newLeadPage(req, { values: b = {}, known = null, error = '' } = {}) {
+    const a = req.account, ent = E.settingsOf(a).entretien;
+    if (error) req.query = { err: error };
+    const src = known ? { first_name: known.first_name, last_name: known.last_name, phone: U.displayPhone(known.phone), email: known.email, address: known.address, postal_code: known.postal_code, city: known.city, ...b } : b;
+    const v = (k) => U.esc(src[k] || '');
+    const works = TR.workTypes(a).map(([w]) => w);
+    const f = (k, label, attrs = '') => `<div><label for="n_${k}">${label}</label><input id="n_${k}" name="${k}" value="${v(k)}" ${attrs}></div>`;
+    return appLayout(req, 'Nouvelle demande', `${known ? `<a class="back" href="/app/demandes/${known.id}">${icon('left')}${fullName(known)}</a><h1>Nouveau projet pour ${fullName(known)}</h1>` : `<h1>Ajouter un client / un devis</h1><p class="small muted">Plusieurs anciens clients à ajouter ? <a href="/app/importer">Importez-les d'un coup</a> depuis Gmail, Outlook, votre téléphone ou un fichier Excel.</p>`}<div class="card" style="max-width:720px"><form method="post" action="/app/demandes">${known ? `<input type="hidden" name="client" value="${known.id}">` : ''}
+<div class="row">${f('first_name', 'Prénom')}${f('last_name', 'Nom')}</div>
+<div class="row">${f('phone', 'Mobile', `type="tel" placeholder="${U.C(a).mobileExample}"`)}${f('email', 'E-mail', 'type="email"')}</div>
+<div class="row">${f('address', 'Rue et numéro')}${f('postal_code', 'Code postal', 'inputmode="numeric"')}${f('city', 'Commune')}</div>
+<label for="n_work_type">Projet</label><input id="n_work_type" name="work_type" value="${v('work_type')}" list="n_works" placeholder="Choisissez ou écrivez, ex. ${U.esc(works[0])}" maxlength="120" autocomplete="off"><datalist id="n_works">${works.map((w) => `<option>${U.esc(w)}</option>`).join('')}</datalist>
+<label for="n_message">Notes</label><textarea id="n_message" name="message">${v('message')}</textarea>
+<h2>Le devis est déjà envoyé ?</h2><p class="small muted">Indiquez son montant : les relances démarrent. Pour joindre le PDF ou donner la date d'envoi, <a href="/app/devis-externe">utilisez plutôt cette page</a>.</p>
+<div class="row">${f('quote_amount', `Montant ${U.C(a).tax} (€)`, 'inputmode="decimal"')}${f('quote_ref', 'N° de devis')}</div>
+${ent.enabled ? `<details${b.last_service ? ' open' : ''}><summary class="small"><b>Ancien client à recontacter pour son entretien ?</b></summary><p class="small muted">Donnez la date de votre dernier passage : le rappel part ${ent.months} mois après. Aucune demande d'avis n'est envoyée.</p>
+<div class="row">${f('last_service', 'Dernier passage le', `type="date" max="${new Date().toISOString().slice(0, 10)}"`)}<div></div></div></details>` : ''}
+<label class="chk"><input type="checkbox" name="consent" value="1" ${error && !b.consent ? '' : 'checked'}> Le client a accepté d'être recontacté (SMS / e-mail) au sujet de ce devis.</label>
+<p><button class="btn">Enregistrer</button></p></form></div>`, 'demandes');
+  }
+  const ownLead = (req, id) => (/^\d+$/.test(String(id || '')) ? db.prepare('SELECT * FROM leads WHERE id=? AND account_id=?').get(Number(id), req.account.id) || null : null);
+  r.get('/demandes/nouvelle', (req, res) => res.send(newLeadPage(req, { known: ownLead(req, req.query.client) })));
   r.post('/demandes', (req, res) => {
-    const a = req.account, b = req.body;
-    if (!b.phone && !b.email && !b.last_name && !b.first_name) return res.redirect('/app/demandes/nouvelle?err=' + encodeURIComponent('Indiquez au moins un nom, un téléphone ou un e-mail.'));
-    const l = E.createLead(db, a, { ...b, consent: b.consent ? 1 : 0 }, { source: 'manuel', notify: false, confirm: false });
+    const a = req.account, b = req.body, known = ownLead(req, b.client);
+    const phoneErr = U.phoneIssue(b.phone, a.country);
+    const error = !b.phone && !b.email && !b.last_name && !b.first_name ? 'Indiquez au moins un nom, un téléphone ou un e-mail.' : phoneErr || U.emailIssue(b.email);
+    if (error) return res.status(400).send(newLeadPage(req, { values: b, known, error }));
+    const l = E.createLead(db, a, { ...b, consent: b.consent ? 1 : 0 }, { source: 'manuel', notify: false, confirm: false, clientId: known ? C.idOf(known) : null });
+    // Client déjà connu (même mobile ou même e-mail) : son nouveau projet est rangé avec les autres.
+    const again = C.others(db, l).length ? ' Ce client était déjà dans Ouvrago : ses projets sont réunis.' : '';
     const amount = U.parseNumber(b.quote_amount);
     const last = /^\d{4}-\d{2}-\d{2}$/.test(b.last_service || '') ? new Date(`${b.last_service}T10:00:00Z`) : null;
     if (last && !(amount > 0)) {
       E.updateLead(db, l.id, { status: 'termine', completed_at: U.iso(last), decided_at: U.iso(last) });
-      const n = E.scheduleMaintenance(db, a, E.getLead(db, l.id), last);
+      const n = E.scheduleMaintenance(db, a, E.getLead(db, l.id), last, null, { force: true });
       E.logEvent(db, a.id, l.id, 'statut', `Ancien client ajouté (dernier passage le ${U.frDate(U.iso(last), false)})${n ? ' · rappel d\'entretien programmé' : ''}`);
       return back(res, `/app/demandes/${l.id}`, n ? "Client enregistré, le rappel d'entretien est programmé." : "Client enregistré (rappel d'entretien désactivé ou pas de coordonnées).");
     }
     if (amount > 0) E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: amount, quote_ref: b.quote_ref || null });
-    back(res, `/app/demandes/${l.id}`, amount > 0 ? 'Devis enregistré, les relances automatiques sont programmées.' : 'Demande enregistrée.');
+    back(res, `/app/demandes/${l.id}`, amount > 0 ? 'Devis enregistré, les relances automatiques sont programmées.' : `Demande enregistrée.${again}`);
   });
 
   // ---------- Fiche demande ----------
@@ -221,6 +236,7 @@ ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p>
 <label>Demande du client</label><textarea name="message">${U.esc(l.message || '')}</textarea>
 <label>Notes internes</label><textarea name="notes">${U.esc(l.notes || '')}</textarea>
 <p class="row" style="margin-top:12px"><button class="btn sec" style="flex:0 0 auto">Enregistrer</button></p></form></details></div>
+${CL.card(db, l)}
 <div class="card" style="margin-top:14px"><h3>${icon('send')}Messages automatiques</h3>${msgs.length ? `<table style="border:0">${msgs.map((m) => `<tr><td><b>${U.esc(KINDS[m.kind] || m.kind)}</b> <span class="pill">${m.channel === 'sms' ? 'SMS' : 'e-mail'}</span><div class="small muted msgb">${U.esc(m.body.slice(0, 400))}</div>${msgNote(m)}</td>
 <td class="small" style="white-space:nowrap">${mbadge(m.status)}<div class="muted" style="margin-top:3px">${when(m.sent_at || m.scheduled_at)}</div>${m.status === 'en_attente' ? `<form method="post" action="/app/messages/${m.id}/annuler"><button class="btn sm sec" style="margin-top:4px">Annuler</button></form>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun message.</p>'}</div>
 <div class="card" style="margin-top:14px"><h3>${icon('clock')}Historique</h3><ul class="timeline">${evs.map((e) => `<li>${U.esc(e.detail || e.type)}<div class="small muted">${when(e.created_at)}</div></li>`).join('')}</ul></div>
@@ -488,7 +504,7 @@ out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifie
 ${ok && list.length ? `<form method="post" action="/app/avis-anciens-clients"><div class="row"><div style="flex:0 0 220px"><label>Envois par jour</label><input name="per_day" type="number" min="1" max="50" value="10"></div><div></div></div>
 <label class="chk"><input type="checkbox" name="confirm" value="1" required> Ces personnes sont mes clients (travaux réalisés) et je leur demande un avis, sans contrepartie.</label>
 <p><button class="btn">Demander un avis à ces ${list.length} clients</button></p><p class="small muted">Étalé sur environ ${Math.ceil(list.length / 10)} jour${list.length > 10 ? 's' : ''} avec 10 par jour, aux heures d'envoi de vos réglages. Un rappel part quelques jours plus tard à ceux qui n'ont pas cliqué. Vous pouvez annuler chaque envoi dans « Messages ».</p></form>`
-    : !ok ? `<p class="small">${a.google_review_url ? '<a href="/app/reglages#avis">Activez les demandes d\'avis</a> dans Réglages.' : '<a href="/app/reglages#avis">Ajoutez votre lien d\'avis Google</a> dans Réglages.'}</p>` : ''}</div>`, 'avis_anciens'));
+    : !ok ? `<p class="small">${a.google_review_url ? '<a href="/app/reglages/messages">Activez les demandes d\'avis</a> dans Réglages.' : '<a href="/app/reglages#avis">Ajoutez votre lien d\'avis Google</a> dans Réglages.'}</p>` : ''}</div>`, 'avis_anciens'));
   });
   r.post('/avis-anciens-clients', (req, res) => {
     if (!req.body.confirm) return res.redirect('/app/avis-anciens-clients?err=' + encodeURIComponent('Cochez la case de confirmation.'));
@@ -665,7 +681,9 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
     const issues = [U.phoneIssue(b.phone, req.account.country), U.emailIssue(b.email)];
     if (b.phone !== undefined && !issues[0]) fields.phone = U.normalizePhone(b.phone, req.account.country);
     if (b.email !== undefined && !issues[1]) fields.email = String(b.email).trim().toLowerCase();
+    C.updateContact(db, l, fields); // les autres projets et les messages prévus suivent
     E.updateLead(db, l.id, fields);
+    C.link(db, E.getLead(db, l.id));
     E.contactChanged(db, req.account, l);
     const bad = issues.filter(Boolean);
     told(res, `/app/demandes/${l.id}`, bad.length ? { ok: false, text: `${bad.join(' ')} L'ancienne valeur est gardée, le reste de la fiche est enregistré.` } : { ok: true, text: 'Fiche enregistrée.' });
@@ -721,23 +739,27 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
 
   // ---------- Intégration : formulaire, site, appels manqués ----------
   r.get('/integration', (req, res) => {
-    const a = req.account, B = E.BASE();
-    res.send(appLayout(req, 'Intégration', `<h1>Formulaire, site & appels manqués</h1>
+    const a = req.account, B = E.BASE(), tech = a.is_admin || req.adminId;
+    const copy = (url, id) => `<div class="copy"><input id="${id}" readonly value="${U.esc(url)}" aria-label="Lien à copier"><button type="button" class="btn sm sec" data-copy="${id}">Copier</button></div>`;
+    const h = E.missedCallHealth(db, a), ls = h.lastSms;
+    res.send(appLayout(req, 'Formulaire, site & appels', `${pageHead('Formulaire, site & appels', 'Vos liens à partager, et la réponse automatique quand vous ratez un appel.')}
 <div class="grid g2">
-<div class="card"><h3>1. Formulaire de devis</h3><p>Lien direct (à mettre sur Facebook, Google Business, cartes de visite…) :</p><pre class="code">${B}/f/${a.slug}</pre><p class="small">En néerlandais : <code>${B}/f/${a.slug}?lang=nl</code>. Le formulaire s'affiche aussi tout seul en néerlandais si le téléphone du client est réglé en néerlandais.</p><a class="btn sm sec" target="_blank" href="/f/${a.slug}">Voir le formulaire</a>
-<p>Pour l'intégrer à un site existant (WordPress, Wix…), copiez ce code :</p><pre class="code">${U.esc(`<iframe src="${B}/f/${a.slug}?embed=1" style="width:100%;min-height:980px;border:0" title="Demande de devis"></iframe>`)}</pre></div>
-<div class="card"><h3>2. Mini-site vitrine</h3><p>Site prêt à l'emploi avec le formulaire intégré :</p><pre class="code">${B}/s/${a.slug}</pre><a class="btn sm sec" target="_blank" href="/s/${a.slug}">Voir le site</a>
-<p class="small muted">Textes, prestations, couleur et zone d'intervention se modifient dans Réglages. Pour un nom de domaine à lui (ex. dupont-chauffage.fr), faites une redirection vers ce lien.</p></div>
-<div class="card" id="appels"><h3>3. SMS automatique après un appel manqué</h3>
-${(() => { const h = E.missedCallHealth(db, a); const ls = h.lastSms; return `<p><span class="health ${h.level}">${{ ok: 'Opérationnel', warn: 'À vérifier', err: 'Problème', off: 'Désactivé' }[h.level]}</span> <span class="small">${U.esc(h.text)}</span></p>
-<p class="small muted">Dernier appel manqué reçu : ${h.lastCall ? when(h.lastCall) : 'aucun'}${ls ? ` · dernier SMS : ${mbadge(ls.status)} ${when(ls.sent_at || ls.scheduled_at)}${ls.status === 'echec' && ls.error ? ` (${U.esc(ls.error.slice(0, 80))})` : ''}` : ''}. Si un SMS ne part pas, Ouvrago réessaie 2 fois puis vous prévient tout de suite pour que vous rappeliez le client.</p>`; })()}
-<p><b>Option A (Twilio, la plus simple côté artisan) :</b> achetez un numéro Twilio, réglez son « A call comes in » sur ce webhook (POST), puis l'artisan active le renvoi d'appel « si non-réponse » vers ce numéro (code **61*numéro# sur son mobile).</p><pre class="code">${B}/webhooks/twilio/voix/${a.webhook_token}</pre>
-<p><b>Option B (standard téléphonique, Make, Zapier, appli d'appels) :</b> appelez cette adresse avec le numéro de l'appelant :</p><pre class="code">${B}/webhooks/appel-manque/${a.webhook_token}?from=${U.C(a).mobileExample.replace(/ /g, '')}</pre>
-<p>Page de prise de RDV envoyée par SMS : <a href="/rdv/${a.slug}" target="_blank">${B}/rdv/${a.slug}</a>${a.booking_url ? ' (redirige vers votre agenda en ligne)' : ''}</p>
-<form method="post" action="/app/integration/test-appel" class="row"><input name="from" placeholder="Numéro mobile de test, ex. ${U.C(a).mobileExample}"><div style="flex:0 0 auto"><button class="btn sm">Simuler un appel manqué</button></div></form></div>
-${require('../inbound').enabled() ? `<div class="card"><h3>5. Devis envoyés par e-mail</h3><p>Mettez cette adresse en copie cachée de vos devis, ou transférez-les-lui : Ouvrago les relance sans ressaisie.</p><pre class="code">${U.esc(require('../inbound').addressOf(db, a))}</pre></div>` : ''}
-${a.is_admin ? `<div class="card"><h3>4. Réponse STOP aux SMS</h3><p>Dans Brevo (ou Twilio), configurez l'URL des SMS entrants sur :</p><pre class="code">${B}/webhooks/sms-entrant${process.env.INBOUND_KEY ? '?key=' + U.esc(process.env.INBOUND_KEY) : ''}</pre><p class="small muted">Un client qui répond STOP ne reçoit plus aucun SMS, chez aucun de vos artisans.</p></div>` : ''}
-</div>`, 'integration'));
+<div class="card"><h3>Votre mini-site</h3><p class="small">Votre page, avec le formulaire dedans. À mettre sur votre fiche Google, Facebook, votre camionnette et vos cartes de visite.</p>${copy(`${B}/s/${a.slug}`, 'l-site')}
+<p class="row"><a class="btn sm sec" style="flex:0 0 auto" target="_blank" rel="noopener" href="/s/${a.slug}">Voir</a> <a class="btn sm sec" style="flex:0 0 auto" href="/app/reglages/site">Modifier</a></p></div>
+<div class="card"><h3>Votre formulaire de devis</h3><p class="small">Le lien à envoyer à un client qui demande un prix. Il s'affiche en néerlandais si le téléphone du client est en néerlandais.</p>${copy(`${B}/f/${a.slug}`, 'l-form')}
+<p><a class="btn sm sec" target="_blank" rel="noopener" href="/f/${a.slug}">Voir</a></p>
+<details><summary class="small">Vous avez déjà un site ?</summary><p class="small">Envoyez ce code à la personne qui s'occupe de votre site : le formulaire s'affichera dans une de vos pages.</p><pre class="code">${U.esc(`<iframe src="${B}/f/${a.slug}?embed=1" style="width:100%;min-height:980px;border:0" title="Demande de devis"></iframe>`)}</pre></details></div>
+<div class="card"><h3>Prise de rendez-vous</h3><p class="small">Le client choisit lui-même un créneau de visite.${a.booking_url ? ' Ce lien ouvre votre propre agenda en ligne.' : ''}</p>${copy(`${B}/rdv/${a.slug}`, 'l-rdv')}
+<p class="row"><a class="btn sm sec" style="flex:0 0 auto" target="_blank" rel="noopener" href="/rdv/${a.slug}">Voir</a> <a class="btn sm sec" style="flex:0 0 auto" href="/app/reglages/site#visites">Choisir mes jours</a></p></div>
+<div class="card" id="appels"><h3>SMS après un appel manqué</h3><p><span class="health ${h.level}">${{ ok: 'Opérationnel', warn: 'À vérifier', err: 'Problème', off: 'Désactivé' }[h.level]}</span> <span class="small">${U.esc(h.text)}</span></p>
+<p class="small muted">Dernier appel manqué : ${h.lastCall ? when(h.lastCall) : 'aucun'}${ls ? ` · dernier SMS : ${mbadge(ls.status)} ${when(ls.sent_at || ls.scheduled_at)}` : ''}. Si un SMS ne part pas, vous êtes prévenu tout de suite.</p>
+<form method="post" action="/app/integration/test-appel"><label for="t-from">Essayez avec votre propre numéro de GSM</label><div class="copy"><input id="t-from" name="from" type="tel" placeholder="${U.C(a).mobileExample}" required><button class="btn sm">Simuler un appel</button></div></form></div>
+${require('../inbound').enabled() ? `<div class="card"><h3>Devis envoyés depuis votre boîte mail</h3><p class="small">Mettez cette adresse en copie cachée de vos devis, ou transférez-les-lui : Ouvrago les relance sans rien retaper.</p>${copy(require('../inbound').addressOf(db, a), 'l-mail')}</div>` : ''}
+</div>
+${tech ? `<h2 style="margin-top:22px">Branchements techniques <span class="small muted">(visible par l'administration seulement)</span></h2><div class="grid g2">
+<div class="card"><h3>Appels manqués</h3><p class="small"><b>Numéro Twilio</b> : réglez « A call comes in » sur cette adresse (POST), puis renvoi d'appel « si non-réponse » du mobile de l'artisan vers ce numéro (<code>**61*numéro#</code>).</p><pre class="code">${B}/webhooks/twilio/voix/${a.webhook_token}</pre>
+<p class="small"><b>Standard, Make, Zapier</b> : appelez cette adresse avec le numéro de l'appelant.</p><pre class="code">${B}/webhooks/appel-manque/${a.webhook_token}?from=${U.C(a).mobileExample.replace(/ /g, '')}</pre>${ls && ls.status === 'echec' && ls.error ? `<p class="small muted">Dernière erreur : ${U.esc(ls.error.slice(0, 80))}</p>` : ''}</div>
+<div class="card"><h3>Réponse STOP aux SMS</h3><p class="small">Dans Brevo (ou Twilio), adresse des SMS entrants :</p><pre class="code">${B}/webhooks/sms-entrant${process.env.INBOUND_KEY ? '?key=' + U.esc(process.env.INBOUND_KEY) : ''}</pre></div></div>` : ''}`, 'integration'));
   });
   r.post('/integration/test-appel', async (req, res) => {
     const out = E.missedCall(db, req.account, req.body.from);
@@ -771,181 +793,6 @@ ${a.is_admin ? `<div class="card"><h3>4. Réponse STOP aux SMS</h3><p>Dans Brevo
   r.post('/push/abonner', (req, res) => res.json({ ok: push.subscribe(db, req.account.id, req.body) }));
   r.post('/push/desabonner', (req, res) => { push.unsubscribe(db, req.account.id, req.body && req.body.endpoint); res.json({ ok: true }); });
   r.post('/push/test', async (req, res) => res.json({ ok: true, sent: await push.notify(db, req.account, { title: `${APP_NAME()} : notifications activées`, body: 'Tout fonctionne. Vous serez prévenu ici à chaque nouvelle demande.', tag: 'test', url: '/app' }) }));
-
-  // ---------- Abonnement (Stripe) ----------
-  r.get('/abonnement', (req, res) => {
-    const a = req.account, B = require('../billing'), p = B.PLANS[a.plan] || B.PLANS.complet;
-    const st = { actif: '✅ Actif', impaye: '⚠ Dernier paiement refusé : mettez à jour votre carte', resilie: 'Résilié', manuel: '✅ Actif' }[a.billing_status] || a.billing_status;
-    const pr = B.prices(a);
-    // Compte activé à la main (avant le branchement de Stripe) : l'artisan peut passer au paiement par carte.
-    const canStart = B.enabled() && !a.stripe_subscription_id && !a.is_demo;
-    res.send(appLayout(req, 'Abonnement', `<h1>Abonnement</h1><div class="card" style="max-width:560px"><p>Formule <b>${p.name}</b> · ${pr.monthly} €/mois</p><p>${U.esc(st)}</p>
-${canStart ? `<form method="post" action="/app/abonnement/activer"><button class="btn">Activer le paiement mensuel</button></form><p class="small muted">${B.trialDays(a) ? `${B.trialDays(a)} jours offerts, puis ` : ''}${pr.monthly} €/mois${pr.setup ? ` + ${pr.setup} € de mise en place (une fois)` : ''}. Paiement sécurisé par Stripe, résiliable chaque mois.</p>`
-    : a.stripe_customer_id && B.enabled() ? '<form method="post" action="/app/abonnement/portail"><button class="btn">Gérer ma carte, mes factures ou résilier</button></form>' : '<p class="muted small">Contactez-nous pour toute question sur votre abonnement.</p>'}</div>`, 'abonnement'));
-  });
-  r.post('/abonnement/activer', async (req, res, next) => {
-    try {
-      const B = require('../billing');
-      if (!B.enabled() || req.account.stripe_subscription_id || req.account.is_demo || req.adminId) return res.redirect('/app/abonnement');
-      res.redirect(303, await B.checkoutUrl(db, req.account));
-    } catch (e) { next(e); }
-  });
-  r.post('/abonnement/portail', async (req, res, next) => {
-    try {
-      const B = require('../billing');
-      if (!req.account.stripe_customer_id || !B.enabled()) return res.redirect('/app/abonnement');
-      res.redirect(303, await B.portalUrl(req.account));
-    } catch (e) { next(e); }
-  });
-
-  // ---------- Réglages ----------
-  r.get('/reglages', (req, res) => {
-    const a = req.account, s = E.settingsOf(a);
-    const v = (k) => U.esc(a[k] || '');
-    const chk = (name, on, label) => `<label class="chk"><input type="checkbox" name="${name}" value="1" ${on ? 'checked' : ''}> ${label}</label>`;
-    const T = DEFAULT_SETTINGS.templates;
-    const tpl = (k, label) => `<label>${label}</label>${k.endsWith('_subject') ? `<input name="tpl_${k}" value="${U.esc(s.templates[k])}">` : `<textarea name="tpl_${k}" rows="${k.endsWith('_sms') ? 3 : 6}">${U.esc(s.templates[k])}</textarea>`}`;
-    res.send(appLayout(req, 'Réglages', `<h1>Réglages</h1><form method="post" action="/app/reglages">
-<div class="grid g2"><div class="card"><h3>Entreprise</h3>
-<div class="row"><div><label>Nom de l'entreprise</label><input name="company_name" value="${v('company_name')}" required></div><div><label>Votre nom (signature)</label><input name="owner_name" value="${v('owner_name')}"></div></div>
-<div class="row"><div><label>Téléphone (mobile pour les alertes SMS)</label><input name="phone" value="${U.esc(U.displayPhone(a.phone))}"></div><div><label>E-mail (reçoit les alertes)</label><input name="email" type="email" value="${v('email')}" required></div></div>
-<label>Métier principal</label><select name="trade">${TR.tradeOptions(a.trade)}</select>
-<details ${TR.extraKeys(a).length ? 'open' : ''} style="margin:8px 0"><summary class="small">Vous faites aussi d'autres métiers ? (jusqu'à ${TR.MAX_EXTRA})</summary><input type="hidden" name="trades_extra_sent" value="1">
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;margin-top:6px">${Object.entries(TR.TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<label class="chk small" style="margin:0"><input type="checkbox" name="trades_extra" value="${k}" ${TR.extraKeys(a).includes(k) ? 'checked' : ''}> ${U.esc(t.label)}</label>`).join('')}</div>
-<p class="small muted">Leurs prestations s'ajoutent au formulaire et au mini-site.</p></details>
-<p class="small muted">Le métier choisit les types de travaux du formulaire, les textes du mini-site et le délai du rappel d'entretien.</p>
-<label>Choix proposés au client dans le formulaire (un par ligne, facultatif)</label><textarea name="work_types" rows="4" placeholder="${U.esc(TR.allTrades(a).flatMap((t) => t.work).map(([w]) => w).join('\n'))}">${U.esc(s.work_types || '')}</textarea>
-<p class="small muted">Laissez vide pour garder ceux de vos métiers (liste en gris). Remplissez seulement pour utiliser vos propres mots.</p>
-${CH.enabled(a) ? `<label>N° d'agrément technicien (imprimé sur les attestations d'entretien)</label><input name="agrement" value="${v('agrement')}">` : ''}
-<div class="row"><div><label>Nom d'expéditeur SMS (11 caractères, sans espace)</label><input name="sms_sender" maxlength="11" value="${v('sms_sender')}"></div><div><label>Couleur</label><input name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
-<span id="avis"></span><label>Lien pour laisser un avis Google</label><input name="google_review_url" type="url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review">
-<p class="small muted">Pour le trouver : cherchez le nom de votre entreprise sur Google (connecté à votre compte), cliquez sur « Demander des avis » puis copiez le lien. Il ressemble à https://g.page/r/…/review.${a.google_review_url ? ` <a href="${v('google_review_url')}" target="_blank" rel="noopener">Tester mon lien</a>` : ''}</p>
-<label>Agenda en ligne (facultatif : Calendly, Google Agenda…)</label><input name="booking_url" value="${v('booking_url')}" placeholder="Laisser vide pour utiliser la page de RDV intégrée">
-</div><div class="card"><h3>Mini-site</h3>
-<label>Adresse de votre mini-site et de votre formulaire</label><div class="row" style="align-items:center;gap:6px"><span class="small muted" style="flex:0 0 auto">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/</span><div><input name="slug" value="${U.esc(a.slug)}" maxlength="40" pattern="[a-z0-9-]{3,40}" data-slugcheck autocomplete="off" ${a.is_demo ? 'disabled' : ''}></div></div>
-<p class="small muted" id="slug-msg">Lettres minuscules, chiffres et tirets. <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">Voir mon mini-site</a>. Si vous la changez, l'ancienne adresse ne marchera plus.</p>
-<div class="row"><div><label>Ville principale</label><input name="city" value="${v('city')}"></div><div><label>${U.C(a).bizLabel}</label><input name="siret" value="${v('siret')}"></div></div>
-<label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${U.countryOf(a) === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select>
-<label>Adresse</label><input name="address" value="${v('address')}"><label>Zone d'intervention</label><input name="zone" value="${v('zone')}" placeholder="Bruxelles et les 19 communes">
-<label>Présentation</label><textarea name="about">${v('about')}</textarea><label>Prestations (une par ligne)</label><textarea name="services">${v('services')}</textarea></div></div>
-<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Automatisations</h3>
-${chk('rel_enabled', s.relances.enabled, '<b>Relances de devis</b>')}
-<div class="row"><div><label>Relance 1 (jours)</label><input name="rel_d1" type="number" min="1" value="${s.relances.days[0] ?? 2}"></div><div><label>Relance 2</label><input name="rel_d2" type="number" min="1" value="${s.relances.days[1] ?? 7}"></div><div><label>Relance 3</label><input name="rel_d3" type="number" min="1" value="${s.relances.days[2] ?? 14}"></div></div>
-<div class="row">${chk('rel_sms', s.relances.sms, 'par SMS')}${chk('rel_email', s.relances.email, 'par e-mail')}</div>
-${chk('rel_appel', s.relances.appel !== false, "<b>Relance en deux temps</b> : me proposer d'appeler le client s'il n'a pas répondu")}
-<div class="row"><div><label>Proposer l'appel après (jours sans réponse)</label><input name="rel_appel_j" type="number" min="1" max="30" value="${s.relances.appel_jours || 4}"></div><div></div></div>
-<p class="small muted">Le devis apparaît alors dans « À appeler aujourd'hui » (tableau de bord et alerte du matin). Il y apparaît aussi tout de suite si le client demande à être rappelé ou ouvre le devis plusieurs fois.</p><hr>
-${chk('avis_enabled', s.avis.enabled, "<b>Demandes d'avis Google</b> après « Chantier terminé »")}
-<div class="row"><div><label>Envoyer après (heures)</label><input name="avis_delay" type="number" min="0" value="${s.avis.delay_hours}"></div><div><label>Rappel après (jours, 0 = aucun)</label><input name="avis_rem" type="number" min="0" value="${s.avis.reminder_days}"></div></div>
-<div class="row">${chk('avis_email', s.avis.email, 'par e-mail')}${chk('avis_sms', s.avis.sms, 'par SMS aussi')}</div>
-<p class="small muted"><b>Conforme aux règles de Google :</b> la même demande part à tous vos clients, sans filtre (« si vous êtes satisfait ») ni contrepartie, pour ne faire courir aucun risque à votre fiche. <a href="/app/avis-anciens-clients">Demander un avis à vos anciens clients</a>.</p>
-<p class="small muted">Une seule demande par client et par an. Si un SMS ne peut pas partir, la demande part par e-mail. Le rappel part par e-mail quand le client en a un.${a.google_review_url && a.email ? ' <button class="btn sm sec" type="submit" form="avis-test" style="margin-left:4px">M\'envoyer un exemple</button>' : ''}</p><hr>
-${chk('ent_enabled', s.entretien.enabled, "<b>Rappel d'entretien</b> après « Chantier terminé », puis chaque année")}
-<div class="row"><div><label>Envoyer après (mois)</label><input name="ent_months" type="number" min="1" max="60" value="${s.entretien.months}"></div><div></div></div>
-<div class="row">${chk('ent_sms', s.entretien.sms, 'par SMS')}${chk('ent_email', s.entretien.email, 'par e-mail')}</div><hr>
-<span id="visites"></span>${chk('vis_enabled', s.visites.enabled, '<b>Réservation de visite</b> : le client choisit un créneau libre dans le formulaire')}
-<label>Jours de visite</label><div class="row">${['lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].map((d) => chk(`vis_day_${d}`, s.visites.days.includes(d), V.DAY_LABELS[d])).join('')}</div>
-<div class="row"><div><label>Créneaux</label><input name="vis_slots" value="${U.esc(s.visites.slots)}" placeholder="8h-10h, 10h-12h, 13h-15h, 15h-17h"></div><div style="flex:0 0 140px"><label>Visites par créneau</label><input name="vis_per" type="number" min="1" max="5" value="${s.visites.per_slot}"></div></div>
-<div class="row"><div><label>Délai minimum (heures)</label><input name="vis_min" type="number" min="0" max="168" value="${s.visites.min_hours}"></div><div><label>Réservable sur (jours)</label><input name="vis_horizon" type="number" min="1" max="60" value="${s.visites.horizon_days}"></div></div>
-<div class="row"><div><label>Congés : fermé du</label><input name="vis_cf" type="date" value="${U.esc(s.visites.closed_from)}"></div><div><label>au</label><input name="vis_ct" type="date" value="${U.esc(s.visites.closed_to)}"></div></div><hr>
-${chk('appel_enabled', s.appel.enabled, '<b>SMS automatique après un appel manqué</b>')}
-${chk('conf_enabled', s.confirmation.enabled, '<b>Accusé de réception</b> au client après une demande')}<hr>
-<h3>Alertes pour vous</h3><div class="row">${chk('notif_email', s.notif.email, 'par e-mail')}${chk('notif_sms', s.notif.sms, 'par SMS')}</div>${chk('rapport', s.rapport.enabled, 'Bilan mensuel par e-mail')}
-<div class="row"><div><label>Envois clients à partir de (h)</label><input name="win_start" type="number" min="8" max="20" value="${s.window.start}"></div><div><label>jusqu'à (h)</label><input name="win_end" type="number" min="9" max="20" value="${s.window.end}"></div></div>
-<label>Mention ajoutée aux SMS de relance et d'avis (laisser vide avec Brevo, qui ajoute « STOP au 3xxxx » automatiquement)</label><input name="sms_footer" value="${U.esc(s.sms_footer)}"></div>
-<div class="card"><h3>Textes des messages</h3><p class="small muted">Variables : {prenom} {nom} {entreprise} {artisan} {tel} {travaux} {ref} {montant} {lien} (réponse au devis) {lien_avis} {lien_rdv}</p>
-${Object.keys(T).filter((k) => k !== 'appel_vocal').map((k) => tpl(k, k.replace(/_/g, ' '))).join('')}${tpl('appel_vocal', 'message vocal (Twilio)')}
-<details style="margin-top:12px"><summary><b>🇧🇪 Textes en néerlandais</b> (clients qui remplissent le formulaire en NL)</summary>
-${Object.keys(DEFAULT_SETTINGS.templates_nl).map((k) => `<label>${k.replace(/_/g, ' ')} (NL)</label>${k.endsWith('_subject') ? `<input name="tplnl_${k}" value="${U.esc(s.templates_nl[k])}">` : `<textarea name="tplnl_${k}" rows="${k.endsWith('_sms') ? 3 : 6}">${U.esc(s.templates_nl[k])}</textarea>`}`).join('')}</details></div></div>
-<p><button class="btn">Enregistrer les réglages</button></p></form>
-<form id="avis-test" method="post" action="/app/reglages/avis-test"></form>
-<div class="card" style="max-width:480px;margin-top:14px"><h3>Mot de passe</h3><form method="post" action="/app/mot-de-passe"><label>Mot de passe actuel</label><input type="password" name="current" required autocomplete="current-password"><label>Nouveau mot de passe (10 caractères minimum)</label><input type="password" name="password" minlength="10" required autocomplete="new-password"><p class="small muted">Vos autres appareils seront déconnectés.</p><p><button class="btn sec">Changer</button></p></form></div>`, 'reglages'));
-  });
-  r.post('/reglages', (req, res) => {
-    const a = req.account, b = req.body, s = E.settingsOf(a);
-    const n = (x, d) => (Number.isFinite(+x) && x !== '' ? +x : d);
-    s.relances = { enabled: !!b.rel_enabled, days: [n(b.rel_d1, 2), n(b.rel_d2, 7), n(b.rel_d3, 14)].filter((d) => d > 0), sms: !!b.rel_sms, email: !!b.rel_email,
-      appel: b.rel_appel_j === undefined ? s.relances.appel !== false : !!b.rel_appel, appel_jours: Math.min(30, Math.max(1, n(b.rel_appel_j, s.relances.appel_jours || 4))) };
-    // Demande d'avis : Google interdit de ne viser que les clients satisfaits ou d'offrir une contrepartie.
-    for (const [k, label] of [['tpl_avis_sms', 'SMS'], ['tpl_avis_email', 'e-mail'], ['tpl_avis_relance_sms', 'rappel SMS'], ['tplnl_avis_sms', 'SMS NL'], ['tplnl_avis_email', 'e-mail NL'], ['tplnl_avis_relance_sms', 'rappel SMS NL']]) {
-      const why = b[k] !== undefined && reviewTextIssue(b[k]);
-      if (why) return res.redirect('/app/reglages?err=' + encodeURIComponent(`Texte de demande d'avis (${label}) refusé : ${why}. Google l'interdit et peut supprimer vos avis ou restreindre votre fiche. Demandez un avis à tous vos clients, sans condition ni contrepartie.`) + '#avis');
-    }
-    s.avis = { enabled: !!b.avis_enabled, delay_hours: n(b.avis_delay, 3), reminder_days: n(b.avis_rem, 4), sms: !!b.avis_sms, email: !!b.avis_email };
-    s.appel = { enabled: !!b.appel_enabled };
-    const ymd = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '');
-    const slots = V.parseSlots(b.vis_slots);
-    s.visites = { enabled: !!b.vis_enabled, days: ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].filter((d) => b[`vis_day_${d}`]), slots: slots.length ? V.slotsText(slots) : s.visites.slots,
-      per_slot: Math.min(5, Math.max(1, n(b.vis_per, 1))), min_hours: Math.min(168, Math.max(0, n(b.vis_min, 18))), horizon_days: Math.min(60, Math.max(1, n(b.vis_horizon, 14))), closed_from: ymd(b.vis_cf), closed_to: ymd(b.vis_ct) };
-    s.entretien = { enabled: !!b.ent_enabled, months: Math.min(60, Math.max(1, n(b.ent_months, 12))), sms: !!b.ent_sms, email: !!b.ent_email };
-    s.confirmation = { ...s.confirmation, enabled: !!b.conf_enabled };
-    s.notif = { email: !!b.notif_email, sms: !!b.notif_sms };
-    s.rapport = { enabled: !!b.rapport };
-    s.window = { start: Math.min(20, Math.max(8, n(b.win_start, 9))), end: Math.min(20, Math.max(9, n(b.win_end, 19))) };
-    s.sms_footer = String(b.sms_footer ?? s.sms_footer);
-    if (b.work_types !== undefined) s.work_types = String(b.work_types).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 30).map((x) => x.slice(0, 80)).join('\n');
-    for (const k of Object.keys(DEFAULT_SETTINGS.templates)) if (b[`tpl_${k}`] !== undefined) s.templates[k] = String(b[`tpl_${k}`]);
-    for (const k of Object.keys(DEFAULT_SETTINGS.templates_nl)) if (b[`tplnl_${k}`] !== undefined) s.templates_nl[k] = String(b[`tplnl_${k}`]);
-    const email = String(b.email || a.email).trim().toLowerCase();
-    let slug = a.slug;
-    if (b.slug !== undefined && !a.is_demo && String(b.slug).trim() !== a.slug) {
-      const chk = slugCheck(b.slug, a.id);
-      if (!chk.ok) return res.redirect('/app/reglages?err=' + encodeURIComponent(chk.msg));
-      slug = chk.slug;
-    }
-    const reviewUrl = (b.google_review_url || '').trim();
-    if (reviewUrl && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(reviewUrl)) return res.redirect('/app/reglages?err=' + encodeURIComponent("Le lien d'avis Google doit commencer par https:// (copiez-le depuis « Demander des avis » sur Google)."));
-    const bookingUrl = (b.booking_url || '').trim();
-    if (bookingUrl && !/^https:\/\/[^\s<>"']+\.[^\s<>"']+$/i.test(bookingUrl)) return res.redirect('/app/reglages?err=' + encodeURIComponent("Le lien de votre agenda en ligne doit commencer par https://"));
-    const country = U.COUNTRIES[b.country] ? b.country : U.countryOf(a);
-    if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Cet e-mail est déjà utilisé par un autre compte.'));
-    db.prepare(`UPDATE accounts SET company_name=?, owner_name=?, phone=?, email=?, sms_sender=?, primary_color=?, google_review_url=?, booking_url=?, city=?, siret=?, address=?, zone=?, about=?, services=?, settings=?, country=?, trade=?, agrement=? WHERE id=?`)
-      .run(b.company_name || a.company_name, b.owner_name || '', U.normalizePhone(b.phone, country), email, (b.sms_sender || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 11), /^#[0-9a-f]{6}$/i.test(b.primary_color) ? b.primary_color : a.primary_color,
-        reviewUrl, bookingUrl, b.city || '', b.siret || '', b.address || '', b.zone || '', b.about || '', b.services || '', JSON.stringify(s), country, TR.tradeKey(b.trade || a.trade), b.agrement !== undefined ? String(b.agrement).trim().slice(0, 40) : a.agrement || null, a.id);
-    if (b.trades_extra_sent) db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra(b.trades_extra, TR.tradeKey(b.trade || a.trade)), a.id);
-    if (slug !== a.slug) { db.prepare('UPDATE accounts SET slug=? WHERE id=?').run(slug, a.id); E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`); }
-    back(res, '/app/reglages', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
-  });
-  // Adresse du mini-site : libre ou déjà prise ? (vérifiée pendant la saisie dans Réglages)
-  const RESERVED = new Set(['admin', 'app', 'demo', 'api', 'www', 'ouvrago', 'inscription', 'connexion', 'aide', 'support', 'contact', 'test']);
-  function slugCheck(raw, accountId) {
-    const slug = U.slugify(raw);
-    if (slug.length < 3 || slug === 'artisan') return { ok: false, slug, msg: 'Adresse trop courte : 3 caractères minimum.' };
-    if (RESERVED.has(slug)) return { ok: false, slug, msg: `« ${slug} » est réservé, choisissez-en une autre.` };
-    if (db.prepare('SELECT 1 FROM accounts WHERE slug=? AND id<>?').get(slug, accountId)) return { ok: false, slug, msg: `« ${slug} » est déjà prise. Essayez par exemple ${slug}-bruxelles.` };
-    return { ok: true, slug, msg: `« ${slug} » est disponible.` };
-  }
-  r.get('/adresse-dispo', (req, res) => { const c = slugCheck(req.query.v, req.account.id); res.json(c.slug === req.account.slug ? { ok: true, slug: c.slug, msg: "C'est votre adresse actuelle." } : c); });
-  // Exemple de demande d'avis envoyé à l'artisan lui-même (pour voir ce que reçoit le client).
-  r.post('/reglages/avis-test', (req, res) => {
-    const a = req.account;
-    if (!a.google_review_url || !a.email) return res.redirect('/app/reglages?err=' + encodeURIComponent("Ajoutez d'abord votre lien d'avis Google et votre e-mail."));
-    const sample = { first_name: (a.owner_name || '').split(' ')[0], email: a.email, work_type: '', token: null };
-    const id = E.schedule(db, a, sample, 'avis', 'email', new Date(), { respectWindow: false });
-    if (id) E.processDue(db).catch(() => {});
-    back(res, '/app/reglages', id ? `Exemple envoyé à ${a.email} (le bouton mène à votre page d'avis Google).` : "Impossible d'envoyer l'exemple à cette adresse.");
-  });
-  r.post('/mot-de-passe', (req, res) => {
-    if (req.account.is_demo) return res.redirect('/app/reglages?err=' + encodeURIComponent('Pas de mot de passe sur un compte de démonstration.'));
-    if (!U.checkPassword(String(req.body.current || ''), req.account.password_hash)) return res.redirect('/app/reglages?err=' + encodeURIComponent('Mot de passe actuel incorrect.'));
-    const pw = String(req.body.password || '');
-    if (pw.length < 10) return res.redirect('/app/reglages?err=' + encodeURIComponent('Le nouveau mot de passe doit faire au moins 10 caractères.'));
-    if (pw.length > 200) return res.redirect('/app/reglages?err=' + encodeURIComponent('Mot de passe trop long (200 caractères maximum).'));
-    db.prepare('UPDATE accounts SET password_hash=? WHERE id=?').run(U.hashPassword(pw), req.account.id);
-    // Les autres appareils (et un éventuel intrus) sont déconnectés ; celui-ci reste connecté.
-    require('../auth').dropOtherSessions(db, req.account.id, req.sessionId);
-    back(res, '/app/reglages', 'Mot de passe modifié. Vos autres appareils ont été déconnectés.');
-  });
-
-  // ---------- Export CSV (portabilité RGPD) ----------
-  r.get('/export.csv', (req, res) => {
-    const rows = db.prepare('SELECT * FROM leads WHERE account_id=? ORDER BY created_at').all(req.account.id);
-    const cols = ['created_at', 'first_name', 'last_name', 'phone', 'email', 'address', 'postal_code', 'city', 'work_type', 'source', 'status', 'quote_ref', 'quote_amount', 'quote_sent_at', 'decided_at', 'completed_at', 'review_clicked_at', 'message', 'notes'];
-    const cell = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="clients.csv"');
-    res.send('﻿' + [cols.join(';'), ...rows.map((r) => cols.map((c) => cell(r[c])).join(';'))].join('\n'));
-  });
 
   return r;
 };

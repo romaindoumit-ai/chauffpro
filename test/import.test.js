@@ -150,7 +150,7 @@ test("parcours : envoi du fichier, colonnes, aperçu avec doublons, import sans 
   // Un client existe déjà (même GSM qu'une ligne du fichier, sans e-mail)
   await req('/app/demandes', { method: 'POST', form: { first_name: 'Sophie', last_name: 'Lambert', phone: '0475 12 34 56', work_type: 'Remplacement de chaudière' } });
   r = await req('/app');
-  assert.match(r.text, /Importez vos anciens clients/);
+  assert.match(r.text, /href="\/app\/importer"/);
   r = await req('/app/importer');
   assert.match(r.text, /contacts\.google\.com/);
 

@@ -54,9 +54,9 @@ function createApp(db) {
   });
   app.get('/', (req, res) => res.redirect(req.account ? (req.account.is_admin ? '/admin' : '/app') : '/connexion'));
 
-  const loginPage = (err = '') => publicLayout(`Connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>${U.esc(APP_NAME())}</h1><p class="muted">Espace artisan</p>
-${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus autocomplete="username"><label>Mot de passe</label><input name="password" type="password" required autocomplete="current-password"><label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px"><input type="checkbox" name="remember" value="1" checked style="width:auto;margin:0"> Rester connecté sur cet appareil</label><p><button class="btn" style="width:100%">Se connecter</button></p></form><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true, legal: true });
-  app.get('/connexion', (req, res) => res.send(loginPage()));
+  const loginPage = (err = '', ok = '') => publicLayout(`Connexion · ${APP_NAME()}`, `<div class="card" style="max-width:420px;margin:40px auto"><h1>${U.esc(APP_NAME())}</h1><p class="muted">Espace artisan</p>
+${ok ? `<div class="flash">${U.esc(ok)}</div>` : ''}${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" action="/connexion"><label>E-mail</label><input name="email" type="email" required autofocus autocomplete="username"><label>Mot de passe</label><input name="password" type="password" required autocomplete="current-password"><label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px"><input type="checkbox" name="remember" value="1" checked style="width:auto;margin:0"> Rester connecté sur cet appareil</label><p><button class="btn" style="width:100%">Se connecter</button></p></form><p style="text-align:center"><a href="/mot-de-passe-oublie">Mot de passe oublié ?</a></p><p class="small muted" style="text-align:center">Pas encore client ? <a href="/demo">Voir la démo</a> · <a href="/inscription">S'inscrire</a></p></div>`, { app: true, legal: true });
+  app.get('/connexion', (req, res) => res.send(loginPage('', req.query.ok === '1' ? 'Votre nouveau mot de passe est enregistré. Connectez-vous.' : '')));
   // Anti-devinette : 10 essais ratés par connexion internet et 8 par compte, puis 15 minutes d'attente.
   const byIp = S.limiter({ windowMs: 900000, max: 10 }), byEmail = S.limiter({ windowMs: 900000, max: 8 });
   const T = require('./totp');
@@ -77,8 +77,8 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     }
     byEmail.reset(email);
     if (!a.active && a.billing_status === 'en_attente_paiement' && require('./billing').enabled()) return require('./billing').checkoutUrl(db, a).then((u) => res.redirect(303, u)).catch(() => res.status(503).send(loginPage('Paiement indisponible pour le moment, réessayez dans un instant.')));
-    if (!a.active && a.billing_status === 'a_valider') return res.status(403).send(loginPage('Votre inscription est bien reçue : nous vous appelons très vite pour activer votre compte.'));
-    if (!a.active) return res.status(403).send(loginPage('Compte suspendu. Contactez votre prestataire.'));
+    if (!a.active && a.billing_status === 'a_valider') return res.status(403).send(loginPage('Votre inscription est bien reçue : nous vous appelons pour ouvrir votre compte. Vous recevrez un e-mail dès que c\'est fait.'));
+    if (!a.active) return res.status(403).send(loginPage('Compte suspendu. Écrivez-nous à contact@ouvrago.be ou appelez le 0478 75 36 18.'));
     const remember = req.body.remember === '1';
     if (a.is_admin && T.active(a)) {
       const id = U.token(24);
@@ -167,9 +167,10 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
-  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/app')(db));
+  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/app')(db));
   app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/systeme')(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
+  app.use('/', require('./routes/password')(db));
   app.use('/', require('./routes/signup')(db));
   app.use('/', require('./routes/chauffage').publicRoutes(db));
   app.use('/', require('./routes/public')(db));

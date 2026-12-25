@@ -5,6 +5,7 @@ const B = require('../billing');
 const { publicLayout, APP_NAME } = require('../views');
 const { createSession } = require('../auth');
 const TR = require('../trades');
+const M = require('../accountmail');
 
 const hits = require('../security').limiter({ windowMs: 3600000, max: 6 });
 const limited = (ip) => hits.hit(ip);
@@ -63,7 +64,9 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
       if (b.trade2) { db.prepare('UPDATE accounts SET trades_extra=? WHERE id=?').run(TR.cleanExtra([b.trade2], a.trade), a.id); a = db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id); }
       if (B.enabled()) return res.redirect(303, await B.checkoutUrl(db, a));
       B.notifyAdmin(db, `Nouvelle inscription à valider : ${a.company_name}`, `${a.company_name} (${a.owner_name}, ${a.email}, ${U.displayPhone(a.phone)}) s'est inscrit en formule ${B.PLANS[a.plan].name}. Validez le compte dans l'administration.`);
-      res.send(publicLayout('Inscription reçue', `<div class="card" style="max-width:560px;margin:40px auto"><h1>✅ Merci, c'est noté !</h1><p>Nous vous appelons très vite pour mettre votre compte en place ensemble (environ 20 minutes). Vous recevrez ensuite l'accès à votre espace.</p><p><a href="/demo">En attendant, découvrez la démo</a></p></div>`));
+      M.signupReceived(db, a);
+      require('../engine').processDue(db).catch(() => {});
+      res.send(publicLayout('Inscription reçue', `<div class="card" style="max-width:560px;margin:40px auto"><h1>✅ Merci, c'est noté !</h1><p>Nous vous appelons ${M.CALL_DELAY()} pour mettre votre compte en place ensemble (environ 20 minutes).</p><p>Un e-mail de confirmation part maintenant vers <b>${U.esc(a.email)}</b>, et un autre dès que votre compte est ouvert. Rien reçu ? Regardez dans les courriers indésirables.</p><p><a href="/demo">En attendant, découvrez la démo</a></p></div>`));
     } catch (e) { next(e); }
   });
 

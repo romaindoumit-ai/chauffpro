@@ -50,7 +50,7 @@ const TRADES = {
     extra: ['age_install', 'Âge de l\'installation', 'Leeftijd van de installatie', 'Installation', [['Je ne sais pas', 'Weet ik niet'], ['Moins de 10 ans', 'Minder dan 10 jaar'], ['10 à 25 ans', '10 tot 25 jaar'], ['Plus de 25 ans', 'Meer dan 25 jaar']]],
     services: 'Mise en conformité RGIE\nDépannage électrique\nTableaux électriques\nBornes de recharge',
     site: { fr: ['Votre électricien', 'Installation, mise en conformité et dépannage électrique. Devis gratuit et rapide, travail soigné.'], nl: ['Uw elektricien', 'Installatie, keuring en herstellingen. Snelle en gratis offerte, verzorgd werk.'] },
-    entretien: 36,
+    entretien: 0,
   },
   couvreur: {
     label: 'Couvreur', nl: 'Dakwerker',
@@ -65,7 +65,7 @@ const TRADES = {
     extra: ['toit', 'Type de toiture', 'Type dak', 'Toiture', [['Je ne sais pas', 'Weet ik niet'], ['Tuiles', 'Pannen'], ['Ardoises', 'Leien'], ['Toit plat', 'Plat dak'], ['Zinc', 'Zink']]],
     services: 'Réparation de fuites\nRéfection de toitures\nToitures plates\nIsolation et zinguerie',
     site: { fr: ['Votre couvreur', 'Réparation, rénovation et isolation de votre toiture. Devis gratuit et rapide, travail soigné.'], nl: ['Uw dakwerker', 'Herstelling, renovatie en isolatie van uw dak. Snelle en gratis offerte, verzorgd werk.'] },
-    entretien: 12,
+    entretien: 0,
   },
   menuisier: {
     label: 'Menuisier', nl: 'Schrijnwerker',
@@ -80,7 +80,7 @@ const TRADES = {
     extra: null,
     services: 'Châssis et fenêtres\nPortes intérieures et extérieures\nCuisines et placards sur mesure\nEscaliers et parquets',
     site: { fr: ['Votre menuisier', 'Châssis, portes, cuisines et aménagements sur mesure. Devis gratuit et rapide, travail soigné.'], nl: ['Uw schrijnwerker', 'Ramen, deuren, keukens en maatwerk. Snelle en gratis offerte, verzorgd werk.'] },
-    entretien: 24,
+    entretien: 0,
   },
   peintre: {
     label: 'Peintre', nl: 'Schilder',
@@ -94,7 +94,7 @@ const TRADES = {
     extra: null,
     services: 'Peinture intérieure\nFaçades\nPlafonnage\nPapier peint et revêtements',
     site: { fr: ['Votre peintre', 'Peinture intérieure et extérieure, plafonnage et finitions. Devis gratuit et rapide, travail soigné.'], nl: ['Uw schilder', 'Binnen- en buitenschilderwerk, pleisterwerk en afwerking. Snelle en gratis offerte, verzorgd werk.'] },
-    entretien: 60,
+    entretien: 0,
   },
   renovation: {
     label: 'Entreprise de rénovation', nl: 'Renovatiebedrijf',
@@ -232,7 +232,7 @@ const TRADES = {
     extra: null, demo: [180, 320, 6800, 1400, 3200],
     services: 'Entretien de jardins\nTaille de haies et d\'arbres\nAménagement et pelouses\nClôtures et terrasses',
     site: { fr: ['Votre jardinier', 'Entretien, taille, aménagement de jardins et terrasses. Devis gratuit et rapide.'], nl: ['Uw tuinier', 'Onderhoud, snoeiwerk, tuinaanleg en terrassen. Snelle en gratis offerte.'] },
-    entretien: 12,
+    entretien: 0,
   },
   nettoyage: {
     label: 'Nettoyage', nl: 'Schoonmaak', vat: 21,
@@ -291,6 +291,19 @@ const allTrades = (account) => [tradeOf(account), ...extraKeys(account).map((k) 
 const tradeLabel = (account, lang = 'fr') => allTrades(account).map((t) => (lang === 'nl' ? t.nl : t.label)).join(' + ');
 /** Prestations par défaut du mini-site : celles de tous les métiers de l'artisan. */
 const servicesOf = (account) => (account && account.services) || allTrades(account).map((t) => t.services).join('\n');
+/**
+ * Ces travaux demandent-ils un entretien régulier ? Oui pour une chaudière, un boiler, une clim, une cheminée… quel que soit le métier ;
+ * sinon seulement pour les métiers d'entretien (chauffage, clim, ramonage), sauf travaux d'un autre métier de l'artisan (carrelage…).
+ */
+const MAINTENANCE_TRADES = new Set(['chauffagiste', 'clim', 'ramoneur']);
+const MAINTENANCE_WORK = /chaudi[eè]re|boiler|chauffe-eau|ballon thermo|pompes? [àa] chaleur|clim|airco|ramon|po[eê]le [àa]|insert|adoucisseur|ventilation|\bvmc\b/i;
+function needsMaintenance(account, work) {
+  if (MAINTENANCE_WORK.test(work || '')) return true;
+  const inTrade = (k) => TRADES[k].work.some(([w]) => w === work);
+  const main = tradeKey(account && account.trade), extra = extraKeys(account);
+  if (extra.some((k) => MAINTENANCE_TRADES.has(k) && inTrade(k))) return true;
+  return MAINTENANCE_TRADES.has(main) && (inTrade(main) || !extra.some(inTrade));
+}
 /** Types de travaux du formulaire : [[valeur FR, libellé NL], …] */
 function customWork(account) {
   let s = {}; try { s = JSON.parse((account && account.settings) || '{}') || {}; } catch {}
@@ -309,4 +322,4 @@ const EXTRA_NL = Object.fromEntries(Object.values(TRADES).flatMap((t) => (t.extr
 
 const tradeOptions = (selected) => Object.entries(TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<option value="${k}" ${k === tradeKey(selected) ? 'selected' : ''}>${t.label}</option>`).join('');
 
-module.exports = { TRADES, DEFAULT_TRADE, MAX_EXTRA, tradeKey, tradeOf, extraKeys, cleanExtra, allTrades, tradeLabel, servicesOf, workTypes, WORK_NL, EXTRA_NL, tradeOptions };
+module.exports = { needsMaintenance, MAINTENANCE_TRADES, TRADES, DEFAULT_TRADE, MAX_EXTRA, tradeKey, tradeOf, extraKeys, cleanExtra, allTrades, tradeLabel, servicesOf, workTypes, WORK_NL, EXTRA_NL, tradeOptions };

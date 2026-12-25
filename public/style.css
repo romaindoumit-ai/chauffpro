@@ -383,3 +383,21 @@ ol.steps svg.i{color:var(--accent-text);vertical-align:-3px}
 .health{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
 .health.ok{background:var(--ok-soft);color:#0f5a2b}.health.warn{background:var(--warn-soft);color:#5c3a00}.health.err{background:var(--err-soft);color:#8f1d1d}.health.off{background:var(--canvas);color:#666}
 @media (max-width:640px){.rows.calls .call-out{width:100%}.rows.calls .call-out select{flex:1}}
+
+/* Réglages en petites pages, démarrage guidé, liens à copier */
+.savebar{position:sticky;bottom:0;z-index:5;margin:14px 0 0;padding:12px 0;background:linear-gradient(to top,var(--bg,#fff) 70%,transparent)}
+.days{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 10px}.days .chk{margin:0}
+.copy{display:flex;gap:8px;align-items:center;margin:6px 0 12px}.copy input{flex:1;min-width:0;margin:0}.copy .btn{flex:none}
+.card.start{margin:0 0 16px;border-color:var(--accent-line)}
+.start-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.start-h h2{margin:0;font-size:17px}.start-h p{margin:2px 0 0}
+.start ol{list-style:none;margin:12px 0;padding:0}
+.start ol li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.start ol small{display:block;color:var(--mut);font-size:13px;line-height:1.45;margin-top:2px}
+.start .num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;border:1px solid var(--line);color:var(--mut)}
+.start .next .num{background:var(--accent);border-color:var(--accent);color:#fff}
+.start .done .num{background:var(--ok-soft);border-color:#c6e6d1;color:#0f5a2b}.start .done .num svg{width:15px;height:15px}.start .done b{color:var(--mut);font-weight:500}
+@media (max-width:860px){.savebar{bottom:calc(58px + env(safe-area-inset-bottom,0px))}
+  /* 16 px : en dessous, l'iPhone zoome tout seul dans les champs */
+  input,select,textarea{font-size:16px}.btn{min-height:44px}.btn.sm{min-height:40px}}
+@media (max-width:640px){.start ol li{grid-template-columns:28px minmax(0,1fr)}.start ol li .btn{grid-column:2;justify-self:start}}
+@media (max-width:480px){form .card .row>div,.card form .row>div{min-width:100%}.card .row>div[style*="flex:0"]{min-width:0}}
