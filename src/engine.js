@@ -4,6 +4,9 @@ const { mergeSettings, KINDS, STATUSES } = require('./defaults');
 const providers = require('./providers');
 const V = require('./visits');
 const I = require('./i18n');
+const QV = require('./quoteversions');
+const Q = require('./quotes');
+const QT = require('./quotetext');
 const C = require('./clients');
 const TR = require('./trades');
 const D = require('./delivery');
@@ -62,7 +65,7 @@ function isOptedOut(db, lead, channel) {
 }
 
 /** Programme un message. Renvoie l'id ou null si impossible (pas de contact, désinscrit…). */
-function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow = true, window, extra = {}, buttons: customButtons } = {}) {
+function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow = true, window, extra = {}, buttons: customButtons, attach = null } = {}) {
   const s = settingsOf(account);
   const t = lead.lang === 'nl' ? { ...s.templates, ...s.templates_nl } : s.templates; // clients néerlandophones
   const tr = I.t(lead.lang);
@@ -87,14 +90,15 @@ function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow 
     ];
     if (kind.startsWith('avis')) buttons = [{ label: tr('e_avis'), href: vars.lien_avis, primary: true }];
     if (kind === 'entretien') buttons = [{ label: tr('e_slot'), href: vars.lien_rdv, primary: true }];
+    if (['accord', 'retractation'].includes(kind)) buttons = [{ label: QT.t(lead.lang)('e_copy'), href: vars.lien, primary: true }];
     if (kind === 'devis') buttons = [{ label: tr('e_quote'), href: vars.lien, primary: true }];
     if (customButtons) buttons = customButtons;
     html = emailHtml(account, body, { buttons, lead });
   }
   let when = new Date(at);
   if (respectWindow) when = U.nextAllowed(when, window ? { country: s.window.country, ...window } : s.window);
-  const r = db.prepare(`INSERT INTO messages (account_id, lead_id, kind, channel, to_addr, subject, body, html, respect_window, scheduled_at, created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(account.id, lead.id ?? null, kind, channel, to, subject, body, html, respectWindow ? 1 : 0, U.iso(when), U.iso(now()));
+  const r = db.prepare(`INSERT INTO messages (account_id, lead_id, kind, channel, to_addr, subject, body, html, respect_window, scheduled_at, created_at, attach)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(account.id, lead.id ?? null, kind, channel, to, subject, body, html, respectWindow ? 1 : 0, U.iso(when), U.iso(now()), channel === 'email' && attach ? JSON.stringify(attach) : null);
   return Number(r.lastInsertRowid);
 }
 
@@ -103,12 +107,12 @@ function cancelPending(db, leadId, kindPrefix, reason = 'annulé') {
 }
 
 /** Message direct à l'artisan (nouvelle demande, réponse client…). */
-function notifyArtisan(db, account, leadId, subject, text) {
+function notifyArtisan(db, account, leadId, subject, text, { attach = null } = {}) {
   const s = settingsOf(account);
-  const ins = db.prepare(`INSERT INTO messages (account_id, lead_id, kind, channel, to_addr, subject, body, html, respect_window, scheduled_at, created_at) VALUES (?,?,?,?,?,?,?,?,0,?,?)`);
+  const ins = db.prepare(`INSERT INTO messages (account_id, lead_id, kind, channel, to_addr, subject, body, html, respect_window, scheduled_at, created_at, attach) VALUES (?,?,?,?,?,?,?,?,0,?,?,?)`);
   const link = leadId ? `${BASE()}/app/demandes/${leadId}` : `${BASE()}/app`;
-  if (s.notif.email && account.email) ins.run(account.id, leadId, 'notif', 'email', account.email, subject, `${text}\n\nVoir la fiche : ${link}`, emailHtml(account, text, { buttons: [{ label: 'Ouvrir la fiche', href: link, primary: true }] }), U.iso(now()), U.iso(now()));
-  if (s.notif.sms && U.isMobile(account.phone || '')) ins.run(account.id, leadId, 'notif', 'sms', account.phone, null, `${subject}. ${link}`.slice(0, 300), null, U.iso(now()), U.iso(now()));
+  if (s.notif.email && account.email) ins.run(account.id, leadId, 'notif', 'email', account.email, subject, `${text}\n\nVoir la fiche : ${link}`, emailHtml(account, text, { buttons: [{ label: 'Ouvrir la fiche', href: link, primary: true }] }), U.iso(now()), U.iso(now()), attach ? JSON.stringify(attach) : null);
+  if (s.notif.sms && U.isMobile(account.phone || '')) ins.run(account.id, leadId, 'notif', 'sms', account.phone, null, `${subject}. ${link}`.slice(0, 300), null, U.iso(now()), U.iso(now()), null);
   // Notification sur le téléphone (appli installée), immédiate.
   require('./push').notify(db, account, { title: subject, body: text.split('\n').slice(0, 3).join(' · '), url: leadId ? `/app/demandes/${leadId}` : '/app' }).catch(() => {});
 }
@@ -271,6 +275,7 @@ function setJob(db, account, leadId, iso, days = 1, { notifyClient = true } = {}
   if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
   updateLead(db, leadId, { job_at: iso || null, job_days: Math.min(60, Math.max(1, Number(days) || 1)), ...(iso && ['nouveau', 'rdv', 'devis_envoye'].includes(lead.status) ? { status: 'accepte', decided_at: U.iso(now()) } : {}) });
   if (iso && lead.status === 'devis_envoye') cancelPending(db, leadId, 'relance', 'chantier planifié');
+  if (iso && lead.status === 'devis_envoye') QV.decide(db, lead, 'accepte', { by: 'artisan' }); // chantier planifié = accord donné de vive voix
   cancelPending(db, leadId, 'intervention', 'chantier modifié');
   cancelPending(db, leadId, 'rappel_intervention', 'chantier modifié');
   const fresh = getLead(db, leadId);
@@ -326,7 +331,7 @@ function noContact(lead) {
 function sendQuote(db, account, leadId) {
   const fresh = setStatus(db, account, leadId, 'devis_envoye');
   cancelPending(db, leadId, 'devis', 'nouvel envoi');
-  const n = ['sms', 'email'].map((ch) => schedule(db, account, fresh, 'devis', ch, now(), { respectWindow: false })).filter(Boolean).length;
+  const n = ['sms', 'email'].map((ch) => schedule(db, account, fresh, 'devis', ch, now(), { respectWindow: false, attach: { version: QV.latest(db, fresh).id } })).filter(Boolean).length;
   logEvent(db, account.id, leadId, 'devis', n ? `Devis ${fresh.quote_ref || ''} : envoi lancé (${n} message${n > 1 ? 's' : ''})`.replace('  ', ' ') : `Devis prêt, mais aucun message envoyé : ${noContact(fresh)}. Envoyez-lui le lien vous-même`);
   return { lead: fresh, sent: n };
 }
@@ -356,6 +361,12 @@ function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = 
   if (['accepte', 'refuse', 'perdu'].includes(status)) fields.decided_at = t;
   if (status === 'termine') { fields.completed_at = t; if (!lead.decided_at) fields.decided_at = t; }
   updateLead(db, leadId, fields);
+  if (status === 'devis_envoye') {
+    // Copie figée de ce qui est envoyé : le client répond à cette copie.
+    const v = QV.snapshot(db, account, getLead(db, leadId), { sentAt });
+    if (v.amount != null) updateLead(db, leadId, { quote_amount: v.amount });
+    if (v.version > 1) logEvent(db, account.id, leadId, 'devis', `Version ${v.version} du devis${v.ref ? ` ${v.ref}` : ''}${v.amount != null ? `, ${Q.eur2(v.amount)}` : ''} : à accepter par le client`);
+  } else if (['accepte', 'termine'].includes(status) && fields.client_response !== 'accepte') QV.decide(db, lead, 'accepte', { by: 'artisan' });
   const fresh = getLead(db, leadId);
   let info = '';
   if (status === 'devis_envoye') info = `${scheduleRelances(db, account, fresh, sentAt || now(), { skipPast: !!sentAt })} relance(s) programmée(s)`;
@@ -416,22 +427,74 @@ function contactChanged(db, account, before) {
   return getLead(db, lead.id);
 }
 
-/** Réponse du client via le lien de relance. */
-function clientChoice(db, lead, choice) {
+/**
+ * Réponse du client sur la page de son devis. Accepter ou refuser n'est possible que pour la version en attente, encore valable.
+ * proof : { name, ip, ua, chosen, signature, startEarly }. Renvoie { ok, reason?, version? }.
+ */
+function clientChoice(db, lead0, choice, proof = {}) {
+  const lead = getLead(db, lead0.id);
   const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(lead.account_id);
-  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone);
-  if (choice === 'ok') {
-    setStatus(db, account, lead.id, 'accepte', { client_response: 'accepte' });
-    notifyArtisan(db, account, lead.id, `🎉 Devis accepté par ${who}`, `${who} a indiqué accepter le devis${lead.quote_amount ? ' de ' + U.euros(lead.quote_amount) : ''}. Appelez-le pour fixer la date : ${U.displayPhone(lead.phone)}`);
-  } else if (choice === 'rappel') {
+  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone) || lead.email;
+  const open = QV.isOpen(lead, QV.latest(db, lead));
+  if (choice === 'rappel') {
+    if (lead.status !== 'devis_envoye') return { ok: false, reason: 'closed' };
     cancelPending(db, lead.id, 'relance', 'client demande un rappel');
     updateLead(db, lead.id, { client_response: 'rappel', answered_at: null });
     logEvent(db, account.id, lead.id, 'client', 'Le client demande à être rappelé');
-    notifyArtisan(db, account, lead.id, `📞 ${who} souhaite être rappelé`, `${who} a une question sur le devis et demande à être rappelé : ${U.displayPhone(lead.phone) || lead.email}`);
-  } else if (choice === 'non') {
-    setStatus(db, account, lead.id, 'refuse', { client_response: 'refuse' });
-    notifyArtisan(db, account, lead.id, `Devis refusé par ${who}`, `${who} a indiqué ne pas donner suite au devis. Les relances sont arrêtées.`);
+    notifyArtisan(db, account, lead.id, `📞 ${who} souhaite un appel`, `${who} a une question sur le devis et demande un appel : ${U.displayPhone(lead.phone) || lead.email}`);
+    return { ok: true };
   }
+  if (!['ok', 'non'].includes(choice) || !open) return { ok: false, reason: 'closed' };
+  if (choice === 'ok') {
+    const v = QV.decide(db, lead, 'accepte', { by: 'client', proof, chosen: proof.chosen });
+    const total = v.amount != null ? ` de ${Q.eur2(v.amount)}` : '';
+    const label = `devis${v.ref ? ` ${v.ref}` : ''}${v.version > 1 ? ` (version ${v.version})` : ''}`;
+    logEvent(db, account.id, lead.id, 'client', `${label[0].toUpperCase()}${label.slice(1)}${total} accepté en ligne par le client${proof.name ? ` : ${proof.name}` : ''}`);
+    const due = v.content.core.deposit ? Q.totals(v.content.core.lines, { ...v.content.core, chosen: v.chosen }).deposit : 0;
+    const iban = v.content.artisan.iban;
+    setStatus(db, account, lead.id, 'accepte', { client_response: 'accepte', ...(v.amount != null ? { quote_amount: v.amount } : {}), ...(due && iban && !lead.deposit_received_at ? { deposit_asked_at: v.decided_at } : {}) });
+    // Confirmation au client et à l'artisan, avec la même copie du devis accepté.
+    const fresh = getLead(db, lead.id), attach = { version: v.id }, lang = lead.lang === 'nl' ? 'nl' : 'fr';
+    schedule(db, account, fresh, 'accord', 'email', now(), { respectWindow: false, attach, extra: { devis: QT.t(lang)('mail_quote', v), quand: QT.dateTime(v.decided_at, lang), signataire: proof.name || who, suite: QT.t(lang)('mail_next', { due, iban, ref: v.ref, withdraw: v.content.core.withdraw }) } });
+    notifyArtisan(db, account, lead.id, `🎉 Devis accepté par ${who}`, `${who} a accepté en ligne votre ${label}${total}${proof.name ? `, sous le nom « ${proof.name} »` : ''}, le ${QT.dateTime(v.decided_at)}.${v.start_early ? '\nDemande de commencer les travaux avant la fin des 14 jours de rétractation.' : ''}\nAppelez pour fixer la date : ${U.displayPhone(lead.phone) || lead.email}\nLa copie du devis accepté est jointe : gardez-la.`, { attach });
+    return { ok: true, version: v };
+  }
+  const prev = QV.accepted(db, lead);
+  if (prev) return refuseChange(db, account, lead, who);
+  QV.decide(db, lead, 'refuse', { by: 'client', proof });
+  setStatus(db, account, lead.id, 'refuse', { client_response: 'refuse' });
+  notifyArtisan(db, account, lead.id, `Devis refusé par ${who}`, `${who} a indiqué ne pas donner suite au devis. Les relances sont arrêtées.`);
+  return { ok: true };
+}
+/** Le client refuse une nouvelle version : celle déjà acceptée reste valable. */
+function refuseChange(db, account, lead, who) {
+  const prev = backToAccepted(db, account, lead.id, 'refuse');
+  notifyArtisan(db, account, lead.id, `Nouvelle version refusée par ${who}`, `${who} n'accepte pas la nouvelle version du devis. La version ${prev.version}, déjà acceptée${prev.amount != null ? ` pour ${Q.eur2(prev.amount)}` : ''}, reste valable.`);
+  return { ok: true, kept: prev };
+}
+/** Retour à la dernière version acceptée : version en attente refusée par le client, ou annulée par l'artisan. */
+function backToAccepted(db, account, leadId, state = 'annule') {
+  const prev = QV.fallBack(db, getLead(db, leadId), state);
+  if (!prev) return null;
+  cancelPending(db, leadId, 'relance', 'retour à la version acceptée');
+  updateLead(db, leadId, { status: 'accepte', client_response: prev.decided_by === 'client' ? 'accepte' : null, decided_at: prev.decided_at, quote_amount: prev.amount });
+  logEvent(db, account.id, leadId, 'devis', `${state === 'refuse' ? 'Nouvelle version refusée par le client' : 'Nouvelle version annulée'} : la version ${prev.version} acceptée reste valable`);
+  return prev;
+}
+/** Rétractation en ligne du client, dans les 14 jours de son accord. */
+function withdraw(db, lead, { name = '' } = {}) {
+  const v = QV.accepted(db, lead);
+  if (!QV.canWithdraw(v)) return { ok: false };
+  const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(lead.account_id), at = U.iso(now()), lang = lead.lang === 'nl' ? 'nl' : 'fr';
+  const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || name;
+  db.prepare("UPDATE quote_versions SET state='retracte', withdrawn_at=?, withdrawn_name=? WHERE id=?").run(at, name, v.id);
+  db.prepare("UPDATE quote_versions SET state='annule' WHERE lead_id=? AND state='envoye'").run(lead.id);
+  setStatus(db, account, lead.id, 'refuse', { client_response: 'retracte', job_at: null });
+  cancelPending(db, lead.id, 'intervention', 'rétractation'); cancelPending(db, lead.id, 'rappel_intervention', 'rétractation');
+  logEvent(db, account.id, lead.id, 'client', `Le client se rétracte du devis ${v.ref || ''} (${name})`);
+  schedule(db, account, getLead(db, lead.id), 'retractation', 'email', now(), { respectWindow: false, attach: { version: v.id }, extra: { devis: QT.t(lang)('mail_quote', v), quand: QT.dateTime(at, lang), signataire: name } });
+  notifyArtisan(db, account, lead.id, `⚠️ ${who} se rétracte`, `${name} s'est rétracté en ligne du devis ${v.ref || ''}, le ${QT.dateTime(at)}, dans le délai de 14 jours.\nNe commencez pas les travaux. Tout acompte reçu est en principe à rembourser dans les 14 jours.${lead.deposit_received_at ? '\nVous avez noté un acompte reçu pour ce client.' : ''}`);
+  return { ok: true, at };
 }
 
 /** Appel manqué : SMS immédiat avec lien de prise de RDV. */
@@ -697,7 +760,7 @@ function isTransient(e) {
   return true;
 }
 
-const WHAT = { devis: 'votre devis', confirmation: "l'accusé de réception de sa demande", visite: 'la confirmation de sa visite', rappel_visite: 'le rappel de sa visite', intervention: 'la date de son chantier', rappel_intervention: 'le rappel de son chantier', avis: "la demande d'avis", avis_relance: "le rappel d'avis", entretien: "le rappel d'entretien", attestation: "son attestation d'entretien", appel: 'le SMS après son appel' };
+const WHAT = { devis: 'votre devis', accord: 'la copie du devis accepté', acompte: "la demande d'acompte", retractation: "l'accusé de réception de sa rétractation", confirmation: "l'accusé de réception de sa demande", visite: 'la confirmation de sa visite', rappel_visite: 'le rappel de sa visite', intervention: 'la date de son chantier', rappel_intervention: 'le rappel de son chantier', avis: "la demande d'avis", avis_relance: "le rappel d'avis", entretien: "le rappel d'entretien", attestation: "son attestation d'entretien", appel: 'le SMS après son appel' };
 const whatOf = (kind) => WHAT[kind] || (kind.startsWith('relance') ? 'la relance de votre devis' : (KINDS[kind] || kind).toLowerCase());
 const whoOf = (lead) => [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone) || lead.email || 'Votre client';
 
@@ -762,11 +825,12 @@ function spacedFrom(db, account, m, at) {
 }
 
 /** Message devenu inutile au moment de partir ? Renvoie la raison, ou null. */
-function outdated(m, lead, at) {
+function outdated(db, m, lead, at) {
   if (!lead) return null;
   const late = (h) => new Date(m.created_at) < U.addHours(at, -h);
   if (m.kind.startsWith('relance') && lead.status !== 'devis_envoye') return 'devis plus en attente';
   if (m.kind.startsWith('relance') && lead.answered_at) return "le client a répondu à l'artisan";
+  if (m.kind.startsWith('relance') && QV.isExpired(QV.latest(db, lead), at)) return 'devis expiré';
   if (m.kind === 'avis_relance' && lead.review_clicked_at) return 'avis déjà cliqué';
   if (/^(rappel_)?visite$/.test(m.kind) && (!lead.visit_at || new Date(lead.visit_at) <= at || ['refuse', 'perdu', 'termine'].includes(lead.status))) return 'visite passée ou annulée';
   if (/^(rappel_)?intervention$/.test(m.kind) && (!lead.job_at || new Date(lead.job_at) <= at || ['refuse', 'perdu', 'termine'].includes(lead.status))) return 'chantier passé ou annulé';
@@ -795,7 +859,7 @@ async function attempt(db, m, at) {
   if (!account || (!account.active && m.kind !== 'compte')) return cancel('compte suspendu');
   if (client && COMMERCIAL.test(m.kind) && isOptedOut(db, lead, m.channel)) return cancel('désinscrit');
   if (client && m.channel === 'email' && lead.email_bad && lead.email_bad === m.to_addr) return cancel(BAD_EMAIL);
-  const why = client && outdated(m, lead, at);
+  const why = client && outdated(db, m, lead, at);
   if (why) return cancel(why);
   if (m.respect_window) {
     const s = settingsOf(account);
@@ -814,7 +878,7 @@ async function attempt(db, m, at) {
     if (m.channel === 'sms' && real && !account.is_admin) checkSmsCap(db, account, m, parts, at);
     const res = account.is_demo ? { simulated: true } // un compte démo n'envoie jamais rien pour de vrai
       : m.channel === 'sms' ? await providers.sendSms(account, m.to_addr, m.body, { marketing: COMMERCIAL.test(m.kind) })
-      : await providers.sendEmail(m.kind === 'compte' ? require('./accountmail').sender(db) : account, { to: m.to_addr, subject: m.subject, html: m.html || `<pre>${U.esc(m.body)}</pre>`, text: m.body });
+      : await providers.sendEmail(m.kind === 'compte' ? require('./accountmail').sender(db) : account, { to: m.to_addr, subject: m.subject, html: m.html || `<pre>${U.esc(m.body)}</pre>`, text: m.body, attachments: await attachmentsOf(db, m) });
     db.prepare('UPDATE messages SET status=?, sent_at=?, provider_id=?, sms_parts=?, error=NULL WHERE id=?').run(res.simulated ? 'simule' : 'envoye', U.iso(at), res.id || null, parts, m.id);
     if (m.channel === 'sms' && !res.simulated) D.setSmsDown(db, null);
     if (client) logEvent(db, account.id, lead.id, 'message', `${KINDS[m.kind] || m.kind} (${m.channel === 'sms' ? 'SMS' : 'e-mail'})${res.simulated ? ' [simulation]' : ''}`);
@@ -867,6 +931,15 @@ async function processDue(db, at = now()) {
   return n;
 }
 
+/** Pièces jointes d'un e-mail : la copie figée du devis (PDF), et le fichier d'origine s'il a été fait ailleurs. */
+async function attachmentsOf(db, m) {
+  const { version } = Q.json(m.attach, {});
+  if (!version) return [];
+  try { return await require('./quotepdf').attachments(db, version); } catch (e) {
+    console.error('[devis PDF]', e); // l'e-mail part quand même : le devis reste accessible par son lien
+    return [];
+  }
+}
 /** Envoie tout de suite les messages de ce client et dit ce qui s'est vraiment passé (10 secondes d'attente au maximum). */
 async function deliver(db, leadId, kinds, { wait = 10000 } = {}) {
   const due = db.prepare(`SELECT id FROM messages WHERE lead_id=? AND status='en_attente' AND scheduled_at<=? AND kind IN (${kinds.map(() => '?').join(',')}) ORDER BY id`).all(leadId, U.iso(now()), ...kinds);
@@ -929,4 +1002,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutLead, isOptedOut, COMMERCIAL, noContact, clientAnswered, resumeRelances, relanceState, contactChanged, deliver, emailRefused, pollEmailEvents, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, backToAccepted, withdraw, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutLead, isOptedOut, COMMERCIAL, noContact, clientAnswered, resumeRelances, relanceState, contactChanged, deliver, emailRefused, pollEmailEvents, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };

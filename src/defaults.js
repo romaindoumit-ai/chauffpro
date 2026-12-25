@@ -14,9 +14,17 @@ const DEFAULT_SETTINGS = {
   rapport: { enabled: true },
   sms_footer: '', // Brevo ajoute lui-même « STOP au 3xxxx » aux SMS marketing (relances, avis)
   templates: {
-    devis_sms: "Bonjour {prenom}, voici votre devis {entreprise}{montant_txt}. À lire et accepter en 1 clic : {lien}",
+    devis_sms: "Bonjour {prenom}, voici votre devis {entreprise}{montant_txt}. À lire et accepter en ligne : {lien}",
     devis_email_subject: "Votre devis {entreprise} {ref}",
-    devis_email: "Bonjour {prenom},\n\nMerci pour votre confiance. Voici notre devis {ref} pour {travaux}{montant_txt}.\n\nVous pouvez le consulter en détail et l'accepter en un clic avec le bouton ci-dessous. Une question ? Appelez-moi ou répondez simplement à ce message.\n\nBien cordialement,\n{artisan}\n{entreprise} · {tel}",
+    devis_email: "Bonjour {prenom},\n\nMerci pour votre confiance. Voici notre devis {ref} pour {travaux}{montant_txt}.\n\nVous pouvez le consulter en détail et l'accepter en ligne avec le bouton ci-dessous. Une question ? Appelez-moi ou répondez simplement à ce message.\n\nBien cordialement,\n{artisan}\n{entreprise} · {tel}",
+
+    accord_email_subject: "Confirmation : vous avez accepté le devis {ref} de {entreprise}",
+    accord_email: "Bonjour {prenom},\n\nNous confirmons votre accord sur {devis}, donné en ligne le {quand} par {signataire}.\n\nLa copie du devis accepté est jointe à cet e-mail : gardez-la. Vous la retrouvez aussi avec le bouton ci-dessous.{suite}\n\nNous vous contactons pour fixer la date. Si vous n'êtes pas à l'origine de cet accord, répondez tout de suite à ce message.\n\nMerci pour votre confiance,\n{artisan}\n{entreprise} · {tel}",
+    acompte_whatsapp: "Bonjour {prenom}, pour confirmer vos travaux ({travaux}), voici l'acompte à verser : {acompte} sur le compte {iban}, communication « {communication} ». Merci ! {artisan}, {entreprise}",
+    acompte_email_subject: "Acompte pour votre devis {ref}",
+    acompte_email: "Bonjour {prenom},\n\nPour confirmer vos travaux ({travaux}), voici l'acompte prévu dans le devis {ref} :\n\nMontant : {acompte}\nCompte : {iban}\nCommunication : {communication}\n\nMerci pour votre confiance,\n{artisan}\n{entreprise} · {tel}",
+    retractation_email_subject: "Accusé de réception de votre rétractation, devis {ref}",
+    retractation_email: "Bonjour {prenom},\n\nNous avons bien reçu votre rétractation, envoyée en ligne le {quand} par {signataire}, concernant {devis}.\n\nGardez ce message : il prouve la date et l'heure de votre demande.\n\n{artisan}\n{entreprise} · {tel}",
 
     confirmation_sms: "Bonjour {prenom}, {entreprise} a bien reçu votre demande ({travaux}). Nous revenons vers vous très vite. Tél : {tel}",
     confirmation_email_subject: "Nous avons bien reçu votre demande",
@@ -72,9 +80,9 @@ DEFAULT_SETTINGS.templates_nl = {
   suivi_sms: 'Beste {prenom}, {entreprise} hier. Een aanpassing of project? Afspraak: {lien_rdv}',
   suivi_email_subject: 'Alles in orde met uw werken?',
   suivi_email: 'Beste {prenom},\n\nWe hebben bij u gewerkt ({travaux}) en horen graag of alles in orde is.\n\nWenst u een controle of een kleine aanpassing, of heeft u een nieuw project? Kies een dag en een tijdslot via de knop hieronder.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
-  devis_sms: 'Beste {prenom}, hier is uw offerte van {entreprise}{montant_txt}. Bekijk en aanvaard ze met 1 klik: {lien}',
+  devis_sms: 'Beste {prenom}, hier is uw offerte van {entreprise}{montant_txt}. Bekijk en aanvaard ze online: {lien}',
   devis_email_subject: 'Uw offerte van {entreprise} {ref}',
-  devis_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. Hier is onze offerte {ref} voor {travaux}{montant_txt}.\n\nU kunt ze in detail bekijken en met één klik aanvaarden via de knop hieronder. Een vraag? Bel me of antwoord gewoon op dit bericht.\n\nMet vriendelijke groeten,\n{artisan}\n{entreprise} · {tel}',
+  devis_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. Hier is onze offerte {ref} voor {travaux}{montant_txt}.\n\nU kunt ze in detail bekijken en online aanvaarden via de knop hieronder. Een vraag? Bel me of antwoord gewoon op dit bericht.\n\nMet vriendelijke groeten,\n{artisan}\n{entreprise} · {tel}',
   confirmation_sms: 'Beste {prenom}, {entreprise} heeft uw aanvraag goed ontvangen ({travaux}). We nemen snel contact met u op. Tel: {tel}',
   confirmation_email_subject: 'We hebben uw aanvraag goed ontvangen',
   confirmation_email: 'Beste {prenom},\n\nBedankt voor uw aanvraag over: {travaux}.\nWe bekijken ze en nemen snel contact met u op om een bezoek af te spreken of u een offerte te bezorgen.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
@@ -97,6 +105,13 @@ DEFAULT_SETTINGS.templates_nl = {
   rappel_visite_email_subject: 'Herinnering: {entreprise} komt langs op {visite}',
   rappel_visite_email: 'Beste {prenom},\n\nEen kleine herinnering: {entreprise} komt morgen bij u langs, {visite} ({travaux}).\n\nVerhinderd? Bel ons zo snel mogelijk op {tel} of antwoord op dit bericht.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
   rappel_visite_sms: 'Beste {prenom}, een kleine herinnering: {entreprise} komt morgen bij u langs, {visite}. Verhinderd? Bel {tel}.',
+  accord_email_subject: 'Bevestiging: u hebt offerte {ref} van {entreprise} aanvaard',
+  accord_email: 'Beste {prenom},\n\nWij bevestigen uw akkoord met {devis}, online gegeven op {quand} door {signataire}.\n\nDe kopie van de aanvaarde offerte zit in bijlage: bewaar ze goed. U vindt ze ook via de knop hieronder.{suite}\n\nWe nemen contact met u op om een datum af te spreken. Hebt u dit akkoord niet zelf gegeven? Antwoord dan meteen op dit bericht.\n\nBedankt voor uw vertrouwen,\n{artisan}\n{entreprise} · {tel}',
+  acompte_whatsapp: 'Beste {prenom}, om uw werken ({travaux}) te bevestigen, vragen we een voorschot van {acompte} op rekening {iban}, mededeling "{communication}". Bedankt! {artisan}, {entreprise}',
+  acompte_email_subject: 'Voorschot voor uw offerte {ref}',
+  acompte_email: 'Beste {prenom},\n\nOm uw werken ({travaux}) te bevestigen, vindt u hier het voorschot uit offerte {ref}:\n\nBedrag: {acompte}\nRekening: {iban}\nMededeling: {communication}\n\nBedankt voor uw vertrouwen,\n{artisan}\n{entreprise} · {tel}',
+  retractation_email_subject: 'Ontvangstbevestiging van uw herroeping, offerte {ref}',
+  retractation_email: 'Beste {prenom},\n\nWij hebben uw herroeping goed ontvangen, online verstuurd op {quand} door {signataire}, voor {devis}.\n\nBewaar dit bericht: het bewijst de datum en het uur van uw verzoek.\n\n{artisan}\n{entreprise} · {tel}',
   intervention_sms: 'Beste {prenom}, genoteerd: {entreprise} komt bij u langs op {chantier} ({travaux}). Verhinderd? Bel {tel}.',
   intervention_email_subject: 'Datum van uw werken: {chantier}',
   intervention_email: 'Beste {prenom},\n\nBedankt voor uw vertrouwen. We komen bij u langs op {chantier} voor {travaux}.\n\nGelieve de werkzone vrij toegankelijk te houden. Verhinderd? Bel ons op {tel}.\n\nTot binnenkort,\n{artisan}\n{entreprise}',
@@ -168,7 +183,7 @@ const STATUSES = {
 const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'Appel manqué', rdv: 'Demande de RDV', manuel: 'Saisie manuelle', import: 'Import de contacts', devis_externe: 'Devis fait dans un autre logiciel' };
 
 const KINDS = {
-  confirmation: 'Accusé de réception', devis: 'Envoi du devis', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
+  confirmation: 'Accusé de réception', devis: 'Envoi du devis', accord: "Confirmation de l'accord", acompte: "Demande d'acompte", retractation: 'Accusé de rétractation', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
   avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', compte: 'Votre compte Ouvrago', rapport: 'Bilan mensuel', a_appeler: "Devis à appeler aujourd'hui",
 };
 

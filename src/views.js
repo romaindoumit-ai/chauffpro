@@ -7,7 +7,7 @@ const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
 // meta = balises en plus pour Google (description, canonical, robots, données structurées), déjà échappées.
 const head = (title, color, { app, lang = 'fr', meta = '' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
-<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=9">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=10">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -65,10 +65,11 @@ function appLayout(req, title, body, active = '') {
   const counts = req.navCounts || {};
   const main = [['/app', 'Tableau de bord', 'home', 'home'], ['/app/demandes', 'Demandes & devis', 'demandes', 'inbox', counts.nouveau], ['/app/agenda', 'Agenda', 'agenda', 'cal'],
     ...(tk === 'chauffagiste' ? [['/app/entretiens', 'Entretiens', 'entretiens', 'flame']] : []), ['/app/messages', 'Messages programmés', 'messages', 'send'], ['/app/avis-anciens-clients', 'Avis des anciens clients', 'avis_anciens', 'star'], ['/app/rapport', 'Bilan mensuel', 'rapport', 'chart']];
-  const conf = [['/app/integration', 'Formulaire, site & appels', 'integration', 'form'], ...(require('./ai').enabled() ? [['/app/avis-google', 'Répondre aux avis', 'avis', 'star']] : []), ['/app/appli', 'Appli & notifications', 'appli', 'bell'],
+  const conf = [['/app/integration', 'Formulaire, site & appels', 'integration', 'form'], ...(require('./ai').enabled() ? [['/app/avis-google', 'Répondre aux avis', 'avis', 'star']] : []), ['/app/prix', 'Prix & réglages de devis', 'prix', 'euro'], ['/app/appli', 'Appli & notifications', 'appli', 'bell'],
     ...(a.is_admin || a.is_demo ? [] : [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']]), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
   if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
   if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
+  if (a.is_admin) conf.push(['/admin/textes-devis', 'Textes à faire relire', 'textes', 'file']);
   if (a.is_admin) conf.push(['/admin/demos', 'Démos prospects', 'demos', 'eye'], ['/admin/rappels', 'À rappeler', 'rappels', 'phone']);
   if (a.is_admin) conf.push(['/admin/systeme', 'État du système', 'systeme', 'gear']);
   const link = ([h, l, k, ic, n]) => `<a class="nav${k === active ? ' on' : ''}" href="${h}">${icon(ic)}${l}${n ? `<span class="count">${n}</span>` : ''}</a>`;

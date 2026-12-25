@@ -121,7 +121,7 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade, perso } 
       rdvCount++;
       continue;
     }
-    // Devis détaillé fait dans l'appli (TVA 6 %) : le montant du scénario est le total HTVA, arrondi comme sur un vrai devis.
+    // Devis détaillé fait dans l'appli : le montant du scénario est le total HTVA, arrondi comme sur un vrai devis.
     // Lignes « comme un vrai devis » : matériel arrondi, main-d'œuvre à 55 €/h, déplacement forfaitaire.
     const ht = amount, rate = 55, travel = 35, hours = Math.max(1, Math.round((ht * 0.35) / rate));
     const supply = Math.round((ht - travel - hours * rate) / 5) * 5;
@@ -129,13 +129,16 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade, perso } 
       ? [{ desc: `${wt} : matériel et fournitures`, qty: 1, unit: 'forfait', price: supply }, { desc: "Main-d'œuvre", qty: hours, unit: 'h', price: rate }, { desc: 'Déplacement Bruxelles', qty: 1, unit: 'forfait', price: travel }]
       : [{ desc: `${wt} : intervention`, qty: 1, unit: 'forfait', price: Math.round((ht - travel) / 5) * 5 }, { desc: 'Déplacement Bruxelles', qty: 1, unit: 'forfait', price: travel }];
     const views = status === 'devis_envoye' && fn !== 'Marc' ? daysAgo % 3 : 1; // un client qui a répondu a forcément ouvert son devis
-    const vat = require('./quotes').defaultRate(a), ttc = require('./quotes').totals(lines, vat).ttc;
+    // Une chaudière gaz ou mazout est à 21 % depuis juillet 2025, même en rénovation.
+    const vat = require('../public/devis-calc').fossilLines(lines.map((x) => ({ ...x, vat: 6 }))).length ? 21 : require('./quotes').defaultRate(a), ttc = require('./quotes').totals(lines, vat).ttc;
     E.setStatus(db, a, l.id, 'devis_envoye', { quote_amount: ttc, quote_ref: `2026-${String(100 + l.id).slice(-3)}`, quote_lines: JSON.stringify(lines), quote_vat: vat, quote_valid_days: 30,
       quote_views: views, quote_viewed_at: views ? ago(Math.max(0, daysAgo - 1)) : null });
     // On « vieillit » le devis : les relances déjà passées sont marquées comme envoyées.
     const sentAt = U.addDays(new Date(), -daysAgo);
     const decidedAt = status === 'devis_envoye' ? null : U.addDays(sentAt, Math.min(daysAgo, DECIDED_AFTER[fn] ?? DECIDED_DEFAULT));
     db.prepare('UPDATE leads SET quote_sent_at=? WHERE id=?').run(U.iso(sentAt), l.id);
+    db.prepare('DELETE FROM quote_versions WHERE lead_id=?').run(l.id);
+    require('./quoteversions').snapshot(db, a, E.getLead(db, l.id), { sentAt });
     for (const m of db.prepare(`SELECT * FROM messages WHERE lead_id=? AND kind LIKE 'relance%'`).all(l.id)) {
       const n = +m.kind.slice(-1), at = U.nextAllowed(U.addDays(sentAt, [0, 2, 7, 14][n]), E.settingsOf(a).window);
       if (decidedAt && at >= decidedAt) continue; // le client a répondu avant : annulée plus bas par le changement de statut
@@ -145,6 +148,7 @@ async function seedDemo(db, { email, slug, password, isDemo = 1, trade, perso } 
     if (status === 'devis_envoye') continue;
     E.setStatus(db, a, l.id, status === 'termine' ? 'accepte' : status);
     db.prepare('UPDATE leads SET decided_at=? WHERE id=?').run(U.iso(decidedAt), l.id);
+    db.prepare('UPDATE quote_versions SET decided_at=? WHERE lead_id=?').run(U.iso(decidedAt), l.id);
     if (status === 'termine') {
       E.setStatus(db, a, l.id, 'termine');
       db.prepare(`UPDATE messages SET status='simule', sent_at=? WHERE lead_id=? AND kind='avis'`).run(ago(Math.max(1, daysAgo - 8)), l.id);

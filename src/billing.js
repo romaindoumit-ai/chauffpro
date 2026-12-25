@@ -8,7 +8,7 @@ const U = require('./util');
 const PLANS = {
   complet: {
     name: 'Complet', monthly: 49, setup: 45,
-    features: ['Formulaire de devis et mini-site à votre nom (FR/NL)', 'Devis dans l\'appli ou faits ailleurs, acceptés en un clic', 'Relances automatiques des devis', "Demandes d'avis Google", 'Agenda, rendez-vous et rappels d\'entretien', 'Pack métier inclus', 'Appli sur le téléphone + notifications', 'Bilan mensuel en euros'],
+    features: ['Formulaire de devis et mini-site à votre nom (FR/NL)', 'Devis dans l\'appli ou faits ailleurs, acceptés en ligne', 'Relances automatiques des devis', "Demandes d'avis Google", 'Agenda, rendez-vous et rappels d\'entretien', 'Pack métier inclus', 'Appli sur le téléphone + notifications', 'Bilan mensuel en euros'],
   },
 };
 

@@ -99,39 +99,6 @@
   refresh(); renderNudge();
 })();
 
-// Devis : totaux recalculés pendant la saisie.
-(function () {
-  const form = document.querySelector('form[data-quote]');
-  if (!form) return;
-  // Même règle que parseNumber (src/util.js) : « 1.250,50 » et « 1.250 » valent 1250,50 et 1250.
-  const num = (v) => {
-    let t = String(v || '').replace(/[\s\u00a0\u202f'€]/g, '');
-    const sign = t.startsWith('-') ? -1 : 1;
-    t = t.replace(/^[-+]/, '');
-    if (!/^[\d.,]*\d[\d.,]*$/.test(t)) return 0;
-    const comma = t.lastIndexOf(','), dot = t.lastIndexOf('.');
-    if (comma >= 0 && dot >= 0) t = comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
-    else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
-    else t = t.replace(',', '.');
-    const n = sign * Number(t);
-    return isFinite(n) ? n : 0;
-  };
-  const eur = (n) => n.toLocaleString('fr-BE', { style: 'currency', currency: 'EUR' });
-  function update() {
-    let ht = 0;
-    form.querySelectorAll('tbody tr').forEach((tr) => {
-      const [d, q, , p] = tr.querySelectorAll('input');
-      const t = d.value.trim() ? (num(q.value) || 1) * num(p.value) : 0;
-      ht += t;
-      const cell = tr.querySelector('.lt'); if (cell) cell.textContent = t ? eur(t) : '';
-    });
-    const rate = num(form.querySelector('[name=vat]').value);
-    const tva = Math.round(ht * rate) / 100;
-    form.querySelector('[data-totals]').innerHTML = `Total HTVA <b>${eur(ht)}</b> · TVA <b>${eur(tva)}</b> · <span style="font-size:20px">Total TVAC <b>${eur(ht + tva)}</b></span>`;
-  }
-  form.addEventListener('input', update); form.addEventListener('change', update); update();
-})();
-
 // Menu « Plus » sur mobile : se ferme en touchant ailleurs.
 document.addEventListener('click', (e) => {
   if (document.body.classList.contains('menu-open') && !e.target.closest('.more-menu,.tabbar')) document.body.classList.remove('menu-open');
@@ -141,16 +108,6 @@ document.addEventListener('click', (e) => {
   const row = e.target.closest('[data-href]');
   if (row && !e.target.closest('a,button,form,input,select,textarea')) location.href = row.getAttribute('data-href');
 });
-// Devis : « Ajouter une ligne » copie une ligne vide.
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-addline]'); if (!b) return;
-  const body = document.querySelector('form[data-quote] tbody'); if (!body) return;
-  const tr = body.lastElementChild.cloneNode(true);
-  tr.querySelectorAll('input').forEach((i) => { i.value = ''; });
-  const lt = tr.querySelector('.lt'); if (lt) lt.textContent = '';
-  body.appendChild(tr); tr.querySelector('input').focus();
-});
-
 // Réglages : disponibilité de l'adresse du mini-site pendant la saisie.
 (function () {
   const input = document.querySelector('[data-slugcheck]'), msg = document.getElementById('slug-msg');

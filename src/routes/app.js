@@ -10,6 +10,8 @@ const V = require('../visits');
 const Q = require('../quotes');
 const CH = require('./chauffage');
 const QF = require('../quotefiles');
+const QV = require('../quoteversions');
+const { quoteCard } = require('./devis');
 const C = require('../clients');
 const CL = require('./clients');
 
@@ -212,8 +214,8 @@ ${l.status === 'devis_envoye' && l.phone ? (() => { const due = E.callList(db, r
 <div class="actions" style="margin-bottom:8px"><a class="btn sm" href="tel:${U.esc(l.phone)}">${icon('phone')}Appeler ${U.esc(U.displayPhone(l.phone))}</a></div>${callForm(l).replace('class="actions">', 'class="actions"><input type="hidden" name="from" value="fiche"><span class="small muted" style="align-self:center">Après l\'appel :</span>')}</div>`; })() : ''}
 ${l.opt_out_sms || l.opt_out_email ? `<div class="banner">Ce client s'est désinscrit (${[l.opt_out_sms && 'SMS', l.opt_out_email && 'e-mail'].filter(Boolean).join(', ')}). Plus de relance, de demande d'avis ni de rappel d'entretien sur ce canal. Les devis et les rendez-vous lui parviennent toujours.</div>` : ''}
 <div class="grid g2"><div>
-${quoteCard(req.account, l)}
-<div class="card" style="margin-top:14px"><h3>${Q.parse(l).length ? 'Devis fait ailleurs ?' : "Que s'est-il passé ?"}</h3>
+${quoteCard(db, req.account, l)}
+<div class="card" style="margin-top:14px"><h3>${Q.parse(l).length ? 'Suivi du devis' : "Que s'est-il passé ?"}</h3>
 ${externalForm(req.account, l)}
 ${l.status !== 'devis_envoye' ? '' : l.answered_at ? `<p class="small"><b>Le client vous a répondu</b> le ${U.frDate(l.answered_at, false)} : relances arrêtées.</p><form method="post" action="/app/demandes/${l.id}/reprendre-relances" style="margin:0 0 10px"><button class="btn sm sec">Reprendre les relances</button></form>`
     : E.relanceState(db, l.id).pending ? `<form method="post" action="/app/demandes/${l.id}/repondu" style="margin:8px 0 10px"><button class="btn sm sec">${icon('check')}Il m'a répondu, stop relances</button></form>` : ''}
@@ -299,19 +301,22 @@ ${CL.card(db, l)}
   function externalForm(a, l) {
     const f = QF.info(db, l.id);
     const date = l.quote_sent_at && l.status === 'devis_envoye' ? ymd(l.quote_sent_at) : ymd(new Date());
-    return `<form method="post" action="/app/demandes/${l.id}/devis-externe" enctype="multipart/form-data">
+    const inApp = Q.parse(l).length > 0; // devis déjà fait dans l'appli : le formulaire reste replié
+    return `${inApp ? '<details style="margin-bottom:12px"><summary>Remplacer par un devis fait dans un autre logiciel</summary>' : ''}<form method="post" action="/app/demandes/${l.id}/devis-externe" enctype="multipart/form-data">
 <div class="row" style="align-items:flex-end"><div><label>Montant du devis ${U.C(a).tax} (€)</label><input name="quote_amount" inputmode="decimal" value="${l.quote_amount ?? ''}"></div><div><label>N° de devis</label><input name="quote_ref" value="${U.esc(l.quote_ref || '')}"></div>
 <div><label>Envoyé le</label><input name="sent_on" type="date" value="${date}" max="${ymd(new Date())}"></div></div>
 <label>PDF ou photo du devis ${f ? '(remplace le fichier joint)' : '(facultatif)'}</label><input type="file" name="file" accept="application/pdf,image/jpeg,image/png">
 ${f ? `<p class="small">Joint : <a href="/app/demandes/${l.id}/fichier" target="_blank">${U.esc(f.filename || 'devis')}</a> <span class="muted">(${Math.max(1, Math.round(f.size / 1024))} Ko, visible par le client)</span></p>` : ''}
 <p><button class="btn">${l.status === 'devis_envoye' ? 'Mettre à jour et relancer' : "J'ai envoyé le devis, relancez le client"}</button></p></form>
-<p class="small muted">Devis fait dans Trust Up, Excel ou sur papier ? Indiquez le montant et la date d'envoi, joignez le PDF : le client le retrouve dans chaque relance (J+${E.settingsOf(a).relances.days.join(', J+')}) et peut l'accepter en un clic.</p>`;
+<p class="small muted">Devis fait dans Trust Up, Excel ou sur papier ? Indiquez le montant et la date d'envoi, joignez le PDF : le client le retrouve dans chaque relance (J+${E.settingsOf(a).relances.days.join(', J+')}) et peut l'accepter en ligne.</p>${inApp ? '</details>' : ''}`;
   }
   /** Enregistre le devis fait ailleurs sur la fiche : montant, n°, fichier, puis relances comptées depuis la date d'envoi. */
   function applyExternal(a, l, b, file) {
     const err = QF.save(db, a.id, l.id, file);
     if (err) return { err };
     const amount = amountOf(b.quote_amount);
+    // Un devis fait ailleurs remplace celui préparé dans l'appli (les versions déjà envoyées restent gardées).
+    if (Q.parse(l).length && (file || (amount && amount !== l.quote_amount))) E.updateLead(db, l.id, { quote_lines: null, quote_regime: null, quote_discount: null, quote_deposit: null });
     const sentAt = sentDate(b.sent_on);
     const extra = { quote_ref: String(b.quote_ref || '').trim().slice(0, 30) || null };
     if (amount) extra.quote_amount = amount;
@@ -420,7 +425,11 @@ out.textContent=n?n+' champ(s) rempli(s) depuis le devis (surlignés) : vérifie
     let key;
     if (type === 'devis') {
       if (!Q.parse(l).length && !l.quote_amount) return res.redirect(`/app/demandes/${l.id}/devis`);
-      if (!l.quote_sent_at || l.status !== 'devis_envoye') {
+      const v = QV.current(db, l);
+      // Nouvelle version seulement si le client n'a pas déjà ce devis : renvoyer un devis accepté ne change pas son statut.
+      if (!v || QV.hasChanges(db, a, l) || QV.isExpired(v) && v.state === 'envoye' || (v.state !== 'accepte' && l.status !== 'devis_envoye')) {
+        const [problem] = Q.problems(db, a, l);
+        if (problem) return res.redirect(`/app/demandes/${l.id}${Q.parse(l).length ? '/devis' : ''}?err=${encodeURIComponent(problem)}`);
         db.prepare(`UPDATE messages SET status='annule', error='envoyé par WhatsApp' WHERE lead_id=? AND kind='devis' AND status='en_attente'`).run(l.id);
         l = E.setStatus(db, a, l.id, 'devis_envoye');
       }
@@ -514,71 +523,6 @@ ${ok && list.length ? `<form method="post" action="/app/avis-anciens-clients"><d
     if (out.error) return res.redirect('/app/avis-anciens-clients?err=' + encodeURIComponent(out.error));
     E.processDue(db).catch(() => {});
     back(res, '/app/messages', `${out.sent} demande${out.sent > 1 ? 's' : ''} d'avis programmée${out.sent > 1 ? 's' : ''}${out.days > 1 ? `, étalée${out.sent > 1 ? 's' : ''} sur ${out.days} jours` : ''}.`);
-  });
-
-  // ---------- Devis fait dans l'appli ----------
-  function quoteCard(a, l) {
-    const lines = Q.parse(l);
-    const ext = !lines.length && QF.info(db, l.id);
-    if (ext || (!lines.length && l.source === 'devis_externe' && l.quote_amount)) {
-      // Devis fait dans un autre logiciel : on montre ce que le client voit, pas l'éditeur de devis.
-      const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : '';
-      return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')} <span class="small muted" style="font-weight:400">fait dans un autre logiciel</span></h3>${l.quote_amount ? `<div class="qbig">${Q.eur2(l.quote_amount)}</div>` : ''}
-${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} joint : <a href="/app/demandes/${l.id}/fichier" target="_blank">${U.esc(ext.filename || 'devis')}</a></p>` : ''}${seen ? `<p class="seen-line">${seen}${l.client_response === 'accepte' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>` : ''}
-<div class="actions"><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank"><input type="hidden" name="type" value="devis"><button class="btn sm sec wa">${icon('msg')}Envoyer par WhatsApp</button></form>` : ''}</div></div>`;
-    }
-    if (!lines.length) return `<div class="card"><h3>${icon('file')}Devis</h3><p class="small muted">Préparez le devis ici : le client le reçoit par SMS et par e-mail, voit le détail et la TVA, et l'accepte en un clic. Les relances partent toutes seules.</p>
-<p><a class="btn" href="/app/demandes/${l.id}/devis">Préparer le devis</a></p></div>`;
-    const tot = Q.totals(lines, l.quote_vat);
-    const seen = l.quote_views ? `${icon('eye')} Ouvert ${l.quote_views} fois par le client, dernière fois le ${U.frDate(l.quote_viewed_at)}` : l.quote_sent_at ? 'Pas encore ouvert par le client' : 'Brouillon : pas encore envoyé';
-    return `<div class="card"><h3>${icon('file')}Devis ${U.esc(l.quote_ref || '')}</h3><div class="qbig">${Q.eur2(tot.ttc)} <span class="small muted" style="font-weight:400;letter-spacing:0">TVAC</span></div><div class="small muted">${Q.eur2(tot.ht)} HTVA · ${U.esc(Q.rateInfo(a, l.quote_vat)[1])}</div>
-<p class="seen-line">${seen}${l.client_response === 'accepte' ? ' · <b style="color:#2f9e44">accepté en ligne</b>' : ''}</p>
-<div class="actions"><a class="btn sm sec" href="/app/demandes/${l.id}/devis">Modifier</a><a class="btn sm sec" href="/c/${l.token}?apercu=1" target="_blank">Voir comme le client</a>${l.quote_sent_at ? '' : `<form method="post" action="/app/demandes/${l.id}/devis/envoyer"><button class="btn sm">Envoyer au client</button></form>`}${waDigits(l) ? `<form method="post" action="/app/demandes/${l.id}/whatsapp" target="_blank"><input type="hidden" name="type" value="devis"><button class="btn sm sec wa">${icon('msg')}${l.quote_sent_at ? 'Renvoyer' : 'Envoyer'} par WhatsApp</button></form>` : ''}</div></div>`;
-  }
-  r.get('/demandes/:id/devis', (req, res) => {
-    const a = req.account, l = lead(req); if (!l) return res.redirect('/app/demandes');
-    const lines = Q.parse(l);
-    const rows = [...lines, ...Array.from({ length: lines.length ? 2 : 4 }, () => ({ desc: '', qty: '', unit: '', price: '' }))];
-    const rate = l.quote_vat ?? Q.defaultRate(a);
-    const row = (x) => `<tr><td><input name="desc" value="${U.esc(x.desc)}" placeholder="Ex. ${U.esc(TR.workTypes(a)[0][0])}, fourniture et pose"></td><td><input name="qty" inputmode="decimal" value="${U.esc(String(x.qty).replace('.', ','))}" placeholder="1"></td>
-<td><input name="unit" value="${U.esc(x.unit)}" placeholder="pc, h, m²"></td><td><input name="price" inputmode="decimal" value="${x.price === '' ? '' : U.esc(String(x.price).replace('.', ','))}" placeholder="0,00"></td><td class="n lt"></td></tr>`;
-    res.send(appLayout(req, `Devis · ${fullName(l)}`, `<a class="back" href="/app/demandes/${l.id}">${icon('left')}${fullName(l)}</a>
-<h1>Devis pour ${fullName(l)}${l.work_type ? ` <span class="muted" style="font-weight:400">· ${U.esc(l.work_type)}</span>` : ''}</h1>
-<form method="post" action="/app/demandes/${l.id}/devis" data-quote><div class="card">
-<table class="qedit"><thead><tr><th>Description</th><th style="width:80px">Qté</th><th style="width:90px">Unité</th><th style="width:130px">Prix unit. HTVA (€)</th><th style="width:110px" class="n">Total</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>
-<p class="small muted"><button type="button" class="btn sm sec" data-addline>${icon('plus')}Ajouter une ligne</button> <span style="margin-left:6px">Les lignes vides sont ignorées.</span></p>
-<div class="row"><div><label>TVA</label><select name="vat">${Q.ratesFor(a).map(([v, lab, note]) => `<option value="${v}" ${Number(rate) === v ? 'selected' : ''} data-rate="${v}">${lab}${note ? ' · ' + U.esc(note.split(' : ')[0]) : ''}</option>`).join('')}</select></div>
-<div style="flex:0 0 160px"><label>Validité (jours)</label><input name="valid" type="number" min="1" max="365" value="${l.quote_valid_days || 30}"></div>
-<div style="flex:0 0 160px"><label>N° de devis</label><input name="ref" value="${U.esc(l.quote_ref || Q.nextRef(db, a))}"></div></div>
-<label>Conditions et remarques (visibles par le client)</label><textarea name="notes" placeholder="Ex. Acompte de 30 % à la commande. Délai d'intervention : 2 semaines.">${U.esc(l.quote_notes || '')}</textarea>
-<p class="qtot" data-totals></p>
-<div class="actions"><button class="btn" name="action" value="send">${l.quote_sent_at ? 'Enregistrer et renvoyer au client' : 'Enregistrer et envoyer au client'}</button><button class="btn sec" name="action" value="save">Enregistrer le brouillon</button></div>
-<p class="small muted">Le client reçoit un SMS et un e-mail avec un lien vers le devis. Il l'accepte en un clic, et les relances à J+${E.settingsOf(a).relances.days.join(', J+')} partent s'il ne répond pas.</p></div></form>`, 'demandes'));
-  });
-  r.post('/demandes/:id/devis', (req, res) => {
-    const a = req.account, l = lead(req); if (!l) return res.redirect('/app/demandes');
-    const b = req.body || {};
-    const lines = Q.linesFromForm(b);
-    const rate = Q.ratesFor(a).some(([v]) => v === Number(b.vat)) ? Number(b.vat) : Q.defaultRate(a);
-    if (!lines.length) return res.redirect(`/app/demandes/${l.id}/devis?err=` + encodeURIComponent('Ajoutez au moins une ligne au devis.'));
-    const tot = Q.totals(lines, rate);
-    E.updateLead(db, l.id, { quote_lines: JSON.stringify(lines), quote_vat: rate, quote_notes: String(b.notes || '').slice(0, 2000), quote_valid_days: Math.min(365, Math.max(1, parseInt(b.valid, 10) || 30)),
-      quote_ref: String(b.ref || '').trim().slice(0, 30) || Q.nextRef(db, a), quote_amount: tot.ttc });
-    if (b.action !== 'send') return back(res, `/app/demandes/${l.id}`, 'Devis enregistré (brouillon).');
-    sendNow(req, res, l);
-  });
-  async function sendNow(req, res, l) {
-    const { sent, lead: fresh } = E.sendQuote(db, req.account, l.id);
-    const none = `Devis prêt, mais pas envoyé : ${E.noContact(fresh)}. Copiez-lui le lien « Voir comme le client ».`;
-    const r = sent ? D.summary(await E.deliver(db, l.id, ['devis']), { done: 'Devis envoyé au client', what: 'Devis', none }) : { ok: false, text: none };
-    const left = E.relanceState(db, l.id).pending;
-    if (r.ok && left) r.text += ` ${left} relance${left > 1 ? 's' : ''} programmée${left > 1 ? 's' : ''}.`;
-    told(res, `/app/demandes/${l.id}`, r);
-  }
-  r.post('/demandes/:id/devis/envoyer', (req, res) => {
-    const l = lead(req); if (!l) return res.redirect('/app/demandes');
-    if (!Q.parse(l).length) return res.redirect(`/app/demandes/${l.id}/devis`);
-    sendNow(req, res, l);
   });
 
   const gcal = (a, l) => {
