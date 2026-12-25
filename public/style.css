@@ -28,7 +28,7 @@ svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh;background:linear-gradient(90deg,var(--side) 239px,var(--line) 239px,var(--line) 240px,var(--bg) 240px)}
 .side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px;gap:1px;position:sticky;top:0;height:100vh;overflow-y:auto}
 .side .brand{display:flex;align-items:center;gap:9px;padding:4px 8px 14px;font-weight:650;font-size:15.5px;letter-spacing:-.01em;color:var(--ink)}
-.mark{width:26px;height:26px;border-radius:7px;background:var(--primary);display:grid;place-items:center;color:#fff;flex:none}
+.mark{width:26px;height:26px;border-radius:7px;background:var(--accent);display:grid;place-items:center;color:#fff;flex:none}
 .mark svg{width:16px;height:16px}
 .company{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:8px 9px;border-radius:8px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
 .company .ico{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);flex:none}
@@ -203,17 +203,21 @@ body:has(.pub){background:var(--canvas)}
 .demo-l .brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:16px;text-decoration:none;color:var(--ink)}
 .demo-l h1{font-size:30px;letter-spacing:-.025em;margin:18px 0 0;line-height:1.15}
 .demo-l .lead{font-size:15.5px;color:var(--ink-2);margin:0}
-.metiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;border:0}
-.metiers legend{font-weight:600;font-size:13px;margin-bottom:8px;padding:0}
-.metier{position:relative;margin:0;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;font-weight:500;font-size:14px;color:var(--ink);background:#fff;transition:border-color .15s,box-shadow .15s}
-.metier:hover{border-color:#c9ccd2}
-.metier input{position:absolute;opacity:0;pointer-events:none}
-.metier .sic{width:28px;height:28px}
-.metier:has(input:checked){border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
-.metier:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.demo-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.demo-form label{grid-column:1/-1;margin:0;font-weight:600;font-size:13px}.demo-form select{margin:0;font-size:16px;height:46px}
+.demo-t{font-weight:600;font-size:13px;margin:0 0 8px}
+.demo-steps{list-style:none;counter-reset:d;margin:0;padding:0;display:grid;gap:12px}.demo-steps li{counter-increment:d;position:relative;padding-left:40px}
+.demo-steps li::before{content:counter(d);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent-text);font-weight:650;display:grid;place-items:center}
+.demo-steps b{display:block;font-weight:600}.demo-steps span{color:var(--ink-2);font-size:13.5px}
+.demo-msg{margin:0 0 16px;padding:12px 14px;background:var(--ok-soft);border-radius:var(--r);white-space:pre-line;overflow-wrap:anywhere}
+/* Visite guidée en haut du tableau de bord d'une démo */
+.tour{border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:var(--r);padding:14px;margin:0 0 22px}
+.tour-h{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;margin-bottom:10px}.tour-h b{font-size:15px;font-weight:650}.tour-h span{color:var(--ink-2);font-size:13px}
+.tour ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tour li a{display:flex;gap:11px;height:100%;padding:12px;background:#fff;border:1px solid var(--line);border-radius:9px;text-decoration:none;color:var(--ink)}.tour li a:hover{border-color:var(--accent)}
+.tour i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-style:normal;font-weight:650;font-size:13px;display:grid;place-items:center}
+.tour li b{display:block;font-weight:600}.tour li small{color:var(--ink-2);font-size:12.5px;line-height:1.4;display:block}
+@media (max-width:860px){.tour ol{grid-template-columns:minmax(0,1fr);gap:8px}}
 .demo-l .btn{padding:12px 18px;font-size:15px}
-.demo-l ul.seen{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:13.5px;color:var(--ink-2)}
-.demo-l ul.seen li{display:flex;gap:9px;align-items:flex-start}.demo-l ul.seen svg.i{color:var(--ok);margin-top:2px}
 .demo-r{background:var(--canvas);border-left:1px solid var(--line);padding:56px 0 0 48px;overflow:hidden;display:flex;align-items:center}
 .demo-r img{width:960px;max-width:none;border-radius:12px 0 0 12px;border:1px solid var(--line);border-right:0;box-shadow:var(--shadow-lg);display:block}
 .demo-note{font-size:12.5px;color:var(--mut);margin:0}
@@ -346,7 +350,6 @@ input[type=color]{padding:3px 4px;height:40px;cursor:pointer}
 .legal h2{font-size:17px;margin:26px 0 8px}.legal p,.legal li{line-height:1.6}.legal ul{padding-left:20px}.legal li{margin:4px 0}
 .legal table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}.legal th,.legal td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:8px 6px}
 .legal .legal-note{color:var(--mut);font-size:13px;margin-top:26px}.legal .legal-links{font-size:13px}
-mark.todo{background:#fff3bf;border:1px dashed #e0a800;border-radius:4px;padding:0 5px;font-weight:600;color:#7a5a00}
 footer.ouvrago-legal{text-align:center;color:var(--mut);font-size:13px;padding:8px 18px 28px}footer.ouvrago-legal a,footer.ouvrago-legal nav{color:var(--mut);display:inline}
 .side .foot .legal-mini{color:var(--faint);font-size:11px;text-decoration:none}.side .foot .legal-mini:hover{text-decoration:underline}
 .legal-mini-row{font-size:12px;color:var(--mut);padding:6px 12px;margin:0}.legal-mini-row a{color:var(--mut)}

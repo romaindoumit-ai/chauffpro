@@ -82,8 +82,8 @@ const PRIVACY = {
     title: 'Mentions légales et données personnelles',
     rows: [
       ['Éditeur', a.editor], ['Données collectées', "nom, prénom, téléphone, e-mail, adresse, description et photos de votre projet, uniquement pour répondre à votre demande (devis, prise de rendez-vous, suivi de votre devis, demande d'avis après intervention)."],
-      ['Base légale', 'votre consentement et les mesures précontractuelles prises à votre demande.'], ['Durée de conservation', '3 ans après le dernier contact, puis suppression.'],
-      ['Destinataires', `${a.company} et ses sous-traitants techniques (hébergement, envoi de SMS et d'e-mails), situés dans l'Union européenne. Vos données ne sont jamais vendues.`],
+      ['Base légale', 'votre consentement et les mesures précontractuelles prises à votre demande.'], ['Durée de conservation', 'le temps de traiter votre demande et de suivre vos travaux. Vous pouvez demander la suppression de vos données à tout moment.'],
+      ['Destinataires', `${a.company} et ses sous-traitants techniques (hébergement, envoi de SMS et d'e-mails), avec des serveurs situés dans l'Union européenne. Vos données ne sont jamais vendues.`],
       ['Vos droits', `accès, rectification, effacement, opposition. Écrivez à ${a.email}. Vous pouvez arrêter les relances à tout moment avec le lien présent en bas de chaque e-mail, ou sur simple demande. Vous pouvez aussi introduire une réclamation auprès de ${a.authority}.`],
     ],
   }),
@@ -91,8 +91,8 @@ const PRIVACY = {
     title: 'Wettelijke vermeldingen en persoonsgegevens',
     rows: [
       ['Uitgever', a.editor], ['Verzamelde gegevens', 'naam, voornaam, telefoon, e-mail, adres, beschrijving en foto\'s van uw project, enkel om uw aanvraag te beantwoorden (offerte, afspraak, opvolging van uw offerte, vraag om een review na de werken).'],
-      ['Rechtsgrond', 'uw toestemming en de precontractuele maatregelen op uw verzoek.'], ['Bewaartermijn', '3 jaar na het laatste contact, daarna worden ze gewist.'],
-      ['Ontvangers', `${a.company} en zijn technische onderaannemers (hosting, verzending van sms'en en e-mails), gevestigd in de Europese Unie. Uw gegevens worden nooit verkocht.`],
+      ['Rechtsgrond', 'uw toestemming en de precontractuele maatregelen op uw verzoek.'], ['Bewaartermijn', 'zolang nodig om uw aanvraag te behandelen en uw werken op te volgen. U kunt op elk moment vragen om uw gegevens te wissen.'],
+      ['Ontvangers', `${a.company} en zijn technische onderaannemers (hosting, verzending van sms'en en e-mails), met servers in de Europese Unie. Uw gegevens worden nooit verkocht.`],
       ['Uw rechten', `inzage, verbetering, wissing, bezwaar. Schrijf naar ${a.email}. U kunt de herinneringen op elk moment stoppen via de link onderaan elke e-mail, of op eenvoudig verzoek. U kunt ook klacht indienen bij ${a.authority}.`],
     ],
   }),

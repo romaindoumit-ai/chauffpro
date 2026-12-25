@@ -24,7 +24,8 @@ module.exports = (db) => {
     const test = B.enabled() && B.testMode() ? '<div class="banner info">Mode test : aucun vrai paiement. Utilisez la carte <b>4242 4242 4242 4242</b>, une date future et n\'importe quel code.</div>' : '';
     const noPay = !B.enabled() ? '<p class="small muted">Votre compte sera activé après un rapide appel de mise en place. Aucun paiement n\'est demandé maintenant.</p>' : '<p class="small muted">Paiement sécurisé par Stripe. Résiliable chaque mois depuis votre espace.</p>';
     return publicLayout(`Inscription · ${APP_NAME()}`, `<div class="card"><h1>Démarrer avec ${U.esc(APP_NAME())}</h1>
-<p class="muted">Plus de devis signés, plus d'avis Google, sans y passer vos soirées. <a href="/demo">Voir la démo d'abord</a></p>${test}
+<p class="muted">Vous préférez en parler d'abord ? <a href="/rappelez-moi?de=inscription">Romain vous rappelle</a> · <a href="/demo">Voir la démo</a></p>${test}
+${left ? `<div class="banner info">${U.esc(B.OFFER.short)}</div>` : ''}
 ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <form method="post" action="/inscription"><div class="plans">${cards}</div>
 <h2>Votre entreprise</h2>
@@ -38,7 +39,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <input class="hp" name="website" tabindex="-1" autocomplete="off">
 <label class="chk"><input type="checkbox" name="cgv" value="1" required ${values.cgv ? 'checked' : ''}> <span>J'accepte les <a href="/conditions-generales" target="_blank" rel="noopener">conditions générales d'abonnement</a> et j'ai lu la <a href="/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</span></label>
 <p><button class="btn" style="width:100%">${B.enabled() ? 'Continuer vers le paiement' : 'Créer mon compte'}</button></p>${noPay}
-<p class="small muted">Prix hors TVA. Ouvrago est soumis au régime de la franchise TVA : aucune TVA n'est ajoutée. Une facture vous est envoyée automatiquement après chaque paiement.</p></form></div>`, { legal: true });
+<p class="small muted">Abonnement au mois, sans engagement. Aucune TVA n'est ajoutée à ces prix.${B.enabled() ? ' Une facture vous est envoyée après chaque paiement.' : ''}</p></form></div>`, { legal: true });
   }
 
   r.get('/inscription', (req, res) => res.send(page({ plan: req.query.formule, trade: req.query.metier })));
