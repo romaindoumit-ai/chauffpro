@@ -2,6 +2,7 @@
 const express = require('express');
 const U = require('../util');
 const E = require('../engine');
+const D = require('../delivery');
 const { appLayout, publicLayout, fullName, icon, pageHead } = require('../views');
 const I = require('../i18n');
 const TR = require('../trades');
@@ -172,12 +173,15 @@ ${data('devis-data', { prices: priceItems(a).map((x) => ({ label: x.label, unit:
     return sendNow(req, res, fresh);
   }));
 
-  function sendNow(req, res, l) {
+  async function sendNow(req, res, l) {
     const a = req.account, v = QV.current(db, l), url = `/app/demandes/${l.id}`;
     if (v && v.state === 'accepte' && !QV.hasChanges(db, a, l)) return back(res, url, 'Ce devis est déjà accepté tel quel : rien à renvoyer.');
-    const { sent } = E.sendQuote(db, a, l.id);
-    E.processDue(db).catch(() => {});
-    return back(res, url, sent ? 'Devis envoyé au client. Les relances sont programmées.' : "Devis prêt, mais ce client n'a ni mobile ni e-mail : copiez-lui le lien « Voir comme le client ».");
+    const { sent, lead: fresh } = E.sendQuote(db, a, l.id);
+    const none = `Devis prêt, mais pas envoyé : ${E.noContact(fresh)}. Copiez-lui le lien « Voir comme le client ».`;
+    const r = sent ? D.summary(await E.deliver(db, l.id, ['devis']), { done: 'Devis envoyé au client', what: 'Devis', none }) : { ok: false, text: none };
+    const left = E.relanceState(db, l.id).pending;
+    if (r.ok && left) r.text += ` ${left} relance${left > 1 ? 's' : ''} programmée${left > 1 ? 's' : ''}.`;
+    return (r.ok ? back : fail)(res, url, r.text);
   }
   r.post('/demandes/:id/devis/envoyer', withLead((req, res, l) => {
     const [problem] = Q.problems(db, req.account, l);
@@ -208,7 +212,7 @@ ${data('devis-data', { prices: priceItems(a).map((x) => ({ label: x.label, unit:
   }));
 
   // ---------- Acompte ----------
-  r.post('/demandes/:id/acompte', withLead((req, res, l) => {
+  r.post('/demandes/:id/acompte', withLead(async (req, res, l) => {
     const a = req.account, b = req.body || {}, url = `/app/demandes/${l.id}`, v = QV.accepted(db, l), now = U.iso(new Date());
     if (!v) return fail(res, url, "Le devis n'est pas encore accepté.");
     if (b.action === 'recu') {
@@ -228,12 +232,12 @@ ${data('devis-data', { prices: priceItems(a).map((x) => ({ label: x.label, unit:
     if (b.action === 'whatsapp' && waDigits(l)) {
       E.updateLead(db, l.id, { deposit_asked_at: now }); E.logEvent(db, a.id, l.id, 'acompte', `Acompte de ${Q.eur2(due)} demandé par WhatsApp`);
       const s = E.settingsOf(a), t = l.lang === 'nl' ? { ...s.templates, ...s.templates_nl } : s.templates;
-      return res.redirect(303, `https://wa.me/${waDigits(l)}?text=${encodeURIComponent(E.fill(t.acompte_sms, { ...E.varsFor(a, l), ...extra }))}`);
+      return res.redirect(303, `https://wa.me/${waDigits(l)}?text=${encodeURIComponent(E.fill(t.acompte_whatsapp, { ...E.varsFor(a, l), ...extra }))}`);
     }
     if (!E.schedule(db, a, l, 'acompte', 'email', new Date(), { respectWindow: false, extra })) return fail(res, url, "La demande n'a pas pu partir : vérifiez l'e-mail du client.");
     E.updateLead(db, l.id, { deposit_asked_at: now }); E.logEvent(db, a.id, l.id, 'acompte', `Acompte de ${Q.eur2(due)} demandé par e-mail`);
-    E.processDue(db).catch(() => {});
-    return back(res, url, `Demande d'acompte de ${Q.eur2(due)} envoyée.`);
+    const sent = D.summary(await E.deliver(db, l.id, ['acompte']), { done: `Demande d'acompte de ${Q.eur2(due)} envoyée`, what: "Demande d'acompte" });
+    return (sent.ok ? back : fail)(res, url, sent.text);
   }));
 
   // ---------- Liste de prix ----------

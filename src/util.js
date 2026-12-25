@@ -44,6 +44,7 @@ function normalizePhone(raw, country) {
     else if (/^0[67]\d{8}$/.test(p)) p = '+33' + p.slice(1); // mobile français tapé sans indicatif
   }
   if (cc === 'FR' && /^0[1-9]\d{8}$/.test(p)) p = '+33' + p.slice(1);
+  if (/^\+324[5-9]\d{6}$/.test(p)) return ''; // 0470 12 34 5 : GSM incomplet (il manque un chiffre), pas un numéro fixe
   if (p.startsWith('+32') && !/^\+32(4\d{8}|[1-9]\d{7})$/.test(p)) return '';
   if (p.startsWith('+33') && !/^\+33\d{9}$/.test(p)) return '';
   return /^\+\d{8,15}$/.test(p) ? p : '';
@@ -59,6 +60,37 @@ function displayPhone(p) {
 // Mobile = peut recevoir un SMS. Numéros étrangers (hors BE/FR) acceptés par défaut.
 const isMobile = (p) => /^\+33[67]\d{8}$/.test(p) || /^\+324[5-9]\d{7}$/.test(p) || (p.startsWith('+') && !p.startsWith('+33') && !p.startsWith('+32'));
 
+/** Pourquoi ce numéro est refusé, en une phrase à afficher ('' si le numéro est bon ou si le champ est vide). */
+function phoneIssue(raw, country, lang = 'fr') {
+  const typed = String(raw || '').trim();
+  if (!typed || normalizePhone(typed, country)) return '';
+  const fr = (COUNTRIES[country] ? country : DEFAULT_COUNTRY()) === 'FR';
+  const ex = fr ? '06 12 34 56 78' : '0470 12 34 56';
+  // Nombre de chiffres « à la nationale » : +32 470… et 0032 470… comptent comme 0470…
+  const n = typed.replace(/\(0\)/g, '').replace(/\D/g, '').replace(/^(00)?3[23]0?(?=\d{7})/, '0').length;
+  const len = n < 10 ? 'court' : n > 10 ? 'long' : '';
+  if (lang === 'nl') return `Dit telefoonnummer ${len === 'court' ? 'is onvolledig' : len === 'long' ? 'telt te veel cijfers' : 'klopt niet'}. Een gsm-nummer telt 10 cijfers, bijvoorbeeld ${ex}.`;
+  return `Ce numéro de téléphone ${len === 'court' ? 'est incomplet' : len === 'long' ? 'a trop de chiffres' : 'est incorrect'}. Un ${fr ? 'numéro de mobile' : 'GSM'} compte 10 chiffres, par exemple ${ex}.`;
+}
+// Fautes de frappe courantes dans l'adresse e-mail (ces domaines n'appartiennent à aucune messagerie connue).
+const EMAIL_TYPOS = { 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmil.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gnail.com': 'gmail.com', 'gmaill.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.cm': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.be': 'gmail.com', 'gmail.fr': 'gmail.com',
+  'hotmial.com': 'hotmail.com', 'hotmai.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmil.com': 'hotmail.com', 'hotmail.con': 'hotmail.com', 'hotmail.co': 'hotmail.com', 'outlok.com': 'outlook.com', 'outloo.com': 'outlook.com', 'outlook.con': 'outlook.com', 'yaho.com': 'yahoo.com', 'yahoo.con': 'yahoo.com',
+  'iclod.com': 'icloud.com', 'icloud.con': 'icloud.com', 'icoud.com': 'icloud.com', 'skynet.b': 'skynet.be', 'telenet.b': 'telenet.be', 'proximus.b': 'proximus.be' };
+const validEmail = (v) => /^[^\s@<>(),;:"\\]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(v) && !/\.\.|^\.|\.@/.test(v);
+/** Adresse corrigée si le domaine contient une faute de frappe connue, sinon ''. */
+function emailSuggestion(raw) {
+  const [user, domain] = String(raw || '').trim().toLowerCase().split('@');
+  return user && EMAIL_TYPOS[domain] ? `${user}@${EMAIL_TYPOS[domain]}` : '';
+}
+/** Pourquoi cette adresse e-mail est refusée, en une phrase à afficher ('' si elle est bonne ou vide). */
+function emailIssue(raw, lang = 'fr') {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  const fix = emailSuggestion(v);
+  if (fix) return lang === 'nl' ? `Er staat waarschijnlijk een tikfout in uw e-mailadres. Bedoelde u ${fix}?` : `L'adresse e-mail contient sans doute une faute de frappe. Vouliez-vous écrire ${fix} ?`;
+  if (validEmail(v)) return '';
+  return lang === 'nl' ? 'Dit e-mailadres is onvolledig. Voorbeeld: naam@gmail.com.' : 'Cette adresse e-mail est incomplète ou incorrecte. Exemple : nom@gmail.com.';
+}
 function slugify(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'artisan';
@@ -133,4 +165,4 @@ function parseNumber(v) {
   return sign * Number(t);
 }
 
-module.exports = { parseNumber, esc, token, hashPassword, checkPassword, COUNTRIES, DEFAULT_COUNTRY, countryOf, C, normalizePhone, displayPhone, isMobile, slugify, render, parisParts, inWindow, nextAllowed, holidays, frenchHolidays, iso, addDays, addHours, frDate, euros };
+module.exports = { parseNumber, phoneIssue, emailIssue, emailSuggestion, validEmail, esc, token, hashPassword, checkPassword, COUNTRIES, DEFAULT_COUNTRY, countryOf, C, normalizePhone, displayPhone, isMobile, slugify, render, parisParts, inWindow, nextAllowed, holidays, frenchHolidays, iso, addDays, addHours, frDate, euros };

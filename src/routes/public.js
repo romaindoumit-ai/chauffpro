@@ -51,7 +51,7 @@ ${extraField(a, lang, values)}</div>
 <div class="row"><div><label>${t('postal')} *</label><input name="postal_code" required autocomplete="postal-code" value="${v('postal_code')}"></div><div><label>${t('city')}</label><input name="city" value="${v('city')}"></div></div>
 ${V.picker(db, a, { selected: values.visit || '', lang })}
 <label>${t('details')}</label><textarea name="message">${v('message')}</textarea>
-<input class="hp" name="website" tabindex="-1" autocomplete="off">
+<input class="hp" name="website" tabindex="-1" autocomplete="off">${values.email_seen ? `<input type="hidden" name="email_seen" value="${v('email_seen')}">` : ''}
 <label class="chk"><input type="checkbox" name="consent" value="1" required> ${U.esc(t('consent', a.company_name))} <a href="${withLang(`/s/${a.slug}/confidentialite`, lang)}" target="_blank">${t('privacy')}</a></label>
 <p><button class="btn" style="width:100%">${t('submit_quote')}</button></p></form>`;
   }
@@ -65,8 +65,12 @@ ${V.picker(db, a, { selected: values.visit || '', lang })}
     if (limited(req.ip)) return res.status(429).send(publicLayout(t('too_many_t'), `<div class="card">${t('too_many')}</div>`, { lang }));
     const phone = U.normalizePhone(b.phone, a.country);
     let error = '';
+    const mailIssue = U.emailIssue(b.email, lang);
     if (!b.first_name || !b.work_type || !b.postal_code) error = t('err_required');
-    else if (!phone) error = t('err_phone');
+    else if (!phone) error = U.phoneIssue(b.phone, a.country, lang) || t('err_phone');
+    else if (mailIssue && !(U.validEmail(b.email.trim()) && b.email_seen === b.email.trim())) { // faute probable : on propose la correction, le client peut garder la sienne
+      error = mailIssue; b.email_seen = b.email.trim();
+    }
     else if (!b.consent) error = t('err_consent');
     else if (b.visit && !V.isAvailable(db, a, b.visit)) { error = t('err_slot'); b.visit = ''; }
     if (error) return res.status(400).send(publicLayout(`${t('quote_title')} · ${a.company_name}`, `<div class="card"><h1>${t('quote_title')}</h1>${quoteForm(a, { embed, values: b, error, lang })}</div>`, { color: a.primary_color, embed, lang }));
@@ -192,7 +196,12 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
   });
 
   // ---- Lien d'avis Google (compte les clics puis redirige) ----
-  r.get('/avis/:token', (req, res) => {
+  // Adresses courtes pour les SMS : /a = avis, /r = rendez-vous.
+  r.get('/r/:token', (req, res) => {
+    const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
+    res.redirect(`/rdv/${accountOf(lead).slug}?l=${lead.token}${lead.lang === 'nl' ? '&lang=nl' : ''}`);
+  });
+  r.get(['/avis/:token', '/a/:token'], (req, res) => {
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
     const a = accountOf(lead);
     if (!lead.review_clicked_at) {
@@ -205,7 +214,7 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     res.send(publicLayout(t('thanks'), `<div class="card"><h1>${t('thanks')}</h1></div>`, { lang: lead.lang }));
   });
 
-  // ---- Désinscription e-mail ----
+  // ---- Désinscription (cet artisan seulement) ----
   r.get('/desinscription/:token', (req, res) => {
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
     const lang = I.pickLang(req, req.query.lang ? null : lead.lang);
@@ -216,7 +225,7 @@ ${pick || `<div class="row"><div><label>${t('day')}</label><select name="day">${
     const lead = byToken(req.params.token); if (!lead) return notFound(res, I.pickLang(req));
     const lang = I.pickLang(req, lead.lang);
     const t = I.t(lang);
-    E.optOutEmail(db, lead);
+    E.optOutLead(db, lead);
     res.send(publicLayout(t('unsub_t'), `<div class="card"><h1>${t('unsub_done_h')}</h1><p>${t('unsub_done')}</p></div>`, { lang }));
   });
 

@@ -98,7 +98,7 @@ test('chantier terminé -> avis Google + rappel annulé si le lien est cliqué',
   E.setStatus(db, a, l.id, 'termine');
   const av = msgs(db, l.id).filter((m) => m.kind.startsWith('avis'));
   assert.deepEqual(av.map((m) => m.kind), ['avis', 'avis_relance']);
-  assert.match(av[0].html, /\/avis\//);
+  assert.match(av[0].html, /\/a\//);
   E.updateLead(db, l.id, { review_clicked_at: U.iso(new Date()) });
   await E.processDue(db, U.addDays(new Date(), 30));
   assert.equal(msgs(db, l.id).find((m) => m.kind === 'avis_relance').status, 'annule');
@@ -157,7 +157,7 @@ test('appel manqué -> SMS immédiat, pas de doublon, pas de SMS vers un fixe', 
   const { db, a } = setup();
   const r1 = E.missedCall(db, a, '06 98 76 54 32');
   assert.ok(r1.smsScheduled);
-  assert.match(msgs(db, r1.leadId).find((m) => m.kind === 'appel').body, /\/rdv\/test\?l=/);
+  assert.match(msgs(db, r1.leadId).find((m) => m.kind === 'appel').body, /\/r\/[\w-]{16}$/);
   assert.ok(E.missedCall(db, a, '0698765432').skipped);
   assert.equal(E.missedCall(db, a, '0478000000').smsScheduled, false);
 });
@@ -187,7 +187,7 @@ test("chantier terminé -> rappel d'entretien 12 mois plus tard, puis chaque ann
   assert.deepEqual(ent.map((m) => m.channel).sort(), ['email', 'sms']);
   const months = (new Date(ent[0].scheduled_at) - Date.now()) / (30.4 * 86400000);
   assert.ok(months > 11.5 && months < 12.5, `rappel dans ${months} mois`);
-  assert.match(ent.find((m) => m.channel === 'sms').body, /\/rdv\/test\?l=/);
+  assert.match(ent.find((m) => m.channel === 'sms').body, /\/r\/[\w-]{16} /);
   // Un an plus tard, les deux partent et l'année suivante est programmée (une seule fois)
   await E.processDue(db, U.nextAllowed(U.addDays(new Date(), 370), { start: 9, end: 19, country: 'BE' }));
   const after = msgs(db, l.id).filter((m) => m.kind === 'entretien');
