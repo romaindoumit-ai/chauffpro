@@ -135,14 +135,14 @@ test('WhatsApp : devis, relance et avis ouvrent WhatsApp avec le message écrit 
   assert.ok(s.db.prepare("SELECT 1 FROM events WHERE lead_id=? AND detail LIKE '%par WhatsApp%'").get(l.id));
   // Relance manuelle : texte de la relance 1, la relance automatique des 2 prochains jours est annulée.
   r = await s.req(`/app/demandes/${l.id}/whatsapp`, { method: 'POST', form: { type: 'relance' } });
-  assert.match(new URL(r.location).searchParams.get('text'), /Avez-vous pu regarder notre devis/);
+  assert.match(new URL(r.location).searchParams.get('text'), /avez-vous pu regarder notre devis/);
   assert.equal(s.db.prepare("SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind='relance_1' AND status='en_attente'").get(l.id).n, 0);
   // Avis Google après le chantier.
   await s.req(`/app/demandes/${l.id}/statut`, { method: 'POST', form: { status: 'termine' } });
   r = await s.req(`/app/demandes/${l.id}`);
   assert.match(r.text, /Demander par WhatsApp/);
   r = await s.req(`/app/demandes/${l.id}/whatsapp`, { method: 'POST', form: { type: 'avis' } });
-  assert.match(new URL(r.location).searchParams.get('text'), new RegExp(`/avis/${l.token}`));
+  assert.match(new URL(r.location).searchParams.get('text'), new RegExp(`/a/${l.token}`));
   assert.equal(s.db.prepare("SELECT COUNT(*) n FROM messages WHERE lead_id=? AND kind='avis' AND status='en_attente'").get(l.id).n, 0);
   // Pas de mobile : pas de bouton.
   await s.req('/app/demandes', { method: 'POST', form: { first_name: 'Fixe', phone: '02 512 34 56', consent: '1' } });

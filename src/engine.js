@@ -4,6 +4,7 @@ const { mergeSettings, KINDS, STATUSES } = require('./defaults');
 const providers = require('./providers');
 const V = require('./visits');
 const I = require('./i18n');
+const D = require('./delivery');
 
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const now = () => new Date();
@@ -21,15 +22,14 @@ function logEvent(db, accountId, leadId, type, detail = '') {
 function varsFor(account, lead = {}) {
   const amount = lead.quote_amount ? U.euros(lead.quote_amount) : '';
   const lang = lead.lang === 'nl' ? 'nl' : 'fr';
-  const nl = lang === 'nl' ? '&lang=nl' : '';
   return {
     prenom: lead.first_name || '', nom: lead.last_name || '',
     entreprise: account.company_name, artisan: (account.owner_name || account.company_name || '').split(' ')[0],
     tel: U.displayPhone(account.phone), travaux: lead.work_type ? I.workLabel(lead.work_type, lang) : I.t(lang)('your_work'),
     ref: lead.quote_ref ? `n°${lead.quote_ref}` : '', montant: amount, montant_txt: amount ? `, ${amount}` : '',
     lien: lead.token ? `${BASE()}/c/${lead.token}` : '',
-    lien_avis: lead.token ? `${BASE()}/avis/${lead.token}` : account.google_review_url || '',
-    lien_rdv: `${BASE()}/rdv/${account.slug}${lead.token ? `?l=${lead.token}${nl}` : ''}`,
+    lien_avis: lead.token ? `${BASE()}/a/${lead.token}` : account.google_review_url || '',
+    lien_rdv: lead.token ? `${BASE()}/r/${lead.token}` : `${BASE()}/rdv/${account.slug}`, // adresses courtes (/r, /a) : un SMS de moins
     visite: lead.visit_at ? V.label(lead.visit_at, account, lang) : '',
     chantier: lead.job_at ? jobLabel(lead, account, lang) : '',
   };
@@ -47,13 +47,16 @@ function emailHtml(account, text, { buttons = [], lead } = {}) {
 <div style="font-size:12px;color:#868e96;text-align:center;margin-top:14px">${U.esc(account.company_name)}${account.address ? ' · ' + U.esc(account.address) : ''}<br>${unsub}</div></div></body></html>`;
 }
 
+// Désinscription : elle ne vaut que pour l'artisan concerné, et seulement pour les messages qu'il envoie de lui-même.
+// Le devis demandé, la confirmation d'un rendez-vous ou son rappel restent envoyés.
+const COMMERCIAL = /^(relance|avis|entretien)/;
 function isOptedOut(db, lead, channel) {
   if (channel === 'sms') {
     if (lead.opt_out_sms) return true;
-    return !!db.prepare('SELECT 1 FROM opt_outs WHERE phone = ? LIMIT 1').get(lead.phone || '-');
+    return !!db.prepare('SELECT 1 FROM opt_outs WHERE phone=? AND (account_id=? OR account_id IS NULL) LIMIT 1').get(lead.phone || '-', lead.account_id ?? 0);
   }
   if (lead.opt_out_email) return true;
-  return !!db.prepare('SELECT 1 FROM opt_outs WHERE email = ? LIMIT 1').get((lead.email || '-').toLowerCase());
+  return !!db.prepare('SELECT 1 FROM opt_outs WHERE email=? AND (account_id=? OR account_id IS NULL) LIMIT 1').get((lead.email || '-').toLowerCase(), lead.account_id ?? 0);
 }
 
 /** Programme un message. Renvoie l'id ou null si impossible (pas de contact, désinscrit…). */
@@ -65,12 +68,12 @@ function schedule(db, account, lead, kind, channel, at, { tplKey, respectWindow 
   let to, body, subject = null, html = null;
   if (channel === 'sms') {
     to = lead.phone;
-    if (!to || !U.isMobile(to) || isOptedOut(db, lead, 'sms')) return null;
+    if (!to || !U.isMobile(to) || (COMMERCIAL.test(kind) && isOptedOut(db, lead, 'sms'))) return null;
     body = fill(t[`${tplKey || kind}_sms`], vars);
-    if (/^(relance|avis|entretien)/.test(kind) && s.sms_footer) body += ` ${s.sms_footer}`;
+    if (COMMERCIAL.test(kind) && s.sms_footer) body += ` ${s.sms_footer}`;
   } else {
     to = lead.email;
-    if (!to || isOptedOut(db, lead, 'email')) return null;
+    if (!to || lead.email_bad === to || (COMMERCIAL.test(kind) && isOptedOut(db, lead, 'email'))) return null;
     const key = tplKey || kind;
     body = fill(t[`${key}_email`], vars);
     subject = fill(t[`${key}_email_subject`], vars);
@@ -116,7 +119,7 @@ function createLead(db, account, data, { source = 'formulaire', notify = true, c
   const r = db.prepare(`INSERT INTO leads (account_id, first_name, last_name, phone, email, address, postal_code, city, work_type, message, preferred_slot, source, status, consent, token, created_at, updated_at, lang)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(account.id, (data.first_name || '').trim(), (data.last_name || '').trim(), phone, email,
     (data.address || '').trim(), (data.postal_code || '').trim(), (data.city || '').trim(), (data.work_type || '').trim(), (data.message || '').trim(),
-    (data.preferred_slot || '').trim(), source, data.visit_at ? 'rdv' : data.status || 'nouveau', data.consent ? 1 : 0, U.token(), U.iso(now()), U.iso(now()), data.lang === 'nl' ? 'nl' : 'fr');
+    (data.preferred_slot || '').trim(), source, data.visit_at ? 'rdv' : data.status || 'nouveau', data.consent ? 1 : 0, U.token(12), U.iso(now()), U.iso(now()), data.lang === 'nl' ? 'nl' : 'fr');
   if (data.visit_at) db.prepare('UPDATE leads SET visit_at=? WHERE id=?').run(data.visit_at, Number(r.lastInsertRowid));
   const lead = getLead(db, Number(r.lastInsertRowid));
   logEvent(db, account.id, lead.id, 'creation', `Demande reçue (${source})${lead.visit_at ? ` · visite réservée ${V.label(lead.visit_at, account)}` : ''}`);
@@ -146,7 +149,7 @@ function updateLead(db, id, fields) {
  * Relances J+2/7/14 comptées depuis `from`. `skipPast` : devis envoyé il y a quelques jours (ex. fait dans un autre logiciel) :
  * les relances dont la date est déjà passée sont sautées (pas de rafale de messages) ; si toutes sont passées, une seule relance part.
  */
-function scheduleRelances(db, account, lead, from = now(), { skipPast = false } = {}) {
+function scheduleRelances(db, account, lead, from = now(), { skipPast = false, atLeastOne = true } = {}) {
   const s = settingsOf(account).relances;
   cancelPending(db, lead.id, 'relance', 'replanifié');
   if (!s.enabled) return 0;
@@ -161,7 +164,7 @@ function scheduleRelances(db, account, lead, from = now(), { skipPast = false } 
     kept++;
     plan(`relance_${i + 1}`, at);
   });
-  if (skipPast && !kept && (s.days || []).length) plan('relance_1', now());
+  if (skipPast && atLeastOne && !kept && (s.days || []).length) plan('relance_1', now());
   return n;
 }
 
@@ -219,7 +222,7 @@ function scheduleVisitMessages(db, account, lead, { confirmNow = false } = {}) {
   }
   const v = U.parisParts(new Date(lead.visit_at));
   const r = reminderAt(lead.visit_at, s.window);
-  if (r) fixTomorrow(db, schedule(db, account, lead, 'rappel_visite', 'sms', r.at, { respectWindow: false }), r.back);
+  if (r) for (const ch of ['sms', 'email']) fixTomorrow(db, schedule(db, account, lead, 'rappel_visite', ch, r.at, { respectWindow: false }), r.back);
   return v;
 }
 
@@ -239,9 +242,12 @@ function reminderAt(iso, win) {
 }
 /** Rappel envoyé plus d'un jour avant : « demain » deviendrait faux (la date complète reste dans le message). */
 function fixTomorrow(db, msgId, back) {
-  if (!msgId || back === 1) return;
-  const m = db.prepare('SELECT body FROM messages WHERE id=?').get(msgId);
-  if (m) db.prepare('UPDATE messages SET body=? WHERE id=?').run(m.body.replace(/ demain,? /gi, ' ').replace(/ morgen /gi, ' '), msgId);
+  if (msgId && back !== 1) replaceTomorrow(db, msgId, ' ', ' ');
+}
+function replaceTomorrow(db, msgId, fr, nl) {
+  const m = db.prepare('SELECT body, html FROM messages WHERE id=?').get(msgId);
+  const fix = (t) => (t ? t.replace(/ demain,? /gi, fr).replace(/ morgen /gi, nl) : t);
+  if (m) db.prepare('UPDATE messages SET body=?, html=? WHERE id=?').run(fix(m.body), fix(m.html), msgId);
 }
 
 /** L'artisan fixe, déplace ou annule une visite. */
@@ -268,7 +274,7 @@ function setJob(db, account, leadId, iso, days = 1, { notifyClient = true } = {}
     const s = settingsOf(account);
     if (notifyClient) for (const ch of ['sms', 'email']) schedule(db, account, fresh, 'intervention', ch, now(), { respectWindow: false });
     const r = reminderAt(iso, s.window);
-    if (r) fixTomorrow(db, schedule(db, account, fresh, 'rappel_intervention', 'sms', r.at, { respectWindow: false }), r.back);
+    if (r) for (const ch of ['sms', 'email']) fixTomorrow(db, schedule(db, account, fresh, 'rappel_intervention', ch, r.at, { respectWindow: false }), r.back);
   }
   logEvent(db, account.id, leadId, 'chantier', iso ? `Chantier planifié : ${jobLabel(fresh, account)}` : 'Date de chantier retirée');
   return fresh;
@@ -298,12 +304,19 @@ function scheduleMaintenance(db, account, lead, from = now(), at = null) {
 }
 function addMonths(d, n) { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + n); return x; }
 
+/** Pourquoi aucun message ne peut partir vers ce client. */
+function noContact(lead) {
+  const bad = lead.email && lead.email_bad === lead.email;
+  if (lead.phone && !U.isMobile(lead.phone)) return `son numéro est un fixe et ${bad ? 'son adresse e-mail est refusée' : "il n'a pas d'e-mail"}`;
+  return bad ? "son adresse e-mail est refusée et il n'a pas de mobile" : "ce client n'a ni mobile ni e-mail";
+}
+
 /** Envoie au client le devis préparé dans l'appli (SMS + e-mail avec lien), puis lance les relances. */
 function sendQuote(db, account, leadId) {
   const fresh = setStatus(db, account, leadId, 'devis_envoye');
   cancelPending(db, leadId, 'devis', 'nouvel envoi');
   const n = ['sms', 'email'].map((ch) => schedule(db, account, fresh, 'devis', ch, now(), { respectWindow: false })).filter(Boolean).length;
-  logEvent(db, account.id, leadId, 'devis', n ? `Devis ${fresh.quote_ref || ''} envoyé au client (${n} message(s))` : "Devis prêt, mais le client n'a ni mobile ni e-mail : envoyez-lui le lien vous-même");
+  logEvent(db, account.id, leadId, 'devis', n ? `Devis ${fresh.quote_ref || ''} : envoi lancé (${n} message${n > 1 ? 's' : ''})`.replace('  ', ' ') : `Devis prêt, mais aucun message envoyé : ${noContact(fresh)}. Envoyez-lui le lien vous-même`);
   return { lead: fresh, sent: n };
 }
 
@@ -328,7 +341,7 @@ function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = 
   if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
   const fields = { status, ...extra };
   const t = U.iso(now());
-  if (status === 'devis_envoye') { fields.quote_sent_at = sentAt ? U.iso(sentAt) : t; fields.decided_at = null; fields.client_response = null; fields.call_next_at = null; fields.call_done_at = null; fields.call_attempts = 0; }
+  if (status === 'devis_envoye') { fields.quote_sent_at = sentAt ? U.iso(sentAt) : t; fields.decided_at = null; fields.client_response = null; fields.call_next_at = null; fields.call_done_at = null; fields.call_attempts = 0; fields.answered_at = null; fields.call_alerted_at = null; }
   if (['accepte', 'refuse', 'perdu'].includes(status)) fields.decided_at = t;
   if (status === 'termine') { fields.completed_at = t; if (!lead.decided_at) fields.decided_at = t; }
   updateLead(db, leadId, fields);
@@ -336,6 +349,8 @@ function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = 
   let info = '';
   if (status === 'devis_envoye') info = `${scheduleRelances(db, account, fresh, sentAt || now(), { skipPast: !!sentAt })} relance(s) programmée(s)`;
   else cancelPending(db, leadId, 'relance', 'statut changé');
+  // Affaire perdue ou chantier fini : plus de rappel « je passe demain ».
+  if (['refuse', 'perdu', 'termine'].includes(status)) for (const k of ['visite', 'rappel_visite', 'intervention', 'rappel_intervention']) cancelPending(db, leadId, k, status === 'termine' ? 'chantier terminé' : 'demande classée sans suite');
   if (status === 'termine') {
     info = `${scheduleReview(db, account, fresh)} demande(s) d'avis programmée(s)`;
     const n = scheduleMaintenance(db, account, fresh);
@@ -343,6 +358,51 @@ function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = 
   }
   logEvent(db, account.id, leadId, 'statut', `Statut : ${(STATUSES[status] || { label: status }).label}${info ? ' · ' + info : ''}`);
   return getLead(db, leadId);
+}
+
+/** « Il m'a répondu » : le client a appelé ou écrit à l'artisan. Les relances s'arrêtent, le devis reste en attente. */
+function clientAnswered(db, account, leadId) {
+  const lead = getLead(db, leadId);
+  if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
+  cancelPending(db, leadId, 'relance', "le client a répondu à l'artisan");
+  updateLead(db, leadId, { answered_at: U.iso(now()), client_response: lead.client_response === 'rappel' ? null : lead.client_response });
+  logEvent(db, account.id, leadId, 'client', "Le client a répondu directement à l'artisan : relances arrêtées");
+}
+/** Reprend les relances qui n'étaient pas encore parties (celles dont la date est passée sont sautées). */
+function resumeRelances(db, account, leadId) {
+  const lead = getLead(db, leadId);
+  if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
+  if (lead.status !== 'devis_envoye') return 0;
+  updateLead(db, leadId, { answered_at: null });
+  const n = scheduleRelances(db, account, getLead(db, leadId), new Date(lead.quote_sent_at || now()), { skipPast: true, atLeastOne: false });
+  logEvent(db, account.id, leadId, 'client', n ? `Relances reprises (${n} message${n > 1 ? 's' : ''})` : 'Relances reprises, mais toutes les dates sont passées');
+  return n;
+}
+/** Où en sont les relances de ce devis : pour ne jamais écrire « les relances continuent » s'il n'en reste pas. */
+function relanceState(db, leadId) {
+  const n = (st) => db.prepare(`SELECT COUNT(DISTINCT kind) n FROM messages WHERE lead_id=? AND kind LIKE 'relance%' AND status IN (${st})`).get(leadId).n;
+  return { sent: n("'envoye','simule'"), pending: n("'en_attente'"), failed: n("'echec'") };
+}
+
+/**
+ * Mobile ou e-mail corrigé sur la fiche : les messages déjà programmés partent vers la nouvelle adresse, ceux arrêtés parce que
+ * l'ancienne était refusée reprennent, et les relances d'un devis en attente sont complétées si un canal vient d'être ajouté.
+ */
+function contactChanged(db, account, before) {
+  const lead = getLead(db, before.id);
+  const t = U.iso(now());
+  for (const [field, channel] of [['phone', 'sms'], ['email', 'email']]) {
+    if ((lead[field] || '') === (before[field] || '')) continue;
+    if (field === 'email') updateLead(db, lead.id, { email_bad: null });
+    if (!lead[field] || (channel === 'sms' && !U.isMobile(lead.phone))) { db.prepare(`UPDATE messages SET status='annule', error='coordonnées retirées' WHERE lead_id=? AND channel=? AND status='en_attente' AND kind<>'notif'`).run(lead.id, channel); continue; }
+    db.prepare(`UPDATE messages SET to_addr=? WHERE lead_id=? AND channel=? AND status='en_attente' AND kind<>'notif'`).run(lead[field], lead.id, channel);
+    db.prepare(`UPDATE messages SET to_addr=?, status='en_attente', error=NULL WHERE lead_id=? AND channel=? AND status='annule' AND error=? AND scheduled_at>?`).run(lead[field], lead.id, channel, BAD_EMAIL, t);
+    if (lead.status === 'devis_envoye' && !lead.answered_at && lead.client_response !== 'rappel' && lead.quote_sent_at
+      && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND channel=? AND kind LIKE 'relance%' AND status='en_attente'`).get(lead.id, channel)) {
+      scheduleRelances(db, account, getLead(db, lead.id), new Date(lead.quote_sent_at), { skipPast: true, atLeastOne: false });
+    }
+  }
+  return getLead(db, lead.id);
 }
 
 /** Réponse du client via le lien de relance. */
@@ -354,7 +414,7 @@ function clientChoice(db, lead, choice) {
     notifyArtisan(db, account, lead.id, `🎉 Devis accepté par ${who}`, `${who} a indiqué accepter le devis${lead.quote_amount ? ' de ' + U.euros(lead.quote_amount) : ''}. Appelez-le pour fixer la date : ${U.displayPhone(lead.phone)}`);
   } else if (choice === 'rappel') {
     cancelPending(db, lead.id, 'relance', 'client demande un rappel');
-    updateLead(db, lead.id, { client_response: 'rappel' });
+    updateLead(db, lead.id, { client_response: 'rappel', answered_at: null });
     logEvent(db, account.id, lead.id, 'client', 'Le client demande à être rappelé');
     notifyArtisan(db, account, lead.id, `📞 ${who} souhaite être rappelé`, `${who} a une question sur le devis et demande à être rappelé : ${U.displayPhone(lead.phone) || lead.email}`);
   } else if (choice === 'non') {
@@ -375,32 +435,44 @@ function missedCall(db, account, fromRaw) {
   if (!lead) lead = createLead(db, account, { phone, work_type: '' }, { source: 'appel', notify: false, confirm: false });
   logEvent(db, account.id, lead.id, 'appel', `Appel manqué du ${U.displayPhone(phone)}`);
   const id = schedule(db, account, lead, 'appel', 'sms', now(), { window: { start: 8, end: 21, allDays: true } });
-  notifyArtisan(db, account, lead.id, `Appel manqué : ${U.displayPhone(phone)}`, `Appel manqué du ${U.displayPhone(phone)}. ${id ? 'Un SMS avec le lien de prise de RDV lui a été envoyé.' : "Aucun SMS envoyé (numéro fixe ou désinscrit) : pensez à rappeler."}`);
+  notifyArtisan(db, account, lead.id, `Appel manqué : ${U.displayPhone(phone)}`, `Appel manqué du ${U.displayPhone(phone)}. ${id ? 'Un SMS avec le lien de prise de RDV part tout de suite. Vous serez prévenu s\'il ne passe pas.' : "Aucun SMS envoyé (numéro fixe) : pensez à rappeler."}`);
   return { ok: true, leadId: lead.id, smsScheduled: !!id };
 }
 
-function optOutPhone(db, phoneRaw, accountId = null) {
-  const phone = U.normalizePhone(phoneRaw);
-  if (!phone) return 0;
-  db.prepare('INSERT INTO opt_outs (phone, account_id, created_at) VALUES (?,?,?)').run(phone, accountId, U.iso(now()));
-  const leads = db.prepare('SELECT id, account_id FROM leads WHERE phone=?').all(phone);
+/** Désinscrit ces fiches d'un canal : les messages commerciaux déjà programmés sont annulés. */
+function applyOptOut(db, leads, channel, reason, detail) {
   for (const l of leads) {
-    db.prepare('UPDATE leads SET opt_out_sms=1 WHERE id=?').run(l.id);
-    db.prepare(`UPDATE messages SET status='annule', error='STOP' WHERE lead_id=? AND channel='sms' AND status='en_attente'`).run(l.id);
-    logEvent(db, l.account_id, l.id, 'rgpd', 'Désinscription SMS (STOP)');
+    db.prepare(`UPDATE leads SET ${channel === 'sms' ? 'opt_out_sms' : 'opt_out_email'}=1 WHERE id=?`).run(l.id);
+    db.prepare(`UPDATE messages SET status='annule', error=? WHERE lead_id=? AND channel=? AND status='en_attente' AND (kind LIKE 'relance%' OR kind LIKE 'avis%' OR kind LIKE 'entretien%')`).run(reason, l.id, channel);
+    logEvent(db, l.account_id, l.id, 'rgpd', detail);
   }
   return leads.length;
 }
-function optOutEmail(db, lead) {
-  if (!lead.email) return;
-  db.prepare('INSERT INTO opt_outs (email, account_id, created_at) VALUES (?,?,?)').run(lead.email, lead.account_id, U.iso(now()));
-  for (const l of db.prepare('SELECT id FROM leads WHERE email=?').all(lead.email)) {
-    db.prepare('UPDATE leads SET opt_out_email=1 WHERE id=?').run(l.id);
-    db.prepare(`UPDATE messages SET status='annule', error='désinscription' WHERE lead_id=? AND channel='email' AND status='en_attente'`).run(l.id);
-  }
-  logEvent(db, lead.account_id, lead.id, 'rgpd', 'Désinscription e-mail');
+/**
+ * Réponse STOP à un SMS. Le SMS ne dit pas à quel artisan il répond : c'est celui qui a écrit en dernier à ce numéro.
+ * Si aucun n'a écrit, le numéro est bloqué partout, par prudence.
+ */
+function optOutPhone(db, phoneRaw, accountId = null) {
+  const phone = U.normalizePhone(phoneRaw);
+  if (!phone) return 0;
+  const account = accountId ?? db.prepare(`SELECT m.account_id FROM messages m WHERE m.channel='sms' AND m.to_addr=? AND m.kind<>'notif' AND m.status='envoye' ORDER BY m.sent_at DESC, m.id DESC LIMIT 1`).get(phone)?.account_id ?? null;
+  db.prepare('INSERT INTO opt_outs (phone, account_id, created_at) VALUES (?,?,?)').run(phone, account, U.iso(now()));
+  const leads = db.prepare('SELECT id, account_id FROM leads WHERE phone=? AND (? IS NULL OR account_id=?)').all(phone, account, account);
+  return applyOptOut(db, leads, 'sms', 'STOP', 'Désinscription SMS (STOP)');
 }
-
+/** Page « Ne plus recevoir de messages » : e-mails et SMS de cet artisan seulement. */
+function optOutLead(db, lead) {
+  const t = U.iso(now());
+  if (lead.email) {
+    const email = lead.email.toLowerCase();
+    db.prepare('INSERT INTO opt_outs (email, account_id, created_at) VALUES (?,?,?)').run(email, lead.account_id, t);
+    applyOptOut(db, db.prepare('SELECT id, account_id FROM leads WHERE account_id=? AND lower(email)=?').all(lead.account_id, email), 'email', 'désinscription', 'Désinscription e-mail');
+  }
+  if (lead.phone) {
+    db.prepare('INSERT INTO opt_outs (phone, account_id, created_at) VALUES (?,?,?)').run(lead.phone, lead.account_id, t);
+    applyOptOut(db, db.prepare('SELECT id, account_id FROM leads WHERE account_id=? AND phone=?').all(lead.account_id, lead.phone), 'sms', 'désinscription', 'Désinscription SMS');
+  }
+}
 
 // ---------- Relance en deux temps : les messages partent seuls, puis l'artisan appelle ----------
 // Un devis arrive dans « À appeler aujourd'hui » quand le client a demandé à être rappelé, qu'il a ouvert le devis
@@ -410,7 +482,7 @@ function callList(db, account, at = now()) {
   const s = settingsOf(account).relances;
   if (s.appel === false) return [];
   const days = Math.max(1, Number(s.appel_jours) || 4);
-  const rows = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='devis_envoye' AND COALESCE(phone,'')<>'' AND call_done_at IS NULL
+  const rows = db.prepare(`SELECT * FROM leads WHERE account_id=? AND status='devis_envoye' AND COALESCE(phone,'')<>'' AND call_done_at IS NULL AND answered_at IS NULL
     AND (client_response='rappel' OR (client_response IS NULL AND (
       (call_next_at IS NOT NULL AND call_next_at<=?) OR (call_next_at IS NULL AND (quote_sent_at<=? OR COALESCE(quote_views,0)>=2)))))`)
     .all(account.id, U.iso(at), U.iso(U.addDays(at, -days)));
@@ -431,7 +503,7 @@ function callOutcome(db, account, leadId, outcome, at = now()) {
     // Pas de réponse : on reproposera l'appel 2 jours plus tard (jours ouvrables), deux essais au maximum.
     const next = U.nextAllowed(U.addDays(at, 2), settingsOf(account).window);
     updateLead(db, leadId, n >= 2 ? { call_attempts: n, call_done_at: t } : { call_attempts: n, call_next_at: U.iso(next) });
-    logEvent(db, account.id, leadId, 'appel_relance', n >= 2 ? 'Appel de relance : pas de réponse (2e essai). Les relances automatiques continuent.' : `Appel de relance : pas de réponse. À rappeler le ${U.frDate(U.iso(next), false)}.`);
+    logEvent(db, account.id, leadId, 'appel_relance', n >= 2 ? 'Appel de relance : pas de réponse (2e essai).' : `Appel de relance : pas de réponse. À rappeler le ${U.frDate(U.iso(next), false)}.`);
     return getLead(db, leadId);
   }
   // 'joint' : client joint, il réfléchit. Les relances automatiques restantes continuent (ou reprennent s'il avait demandé un rappel).
@@ -440,21 +512,31 @@ function callOutcome(db, account, leadId, outcome, at = now()) {
   return getLead(db, leadId);
 }
 
-/** Chaque jour ouvrable vers 8 h : « N devis à appeler aujourd'hui » sur le téléphone (et par e-mail si l'artisan reçoit ses alertes par e-mail). */
+/**
+ * Vers 8 h, les jours ouvrables : une alerte par devis qui vient d'arriver dans « À appeler », pas tous les matins le même.
+ * Le premier jour ouvrable de la semaine, un résumé de tous les devis encore à appeler.
+ */
 function callDigests(db, at = now()) {
   const p = U.parisParts(at);
-  const day = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+  const ymd = (q) => `${q.y}-${String(q.m).padStart(2, '0')}-${String(q.d).padStart(2, '0')}`;
+  const day = ymd(p);
   if (p.h < 8 || p.h >= 19) return 0;
+  const week = ymd(U.parisParts(U.addDays(at, -Math.max(0, ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].indexOf(p.wd))))); // lundi de la semaine
   let n = 0;
   for (const a of db.prepare(`SELECT * FROM accounts WHERE active=1 AND is_admin=0 AND COALESCE(is_demo,0)=0 AND (last_call_digest IS NULL OR last_call_digest<>?)`).all(day)) {
     if (!U.inWindow(at, { start: 8, end: 19, country: U.countryOf(a) })) continue; // pas le dimanche ni les jours fériés
-    db.prepare('UPDATE accounts SET last_call_digest=? WHERE id=?').run(day, a.id);
-    const list = callList(db, a, at);
+    const recap = a.last_call_recap !== week;
+    db.prepare('UPDATE accounts SET last_call_digest=?, last_call_recap=? WHERE id=?').run(day, week, a.id);
+    const all = callList(db, a, at);
+    const fresh = all.filter((l) => !l.call_alerted_at || (l.call_next_at && l.call_next_at > l.call_alerted_at));
+    const list = recap ? all : fresh;
     if (!list.length) continue;
+    for (const l of fresh) db.prepare('UPDATE leads SET call_alerted_at=? WHERE id=?').run(U.iso(at), l.id);
     const total = list.reduce((x, l) => x + (l.quote_amount || 0), 0);
     const lines = list.slice(0, 8).map((l) => `• ${[l.first_name, l.last_name].filter(Boolean).join(' ') || U.displayPhone(l.phone)}${l.quote_amount ? `, ${U.euros(l.quote_amount)}` : ''} : ${CALL_WHY[l.call_why].toLowerCase()} (${U.displayPhone(l.phone)})`).join('\n');
-    notifyArtisan(db, a, null, `📞 ${list.length} devis à appeler aujourd'hui${total ? ` (${U.euros(total)})` : ''}`,
-      `Les relances automatiques sont parties. Un appel de votre part fait souvent la différence :\n${lines}${list.length > 8 ? `\n… et ${list.length - 8} autre(s)` : ''}\n\nNotez le résultat de chaque appel dans « À appeler aujourd'hui » sur votre tableau de bord.`);
+    const old = list.length - fresh.length;
+    notifyArtisan(db, a, null, `📞 ${list.length} devis à appeler ${old ? 'cette semaine' : "aujourd'hui"}${total ? ` (${U.euros(total)})` : ''}`,
+      `Un appel de votre part fait souvent la différence :\n${lines}${list.length > 8 ? `\n… et ${list.length - 8} autre(s)` : ''}\n\nNotez le résultat de chaque appel dans « À appeler aujourd'hui » sur votre tableau de bord. Un devis n'est signalé qu'une fois, puis dans le résumé du début de semaine.`);
     n++;
   }
   return n;
@@ -592,13 +674,170 @@ function monthlyReports(db, at = now()) {
 }
 
 // ---------- Envoi des messages arrivés à échéance ----------
-const RETRY_MINUTES = [2, 10];
+// Panne du fournisseur ou du réseau : nouveaux essais après 2 min, 10 min, 30 min, 1 h, 2 h, 4 h, 6 h et 10 h, soit environ 24 h.
+const RETRY_MINUTES = [2, 10, 30, 60, 120, 240, 360, 600];
+const BAD_EMAIL = 'adresse e-mail refusée';
 /** Erreur passagère ? Codes 429 et 5xx du fournisseur, ou panne réseau. Un 4xx (numéro invalide, plus de crédits…) est définitif. */
 function isTransient(e) {
-  const code = String(e && e.message || '').match(/\b(?:SMS|e-mail|Twilio)\s*(\d{3})\b/i) || String(e && e.message || '').match(/^\S+ (\d{3}):/);
-  if (code) return code[1] === '429' || code[1][0] === '5';
+  const msg = String(e && e.message || '');
+  if (/^Plafond/.test(msg)) return false;
+  const code = msg.match(/\b(?:SMS|e-mail|Twilio)\s*(\d{3})\b/i) || msg.match(/^\S+ (\d{3}):/);
+  if (code) return code[1] === '429' || code[1][0] === '5' || (/e-mail/i.test(msg) && ['401', '402', '403'].includes(code[1])); // e-mail : clé ou quota du jour, ça se répare dans la journée
   return true;
 }
+
+const WHAT = { devis: 'votre devis', confirmation: "l'accusé de réception de sa demande", visite: 'la confirmation de sa visite', rappel_visite: 'le rappel de sa visite', intervention: 'la date de son chantier', rappel_intervention: 'le rappel de son chantier', avis: "la demande d'avis", avis_relance: "le rappel d'avis", entretien: "le rappel d'entretien", attestation: "son attestation d'entretien", appel: 'le SMS après son appel' };
+const whatOf = (kind) => WHAT[kind] || (kind.startsWith('relance') ? 'la relance de votre devis' : (KINDS[kind] || kind).toLowerCase());
+const whoOf = (lead) => [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone) || lead.email || 'Votre client';
+
+/** Un message au client a échoué pour de bon. L'artisan est prévenu, sauf si le client l'a reçu (ou va le recevoir) par l'autre canal. */
+function alertFailure(db, account, lead, m) {
+  if (account.is_demo) return;
+  if (m.kind === 'appel') {
+    notifyArtisan(db, account, lead.id, `⚠️ SMS non parti : rappelez le ${U.displayPhone(m.to_addr)}`,
+      `Le SMS automatique après l'appel manqué du ${U.displayPhone(m.to_addr)} n'a pas pu partir : ${D.reason(m.error)}.\nRappelez ce client vous-même dès que possible, ou écrivez-lui par WhatsApp depuis sa fiche.`);
+    return;
+  }
+  const other = db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind=? AND id<>? AND status IN ('envoye','simule','en_attente') AND julianday(created_at)>=julianday(?)-0.001 LIMIT 1`).get(lead.id, m.kind, m.id, m.created_at);
+  if (other) return;
+  // Beaucoup d'échecs le même jour (SMS à l'arrêt, campagne d'avis) : une seule alerte groupée, le détail est sur le tableau de bord.
+  const urgent = /^(devis|visite|rappel_visite|intervention|rappel_intervention)$/.test(m.kind);
+  const today = db.prepare(`SELECT COUNT(*) n FROM messages WHERE account_id=? AND kind='notif' AND channel='email' AND subject LIKE '⚠️%' AND created_at>=?`).get(account.id, U.iso(U.addHours(now(), -24))).n;
+  if (!urgent && today > 5) return;
+  if (!urgent && today === 5) return notifyArtisan(db, account, null, '⚠️ Plusieurs messages ne partent pas', `Plusieurs clients n'ont pas reçu leur message : ${D.reason(m.error, m.channel)}.\nLa liste est sur votre tableau de bord, avec un bouton WhatsApp pour chaque client.`);
+  const wa = U.isMobile(lead.phone || '');
+  notifyArtisan(db, account, lead.id, `⚠️ ${whoOf(lead)} n'a pas reçu ${whatOf(m.kind)}`,
+    `${whoOf(lead)} n'a pas reçu ${whatOf(m.kind)} : ${D.reason(m.error, m.channel)}.\n${wa ? 'Sur sa fiche, le bouton WhatsApp ouvre le message déjà écrit : il ne reste qu\'à l\'envoyer.' : lead.phone ? `Appelez-le au ${U.displayPhone(lead.phone)}.` : 'Vérifiez son adresse e-mail sur sa fiche.'}`);
+}
+
+/** Plus de crédits SMS : tous les artisans sont concernés, l'administrateur est prévenu (une fois par jour). */
+function smsStopped(db, error, at) {
+  D.setSmsDown(db, at);
+  const day = U.iso(at).slice(0, 10);
+  if (D.config(db, 'sms_down_alert') === day) return;
+  D.setConfig(db, 'sms_down_alert', day);
+  const admin = db.prepare('SELECT * FROM accounts WHERE is_admin=1 ORDER BY id LIMIT 1').get();
+  if (admin) notifyArtisan(db, admin, null, '⚠️ Les SMS ne partent plus : crédits épuisés', `Le fournisseur SMS refuse les envois (${String(error).slice(0, 150)}).\nTant que des crédits n'ont pas été achetés chez Brevo, aucun client ne reçoit de SMS. Les e-mails partent normalement et les artisans voient ce qui n'est pas arrivé.`);
+}
+
+/** Plafond mensuel de SMS. Les SMS après appel manqué gardent une petite réserve : c'est le message le plus utile. */
+function checkSmsCap(db, account, m, parts, at) {
+  const cap = D.smsCap(account), ym = currentMonth(at);
+  const used = D.smsUsed(db, account.id, ...monthRange(ym));
+  const room = m.kind === 'appel' && cap > 0 ? Math.ceil(cap * 1.2) : cap;
+  if (used + parts <= room) return;
+  if (account.sms_cap_alert !== ym) {
+    db.prepare('UPDATE accounts SET sms_cap_alert=? WHERE id=?').run(ym, account.id);
+    notifyArtisan(db, account, null, `Plafond de SMS atteint (${used} ce mois-ci)`, `Vous avez utilisé ${used} SMS sur ${cap} ce mois-ci. Jusqu'au 1er du mois prochain, vos clients reçoivent leurs messages par e-mail seulement. Ceux qui n'ont pas d'e-mail apparaissent sur votre tableau de bord, avec un bouton WhatsApp.\nBesoin de plus de SMS ? Répondez à ce message.`);
+  }
+  throw new Error(`Plafond de SMS atteint (${used} sur ${cap})`);
+}
+
+/**
+ * Écart minimum entre deux relances différentes (ou entre la demande d'avis et son rappel) : après une coupure,
+ * elles repartent une par une au lieu d'arriver toutes les trois dans la même minute. Renvoie la nouvelle date, ou null.
+ */
+function spacedFrom(db, account, m, at) {
+  const s = settingsOf(account);
+  let gap = 0;
+  if (m.kind.startsWith('relance')) {
+    const d = (s.relances.days || []).slice(0, 3).map(Number);
+    gap = Math.min(3, ...d.slice(1).map((x, i) => x - d[i]).filter((x) => x > 0));
+  } else if (m.kind === 'avis_relance') gap = Math.min(3, Number(s.avis.reminder_days) || 0);
+  if (!(gap > 0)) return null;
+  const last = db.prepare(`SELECT sent_at FROM messages WHERE lead_id=? AND kind LIKE ? AND kind<>? AND status IN ('envoye','simule') ORDER BY sent_at DESC LIMIT 1`).get(m.lead_id, m.kind.startsWith('relance') ? 'relance%' : 'avis%', m.kind);
+  if (!last || !last.sent_at || new Date(last.sent_at) < U.addDays(at, -gap / 2)) return null;
+  return U.nextAllowed(U.addDays(last.sent_at, gap), s.window);
+}
+
+/** Message devenu inutile au moment de partir ? Renvoie la raison, ou null. */
+function outdated(m, lead, at) {
+  if (!lead) return null;
+  const late = (h) => new Date(m.created_at) < U.addHours(at, -h);
+  if (m.kind.startsWith('relance') && lead.status !== 'devis_envoye') return 'devis plus en attente';
+  if (m.kind.startsWith('relance') && lead.answered_at) return "le client a répondu à l'artisan";
+  if (m.kind === 'avis_relance' && lead.review_clicked_at) return 'avis déjà cliqué';
+  if (/^(rappel_)?visite$/.test(m.kind) && (!lead.visit_at || new Date(lead.visit_at) <= at || ['refuse', 'perdu', 'termine'].includes(lead.status))) return 'visite passée ou annulée';
+  if (/^(rappel_)?intervention$/.test(m.kind) && (!lead.job_at || new Date(lead.job_at) <= at || ['refuse', 'perdu', 'termine'].includes(lead.status))) return 'chantier passé ou annulé';
+  if (m.kind === 'confirmation' && late(72)) return 'trop tard';
+  return null;
+}
+
+const sending = new WeakMap(); // messages en cours d'envoi, par base : le même ne part jamais deux fois
+/** Envoie un message arrivé à échéance. Renvoie true s'il est parti. */
+async function sendOne(db, m, at = now()) {
+  if (!sending.has(db)) sending.set(db, new Set());
+  const busy = sending.get(db);
+  if (busy.has(m.id)) return false;
+  busy.add(m.id);
+  try { return await attempt(db, m, at); } finally { busy.delete(m.id); }
+}
+async function attempt(db, m, at) {
+  m = db.prepare('SELECT * FROM messages WHERE id=?').get(m.id);
+  if (!m || m.status !== 'en_attente') return false; // annulé ou déjà parti entre-temps
+  const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(m.account_id);
+  const lead = m.lead_id ? getLead(db, m.lead_id) : null;
+  const client = lead && m.kind !== 'notif';
+  const cancel = (why) => { db.prepare(`UPDATE messages SET status='annule', error=? WHERE id=?`).run(why, m.id); return false; };
+  const postpone = (d) => { db.prepare('UPDATE messages SET scheduled_at=? WHERE id=?').run(U.iso(d), m.id); return false; };
+  if (!account || !account.active) return cancel('compte suspendu');
+  if (client && COMMERCIAL.test(m.kind) && isOptedOut(db, lead, m.channel)) return cancel('désinscrit');
+  if (client && m.channel === 'email' && lead.email_bad && lead.email_bad === m.to_addr) return cancel(BAD_EMAIL);
+  const why = client && outdated(m, lead, at);
+  if (why) return cancel(why);
+  if (m.respect_window) {
+    const s = settingsOf(account);
+    if (!U.inWindow(at, s.window)) return postpone(U.nextAllowed(at, s.window));
+  }
+  const later = client && spacedFrom(db, account, m, at);
+  if (later) return postpone(later);
+  // Rappel « demain » rattrapé le jour même (coupure, nouvel essai).
+  const day = (d) => { const p = U.parisParts(new Date(d)); return `${p.y}-${p.m}-${p.d}`; };
+  const event = m.kind === 'rappel_visite' ? lead?.visit_at : m.kind === 'rappel_intervention' ? lead?.job_at : null;
+  if (event && day(event) === day(at)) { replaceTomorrow(db, m.id, " aujourd'hui, ", ' vandaag '); m = db.prepare('SELECT * FROM messages WHERE id=?').get(m.id); }
+
+  try {
+    const parts = m.channel === 'sms' ? D.smsParts(m.body) : null;
+    const real = !account.is_demo && (m.channel !== 'sms' || providers.providerMode().sms !== 'simulation');
+    if (m.channel === 'sms' && real && !account.is_admin) checkSmsCap(db, account, m, parts, at);
+    const res = account.is_demo ? { simulated: true } // un compte démo n'envoie jamais rien pour de vrai
+      : m.channel === 'sms' ? await providers.sendSms(account, m.to_addr, m.body, { marketing: COMMERCIAL.test(m.kind) })
+      : await providers.sendEmail(account, { to: m.to_addr, subject: m.subject, html: m.html || `<pre>${U.esc(m.body)}</pre>`, text: m.body });
+    db.prepare('UPDATE messages SET status=?, sent_at=?, provider_id=?, sms_parts=?, error=NULL WHERE id=?').run(res.simulated ? 'simule' : 'envoye', U.iso(at), res.id || null, parts, m.id);
+    if (m.channel === 'sms' && !res.simulated) D.setSmsDown(db, null);
+    if (client) logEvent(db, account.id, lead.id, 'message', `${KINDS[m.kind] || m.kind} (${m.channel === 'sms' ? 'SMS' : 'e-mail'})${res.simulated ? ' [simulation]' : ''}`);
+    if (client && m.kind === 'entretien') nextMaintenance(db, account, lead, at);
+    return true;
+  } catch (e) {
+    const tries = (m.attempts || 0) + 1, error = String(e && e.message || e).slice(0, 500);
+    // Le SMS après appel manqué n'a de sens que tout de suite : on abandonne au bout de 40 minutes et l'artisan rappelle.
+    const max = m.kind === 'appel' ? 3 : RETRY_MINUTES.length;
+    if (tries <= max && isTransient(e)) {
+      let next = U.addHours(at, RETRY_MINUTES[tries - 1] / 60);
+      if (client && m.channel === 'sms') next = U.nextAllowed(next, { start: 8, end: 21, allDays: true }); // pas de SMS au client en pleine nuit
+      db.prepare('UPDATE messages SET attempts=?, scheduled_at=?, error=? WHERE id=?').run(tries, U.iso(next), `Essai ${tries} raté : ${error.slice(0, 300)}`, m.id);
+      return false;
+    }
+    db.prepare(`UPDATE messages SET status='echec', attempts=?, error=? WHERE id=?`).run(tries, error, m.id);
+    if (m.channel === 'sms' && D.isCreditError(error)) smsStopped(db, error, at);
+    if (!client) return false;
+    logEvent(db, account.id, lead.id, 'erreur', `${KINDS[m.kind] || m.kind} non reçu par ${D.chan(m.channel)} : ${D.reason(error, m.channel)}`);
+    // Demande d'avis : si le SMS ne part pas (crédits SMS épuisés…), on la fait partir par e-mail.
+    if (m.channel === 'sms' && m.kind.startsWith('avis') && lead.email
+      && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind=? AND channel='email' AND status<>'annule'`).get(lead.id, m.kind)
+      && schedule(db, account, lead, m.kind, 'email', at, { tplKey: 'avis' })) {
+      logEvent(db, account.id, lead.id, 'message', "SMS impossible : la demande d'avis part par e-mail");
+    }
+    if (m.kind === 'entretien') nextMaintenance(db, account, lead, at);
+    alertFailure(db, account, lead, { ...m, error });
+    return false;
+  }
+}
+/** Rappel d'entretien traité : on programme celui de l'année suivante (une fois par client). */
+function nextMaintenance(db, account, lead, at) {
+  if (!db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).get(lead.id)) scheduleMaintenance(db, account, getLead(db, lead.id), at);
+}
+
 let running = false;
 async function processDue(db, at = now()) {
   if (running) return 0;
@@ -609,54 +848,61 @@ async function processDue(db, at = now()) {
     callDigests(db, at);
     // Les comptes de démonstration disparaissent au bout de 24 h.
     db.prepare('DELETE FROM accounts WHERE is_demo=1 AND created_at<=?').run(U.iso(U.addHours(at, -24)));
-    const due = db.prepare(`SELECT * FROM messages WHERE status='en_attente' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 100`).all(U.iso(at));
-    for (const m of due) {
-      if (db.prepare('SELECT status FROM messages WHERE id=?').get(m.id)?.status !== 'en_attente') continue; // annulé entre-temps
-      const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(m.account_id);
-      const lead = m.lead_id ? getLead(db, m.lead_id) : null;
-      const cancel = (why) => db.prepare(`UPDATE messages SET status='annule', error=? WHERE id=?`).run(why, m.id);
-      if (!account || !account.active) { cancel('compte suspendu'); continue; }
-      if (lead && m.kind !== 'notif' && isOptedOut(db, lead, m.channel)) { cancel('désinscrit'); continue; }
-      if (lead && m.kind.startsWith('relance') && lead.status !== 'devis_envoye') { cancel('devis plus en attente'); continue; }
-      if (lead && m.kind === 'avis_relance' && lead.review_clicked_at) { cancel('avis déjà cliqué'); continue; }
-      if (lead && m.kind === 'rappel_visite' && (!lead.visit_at || new Date(lead.visit_at) <= at || ['refuse', 'perdu'].includes(lead.status))) { cancel('visite passée ou annulée'); continue; }
-      if (m.respect_window) {
-        const s = settingsOf(account);
-        if (!U.inWindow(at, s.window)) { db.prepare('UPDATE messages SET scheduled_at=? WHERE id=?').run(U.iso(U.nextAllowed(at, s.window)), m.id); continue; }
-      }
-      try {
-        const res = account.is_demo ? { simulated: true } // un compte démo n'envoie jamais rien pour de vrai
-          : m.channel === 'sms' ? await providers.sendSms(account, m.to_addr, m.body, { marketing: /^(relance|avis|entretien)/.test(m.kind) })
-          : await providers.sendEmail(account, { to: m.to_addr, subject: m.subject, html: m.html || `<pre>${U.esc(m.body)}</pre>`, text: m.body });
-        db.prepare('UPDATE messages SET status=?, sent_at=?, provider_id=? WHERE id=?').run(res.simulated ? 'simule' : 'envoye', U.iso(at), res.id || null, m.id);
-        if (lead && m.kind !== 'notif') logEvent(db, account.id, lead.id, 'message', `${KINDS[m.kind] || m.kind} (${m.channel === 'sms' ? 'SMS' : 'e-mail'})${res.simulated ? ' [simulation]' : ''}`);
-        n++;
-        // Rappel d'entretien envoyé : on programme celui de l'année suivante (une fois par client).
-        if (lead && m.kind === 'entretien' && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind='entretien' AND status='en_attente'`).get(lead.id)) scheduleMaintenance(db, account, getLead(db, lead.id), at);
-      } catch (e) {
-        // Panne passagère (réseau, fournisseur surchargé) : nouvel essai dans 2 puis 10 minutes, avant de déclarer l'échec.
-        const tries = (m.attempts || 0) + 1;
-        if (tries < RETRY_MINUTES.length + 1 && isTransient(e)) {
-          db.prepare('UPDATE messages SET attempts=?, scheduled_at=?, error=? WHERE id=?').run(tries, U.iso(U.addHours(at, RETRY_MINUTES[tries - 1] / 60)), `Essai ${tries} raté : ${String(e.message).slice(0, 300)}`, m.id);
-          continue;
-        }
-        db.prepare(`UPDATE messages SET status='echec', attempts=?, error=? WHERE id=?`).run(tries, String(e.message).slice(0, 500), m.id);
-        if (lead) logEvent(db, account.id, lead.id, 'erreur', `Échec d'envoi ${m.channel} : ${e.message}`.slice(0, 300));
-        // SMS après appel manqué impossible : l'artisan est prévenu tout de suite pour rappeler lui-même.
-        if (lead && m.kind === 'appel') {
-          notifyArtisan(db, account, lead.id, `⚠️ SMS non parti : rappelez le ${U.displayPhone(m.to_addr)}`,
-            `Le SMS automatique après l'appel manqué du ${U.displayPhone(m.to_addr)} n'a pas pu partir (${String(e.message).slice(0, 120)}).\nRappelez ce client vous-même dès que possible.`);
-        }
-        // Demande d'avis : si le SMS ne part pas (crédits SMS épuisés…), on la fait partir par e-mail.
-        if (lead && m.channel === 'sms' && m.kind.startsWith('avis') && lead.email
-          && !db.prepare(`SELECT 1 FROM messages WHERE lead_id=? AND kind=? AND channel='email' AND status<>'annule'`).get(lead.id, m.kind)
-          && schedule(db, account, lead, m.kind, 'email', at, { tplKey: 'avis' })) {
-          logEvent(db, account.id, lead.id, 'message', "SMS impossible : la demande d'avis part par e-mail");
-        }
-      }
-    }
+    const due = db.prepare(`SELECT id FROM messages WHERE status='en_attente' AND scheduled_at<=? ORDER BY scheduled_at, id LIMIT 100`).all(U.iso(at));
+    for (const m of due) if (await sendOne(db, m, at)) n++;
     require('./health').beat(); // passage complet : lu par la surveillance
   } finally { running = false; }
+  return n;
+}
+
+/** Envoie tout de suite les messages de ce client et dit ce qui s'est vraiment passé (10 secondes d'attente au maximum). */
+async function deliver(db, leadId, kinds, { wait = 10000 } = {}) {
+  const due = db.prepare(`SELECT id FROM messages WHERE lead_id=? AND status='en_attente' AND scheduled_at<=? AND kind IN (${kinds.map(() => '?').join(',')}) ORDER BY id`).all(leadId, U.iso(now()), ...kinds);
+  let timer;
+  const work = (async () => { for (const m of due) await sendOne(db, m); })();
+  work.catch((e) => console.error('[envoi]', e));
+  await Promise.race([work, new Promise((ok) => { timer = setTimeout(ok, wait); })]);
+  clearTimeout(timer);
+  processDue(db).catch(() => {}); // les alertes à l'artisan et le reste
+  return D.outcome(db, leadId, kinds);
+}
+
+// ---------- E-mails refusés après l'envoi (adresse inexistante, boîte pleine, courrier indésirable) ----------
+const EMAIL_EVENTS = { hardbounce: "cette adresse e-mail n'existe pas", hardbounces: "cette adresse e-mail n'existe pas", invalid: 'cette adresse e-mail est incorrecte', invalidemail: 'cette adresse e-mail est incorrecte',
+  blocked: 'la messagerie du client bloque nos e-mails', softbounce: 'la boîte e-mail du client est pleine ou indisponible', softbounces: 'la boîte e-mail du client est pleine ou indisponible', spam: 'le client a classé le message en indésirable', complaint: 'le client a classé le message en indésirable' };
+/** Un événement Brevo sur un e-mail déjà parti. Renvoie true s'il change quelque chose. */
+function emailRefused(db, ev) {
+  const type = String(ev.event || '').toLowerCase().replace(/[^a-z]/g, '');
+  const why = EMAIL_EVENTS[type];
+  const id = String(ev.messageId || ev['message-id'] || '').replace(/[<>]/g, '');
+  if (!why || !id) return false;
+  const m = db.prepare(`SELECT * FROM messages WHERE provider_id IN (?,?) AND channel='email'`).get(id, `<${id}>`);
+  if (!m || m.status !== 'envoye') return false;
+  const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(m.account_id);
+  const lead = m.lead_id ? getLead(db, m.lead_id) : null;
+  const client = lead && m.kind !== 'notif';
+  if (/^(spam|complaint)$/.test(type)) { // le message est bien arrivé, mais le client n'en veut plus
+    if (!client || lead.opt_out_email) return false;
+    db.prepare('INSERT INTO opt_outs (email, account_id, created_at) VALUES (?,?,?)').run(m.to_addr.toLowerCase(), account.id, U.iso(now()));
+    applyOptOut(db, [lead], 'email', 'désinscription', 'E-mail classé en indésirable : plus de relance par e-mail');
+    return true;
+  }
+  const error = `Refusé : ${why}`;
+  db.prepare(`UPDATE messages SET status='echec', error=? WHERE id=?`).run(error, m.id);
+  if (!client) return true;
+  logEvent(db, account.id, lead.id, 'erreur', `${KINDS[m.kind] || m.kind} non reçu par e-mail : ${why} (${m.to_addr})`);
+  const known = lead.email_bad === m.to_addr;
+  if (!/^softbounces?$/.test(type)) {
+    if (lead.email === m.to_addr) updateLead(db, lead.id, { email_bad: m.to_addr });
+    db.prepare(`UPDATE messages SET status='annule', error=? WHERE lead_id=? AND channel='email' AND to_addr=? AND status='en_attente' AND kind<>'notif'`).run(BAD_EMAIL, lead.id, m.to_addr);
+    if (!known && !account.is_demo) notifyArtisan(db, account, lead.id, `⚠️ E-mail refusé : ${whoOf(lead)} n'a pas reçu ${whatOf(m.kind)}`,
+      `L'e-mail envoyé à ${m.to_addr} n'est pas arrivé : ${why}.\nDemandez la bonne adresse au client${lead.phone ? ` (${U.displayPhone(lead.phone)})` : ''} et corrigez-la sur sa fiche : les prochains messages repartiront tout seuls.`);
+  } else alertFailure(db, account, lead, { ...m, error });
+  return true;
+}
+async function pollEmailEvents(db) {
+  let n = 0;
+  for (const ev of await providers.emailEvents()) if (emailRefused(db, ev)) n++;
   return n;
 }
 
@@ -664,7 +910,11 @@ function startScheduler(db, everyMs = 60000) {
   const tick = () => processDue(db).catch((e) => console.error('[planificateur]', e));
   require('./health').started();
   setTimeout(tick, 3000);
+  // Adresses refusées par la messagerie du client : Brevo ne le sait qu'après l'envoi, on lui demande tous les quarts d'heure.
+  const bounces = () => pollEmailEvents(db).catch((e) => console.error('[e-mails refusés]', e.message));
+  setTimeout(bounces, 30000).unref();
+  setInterval(bounces, 15 * 60000).unref();
   return setInterval(tick, everyMs);
 }
 
-module.exports = { paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutLead, isOptedOut, COMMERCIAL, noContact, clientAnswered, resumeRelances, relanceState, contactChanged, deliver, emailRefused, pollEmailEvents, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };

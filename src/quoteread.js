@@ -26,7 +26,7 @@ function pdfText(buf) {
 /** Objets du PDF : dictionnaire (texte) et flux décompressé, y compris ceux rangés dans des « flux d'objets ». */
 function pdfObjects(buf) {
   const raw = buf.toString('latin1');
-  const objs = new Map();
+  const objs = new Map(), budget = { left: MAX_TOTAL };
   const re = /(\d+)\s+\d+\s+obj\b/g;
   let m;
   while ((m = re.exec(raw)) && objs.size < 20000) {
@@ -39,7 +39,7 @@ function pdfObjects(buf) {
       const s0 = start + si + dict.slice(si).match(/^stream\r?\n/)[0].length;
       const e0 = raw.indexOf('endstream', s0);
       dict = dict.slice(0, si);
-      stream = e0 > 0 ? decodeStream(buf.subarray(s0, e0), dict) : null;
+      stream = e0 > 0 ? decodeStream(buf.subarray(s0, e0), dict, budget) : null;
     }
     objs.set(Number(m[1]), { dict, stream });
     re.lastIndex = end;
@@ -56,11 +56,21 @@ function pdfObjects(buf) {
   }
   return objs;
 }
-function decodeStream(data, dict) {
+// Un PDF piégé de quelques centaines de Ko peut se décompresser en plusieurs Go : on plafonne chaque flux et le total.
+const MAX_STREAM = 8 * 1024 * 1024, MAX_TOTAL = 32 * 1024 * 1024;
+function decodeStream(data, dict, budget) {
   const filters = (dict.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/) || [])[1] || '';
   if (!filters) return data;
   if (!/^\[?\s*\/FlateDecode\s*\]?$/.test(filters.trim())) return null; // images (DCT…) et filtres rares : ignorés
-  try { return zlib.inflateSync(data); } catch { try { return zlib.inflateSync(data, { finishFlush: zlib.constants.Z_SYNC_FLUSH }); } catch { return null; } }
+  if (budget.left <= 0) return null;
+  const maxOutputLength = Math.min(MAX_STREAM, budget.left);
+  let out = null;
+  try { out = zlib.inflateSync(data, { maxOutputLength }); } catch (e) {
+    if (e.code === 'ERR_BUFFER_TOO_LARGE') { budget.left -= maxOutputLength; return null; }
+    try { out = zlib.inflateSync(data, { maxOutputLength, finishFlush: zlib.constants.Z_SYNC_FLUSH }); } catch { return null; }
+  }
+  budget.left -= out.length;
+  return out;
 }
 
 /** Polices nommées dans les ressources des pages (/F4 …) -> table code -> texte (ToUnicode). */
