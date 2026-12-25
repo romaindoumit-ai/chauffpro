@@ -54,8 +54,7 @@ const DEFAULT_SETTINGS = {
     entretien_sms: "Bonjour {prenom}, c'est {artisan} de {entreprise}. C'est le moment de prévoir l'entretien de votre installation ({travaux}). Choisissez un créneau ici : {lien_rdv} ou appelez le {tel}.",
     entretien_email_subject: "C'est le moment de l'entretien de votre installation",
     entretien_email: "Bonjour {prenom},\n\nVotre installation ({travaux}) arrive à la date de son entretien.\nUn entretien régulier garde votre installation sûre et économe, et il peut être exigé par la garantie ou par la réglementation.\n\nChoisissez simplement un jour et un créneau avec le bouton ci-dessous, nous vous confirmons le passage.\n\nÀ bientôt,\n{artisan}\n{entreprise} · {tel}",
-
-    suivi_sms: "Bonjour {prenom}, c'est {artisan} de {entreprise}. Nous avons travaillé chez vous ({travaux}). Un contrôle, une retouche ou un nouveau projet ? Choisissez un créneau ici : {lien_rdv} ou appelez le {tel}.",
+    suivi_sms: "Bonjour {prenom}, {entreprise} ici. Une retouche ou un nouveau projet ? Prenez rendez-vous : {lien_rdv}",
     suivi_email_subject: "Des nouvelles de vos travaux ?",
     suivi_email: "Bonjour {prenom},\n\nNous avons travaillé chez vous ({travaux}) et nous voulions prendre des nouvelles. Tout va bien ?\n\nSi vous souhaitez un contrôle, une retouche, ou si vous avez un nouveau projet, choisissez un jour et un créneau avec le bouton ci-dessous.\n\nÀ bientôt,\n{artisan}\n{entreprise} · {tel}",
 
@@ -66,7 +65,7 @@ const DEFAULT_SETTINGS = {
 
 // Messages aux clients néerlandophones (mêmes variables). Modifiables dans Réglages.
 DEFAULT_SETTINGS.templates_nl = {
-  suivi_sms: 'Beste {prenom}, {artisan} van {entreprise} hier. We hebben bij u gewerkt ({travaux}). Een controle, een kleine aanpassing of een nieuw project? Kies hier een tijdslot: {lien_rdv} of bel {tel}.',
+  suivi_sms: 'Beste {prenom}, {entreprise} hier. Een aanpassing of een nieuw project? Maak een afspraak: {lien_rdv}',
   suivi_email_subject: 'Alles in orde met uw werken?',
   suivi_email: 'Beste {prenom},\n\nWe hebben bij u gewerkt ({travaux}) en horen graag of alles in orde is.\n\nWenst u een controle of een kleine aanpassing, of heeft u een nieuw project? Kies een dag en een tijdslot via de knop hieronder.\n\nTot binnenkort,\n{artisan}\n{entreprise} · {tel}',
   devis_sms: 'Beste {prenom}, hier is uw offerte {ref} van {entreprise} ({travaux}{montant_txt}). Bekijk en aanvaard ze met 1 klik: {lien}',
