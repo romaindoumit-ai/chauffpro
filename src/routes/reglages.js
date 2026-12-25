@@ -81,6 +81,8 @@ ${CH.enabled(a) ? `<label for="agrement">N° d'agrément technicien (imprimé su
 <div class="card" style="max-width:760px;margin-top:14px" id="avis"><h3>Vos avis Google</h3>
 <label for="google_review_url">Lien pour laisser un avis</label><input id="google_review_url" name="google_review_url" value="${v('google_review_url')}" placeholder="https://g.page/r/…/review" inputmode="url">
 <p class="small muted">Pour le trouver : cherchez le nom de votre entreprise sur Google (connecté à votre compte), touchez « Demander des avis », puis copiez le lien.${a.google_review_url ? ` <a href="${U.esc(a.google_review_url)}" target="_blank" rel="noopener">Tester mon lien</a>` : ''}</p></div>
+<div class="card" style="max-width:760px;margin-top:14px"><h3>Vos factures</h3><label for="billing_email">Envoyer chaque devis accepté à (facultatif)</label><input id="billing_email" name="billing_email" type="email" value="${v('billing_email')}" placeholder="L'e-mail de votre comptable ou de votre logiciel de facturation">
+<p class="small muted">Dès qu'un client accepte, Ouvrago envoie ses coordonnées, le détail des travaux et la TVA. Il ne reste qu'à faire la facture.</p></div>
 ${save}</form>
 <div class="grid g2" style="max-width:760px;margin-top:14px"><div class="card"><h3>Mot de passe</h3><form method="post" action="/app/mot-de-passe"><label for="pw0">Mot de passe actuel</label><input id="pw0" type="password" name="current" required autocomplete="current-password"><label for="pw1">Nouveau mot de passe (10 caractères minimum)</label><input id="pw1" type="password" name="password" minlength="10" required autocomplete="new-password"><p class="small muted">Vos autres appareils seront déconnectés.</p><p><button class="btn sec">Changer</button></p></form></div>
 <div class="card"><h3>Vos données</h3><p class="small">Clients, projets, devis et historique : tout est à vous. Téléchargez une copie quand vous voulez.</p><p><a class="btn sec" href="/app/export">Télécharger mes données</a></p><p class="small"><a href="/app/abonnement">Mon abonnement</a></p></div></div>`, { error });
@@ -94,12 +96,14 @@ ${save}</form>
     const pi = b.phone !== undefined && phoneIssue(b.phone, country);
     if (pi) return fail(pi);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("L'adresse e-mail semble incorrecte.");
-    if (db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, a.id)) return fail('Cet e-mail est déjà utilisé par un autre compte.');
+    if (require('../auth').emailTaken(db, email, a.id)) return fail('Cet e-mail est déjà utilisé par un autre compte.');
     if (url && !isUrl(url)) return fail("Le lien d'avis Google doit commencer par https:// (copiez-le depuis « Demander des avis » sur Google).");
+    const bill = String(b.billing_email ?? (a.billing_email || '')).trim().toLowerCase().slice(0, 150);
+    if (bill && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(bill)) return fail("L'e-mail pour les factures semble incorrect.");
     const trade = TR.tradeKey(b.trade || a.trade);
     const txt = (k, max = 200) => (b[k] !== undefined ? String(b[k]).trim().slice(0, max) : a[k] || '');
     update(a.id, { company_name: txt('company_name'), owner_name: txt('owner_name'), phone: b.phone !== undefined ? U.normalizePhone(b.phone, country) : a.phone, email, address: txt('address'), siret: txt('siret', 40),
-      google_review_url: url, trade, agrement: txt('agrement', 40) || null, ...(b.trades_extra_sent ? { trades_extra: TR.cleanExtra(b.trades_extra, trade) } : {}) });
+      google_review_url: url, billing_email: bill || null, trade, agrement: txt('agrement', 40) || null, ...(b.trades_extra_sent ? { trades_extra: TR.cleanExtra(b.trades_extra, trade) } : {}) });
     back(res, '/app/reglages', 'Réglages enregistrés.');
   });
 

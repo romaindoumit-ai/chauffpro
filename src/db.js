@@ -149,6 +149,14 @@ function migrate(db) {
   // Visite demandée par le client, en attente de l'accord de l'artisan ; clé du formulaire (un envoi en double ne crée pas deux fiches).
   addColumns(db, 'leads', { visit_pending: 'INTEGER DEFAULT 0', form_key: 'TEXT' });
   db.exec('CREATE INDEX IF NOT EXISTS idx_leads_form ON leads(account_id, form_key)');
+  // Équipe : accès d'un ouvrier ou d'un associé, avec son propre mot de passe.
+  db.exec(`CREATE TABLE IF NOT EXISTS members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL DEFAULT 'ouvrier', password_hash TEXT, invite_hash TEXT, invite_expires TEXT, last_seen_at TEXT, created_at TEXT)`);
+  addColumns(db, 'sessions', { member_id: 'INTEGER' });
+  // Agenda relié (adresse secrète), envoi des devis acceptés vers la facturation, notes de l'équipe.
+  addColumns(db, 'accounts', { ical_token: 'TEXT', billing_email: 'TEXT' });
+  addColumns(db, 'leads', { crew_notes: 'TEXT', billed_key: 'TEXT' });
   addColumns(db, 'accounts', { reviews_url: 'TEXT', about_nl: 'TEXT', services_nl: 'TEXT' });
   // Relance en deux temps (après la relance automatique, l'artisan appelle) et nouvelles tentatives d'envoi.
   addColumns(db, 'leads', { call_next_at: 'TEXT', call_done_at: 'TEXT', call_attempts: 'INTEGER DEFAULT 0' });

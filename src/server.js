@@ -42,6 +42,7 @@ function createApp(db) {
   }));
   app.use(A.loadSession(db));
 
+  const EQ = require('./routes/equipe');
   app.get('/health', (req, res) => res.json({ ok: true }));
   app.get('/', (req, res) => res.redirect(req.account ? (req.account.is_admin ? '/admin' : '/app') : '/connexion'));
 
@@ -56,6 +57,14 @@ ${ok ? `<div class="flash">${U.esc(ok)}</div>` : ''}${err ? `<div class="flash e
     if (byIp.blocked(req.ip) || byEmail.blocked(email)) return res.status(429).send(loginPage('Trop de tentatives, réessayez dans 15 minutes.'));
     const a = db.prepare('SELECT * FROM accounts WHERE email=?').get(email);
     const ok = U.checkPassword(String(req.body.password || '').slice(0, 200), a ? a.password_hash : DUMMY);
+    // Pas un compte d'artisan : peut-être quelqu'un de son équipe.
+    const m = a ? null : db.prepare('SELECT m.*, x.active FROM members m JOIN accounts x ON x.id=m.account_id WHERE m.email=? AND m.password_hash IS NOT NULL').get(email);
+    if (m && U.checkPassword(String(req.body.password || '').slice(0, 200), m.password_hash)) {
+      byEmail.reset(email);
+      if (!m.active) return res.status(403).send(loginPage('Le compte de votre entreprise est suspendu. Parlez-en à votre patron.'));
+      A.createSession(db, res, m.account_id, null, { remember: req.body.remember === '1', member: m.id });
+      return res.redirect(m.role === 'associe' ? '/app' : '/equipe');
+    }
     if (!a || !ok) {
       byIp.add(req.ip); byEmail.add(email);
       if (a && byEmail.blocked(email)) console.warn(`[sécurité] connexion bloquée 15 min pour ${email} (trop d'essais ratés)`);
@@ -132,7 +141,9 @@ ${ok ? `<div class="flash">${U.esc(ok)}</div>` : ''}${err ? `<div class="flash e
   app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
   const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
-  app.use('/app', A.requireLogin, A.sameOrigin, navCounts, require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/app')(db));
+  app.use(EQ.join(db), require('./ical').publicRoute(db));
+  app.use('/equipe', A.requireLogin, A.sameOrigin, EQ.worker(db));
+  app.use('/app', A.requireLogin, A.sameOrigin, EQ.gate, navCounts, EQ.owner(db), require('./ical').appRoutes(db), require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/app')(db));
   app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/password')(db));

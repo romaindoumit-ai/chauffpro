@@ -264,7 +264,7 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
   r.post('/comptes', (req, res) => {
     const b = req.body;
     const email = String(b.email || '').trim().toLowerCase();
-    if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) return res.redirect('/admin?err=' + encodeURIComponent('Cet e-mail existe déjà.'));
+    if (require('../auth').emailTaken(db, email)) return res.redirect('/admin?err=' + encodeURIComponent('Cet e-mail existe déjà.'));
     let slug = U.slugify(b.company_name), i = 1;
     while (db.prepare('SELECT 1 FROM accounts WHERE slug=?').get(slug)) slug = `${U.slugify(b.company_name)}-${++i}`;
     const pw = U.token(9);

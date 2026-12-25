@@ -418,3 +418,7 @@ ol.steps svg.i{color:var(--accent-text);vertical-align:-3px}
 .site-top .in{gap:12px}.site-top .in>span:last-child{text-align:right}
 @media (max-width:480px){.site-hero{padding:40px 20px}.site-hero h1{font-size:28px}.works{grid-template-columns:repeat(2,minmax(0,1fr))}.pub form .row>div,.site-sec form .row>div{min-width:100%}}
 .site-top .in a[href^=tel]{white-space:nowrap}
+
+/* Espace de l'ouvrier */
+.wk-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.wk-day{font-size:15px;margin:20px 0 8px}.wk-day::first-letter{text-transform:uppercase}
+.card.wk{display:flex;flex-direction:column;gap:3px;padding:14px 16px;margin-bottom:8px;text-decoration:none;color:var(--ink)}

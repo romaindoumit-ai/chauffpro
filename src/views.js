@@ -20,6 +20,7 @@ const P = {
   repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
   star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z"/>',
   form: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 11h6M9 15h3"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
@@ -65,7 +66,7 @@ function appLayout(req, title, body, active = '') {
   const main = [['/app', 'Tableau de bord', 'home', 'home'], ['/app/demandes', 'Demandes & devis', 'demandes', 'inbox', counts.nouveau], ['/app/agenda', 'Agenda', 'agenda', 'cal'],
     ...(tk === 'chauffagiste' ? [['/app/entretiens', 'Entretiens', 'entretiens', 'flame']] : []), ['/app/messages', 'Messages programmés', 'messages', 'send'], ['/app/avis-anciens-clients', 'Avis des anciens clients', 'avis_anciens', 'star'], ['/app/rapport', 'Bilan mensuel', 'rapport', 'chart']];
   const conf = [['/app/integration', 'Formulaire, site & appels', 'integration', 'form'], ...(require('./ai').enabled() ? [['/app/avis-google', 'Répondre aux avis', 'avis', 'star']] : []), ['/app/appli', 'Appli & notifications', 'appli', 'bell'],
-    ...(a.is_admin || a.is_demo ? [] : [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']]), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
+    ...(a.is_admin || req.member ? [] : [['/app/equipe', 'Équipe', 'equipe', 'users']]), ...(a.is_admin || a.is_demo || req.member ? [] : [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']]), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
   if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
   if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
   if (a.is_admin) conf.push(['/admin/demos', 'Démos prospects', 'demos', 'eye']);
@@ -84,7 +85,7 @@ ${main.map(link).join('')}<div class="navlbl">Configuration</div>${conf.map(link
 <div class="foot">${logout}<a class="legal-mini" href="/conditions-generales">Conditions</a> · <a class="legal-mini" href="/confidentialite">Confidentialité</a> · <a class="legal-mini" href="/mentions-legales">Mentions légales</a></div></nav>
 <div class="workspace"><header class="top"><a class="mob-brand" href="/app"><span class="mark">${MARK}</span></a>
 <form class="search" method="get" action="/app/demandes" role="search">${icon('search')}<input name="q" placeholder="Rechercher un client, un devis…" aria-label="Rechercher"></form>
-<span class="sp"></span>${a.is_demo ? '<span class="demo-flag"><i></i><span>Démo · données fictives</span></span>' : ''}<span class="avatar" title="${esc(a.owner_name || a.company_name)}">${esc(initials(a.owner_name || a.company_name))}</span></header>
+<span class="sp"></span>${a.is_demo ? '<span class="demo-flag"><i></i><span>Démo · données fictives</span></span>' : ''}<span class="avatar" title="${esc(req.member ? req.member.name : a.owner_name || a.company_name)}">${esc(initials(req.member ? req.member.name : a.owner_name || a.company_name))}</span></header>
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
 <nav class="tabbar" aria-label="Navigation">${tab('/app', 'Accueil', 'home', 'home')}${tab('/app/demandes', 'Demandes', 'demandes', 'inbox')}${tab('/app/agenda', 'Agenda', 'agenda', 'cal')}${tab('/app/rapport', 'Bilan', 'rapport', 'chart')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
 <div class="more-menu">${[...main.slice(2), ...conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>

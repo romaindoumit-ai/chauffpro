@@ -55,7 +55,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
       else if (!U.normalizePhone(b.phone, country)) error = 'Le numéro de mobile semble incorrect.';
       else if (String(b.password || '').length < 8) error = 'Le mot de passe doit faire au moins 8 caractères.';
       else if (!b.cgv) error = 'Merci d\'accepter les conditions générales.';
-      else if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) error = 'Un compte existe déjà avec cet e-mail. Connectez-vous ou contactez-nous.';
+      else if (require('../auth').emailTaken(db, email)) error = 'Un compte existe déjà avec cet e-mail. Connectez-vous ou contactez-nous.';
       if (error) return res.status(400).send(page(b, error));
       let a = B.createAccount(db, { ...b, email, country, active: 0, billing_status: B.enabled() ? 'en_attente_paiement' : 'a_valider' });
       // Trace de l'acceptation des conditions : date + version des textes.

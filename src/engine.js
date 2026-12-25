@@ -279,7 +279,7 @@ function setJob(db, account, leadId, iso, days = 1, { notifyClient = true } = {}
   const lead = getLead(db, leadId);
   if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
   updateLead(db, leadId, { job_at: iso || null, job_days: Math.min(60, Math.max(1, Number(days) || 1)), ...(iso && ['nouveau', 'rdv', 'devis_envoye'].includes(lead.status) ? { status: 'accepte', decided_at: U.iso(now()) } : {}) });
-  if (iso && lead.status === 'devis_envoye') cancelPending(db, leadId, 'relance', 'chantier planifié');
+  if (iso && lead.status === 'devis_envoye') { cancelPending(db, leadId, 'relance', 'chantier planifié'); require('./facturation').handoff(db, account, getLead(db, leadId)); }
   cancelPending(db, leadId, 'intervention', 'chantier modifié');
   cancelPending(db, leadId, 'rappel_intervention', 'chantier modifié');
   const fresh = getLead(db, leadId);
@@ -367,6 +367,7 @@ function setStatus(db, account, leadId, status, extra = {}, { sentAt = null } = 
     const n = scheduleMaintenance(db, account, fresh);
     if (n) info += ` · rappel d'entretien dans ${settingsOf(account).entretien.months} mois`;
   }
+  if (status === 'accepte' && lead.status !== 'accepte') require('./facturation').handoff(db, account, fresh);
   logEvent(db, account.id, leadId, 'statut', `Statut : ${(STATUSES[status] || { label: status }).label}${info ? ' · ' + info : ''}`);
   return getLead(db, leadId);
 }

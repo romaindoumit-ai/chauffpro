@@ -205,7 +205,7 @@ ${CH.card(db, req.account, l)}
 <div class="card"><h3>${icon('pin')}Client</h3>
 <table class="kv">${[['Mobile', l.phone ? `<a href="tel:${U.esc(l.phone)}">${U.esc(U.displayPhone(l.phone))}</a>` : ''], ['E-mail', l.email ? `<a href="mailto:${U.esc(l.email)}">${U.esc(l.email)}</a>` : ''], ['Adresse', U.esc([l.address, [l.postal_code, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))], ['Projet', U.esc(l.work_type || '')], ['Disponibilités', U.esc(l.preferred_slot || '')]].filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
 ${l.message ? `<p class="small muted" style="margin:14px 0 4px">Demande du client</p><div class="ai-out">${U.esc(l.message)}</div>` : ''}
-${photosOf(l)}
+${photosOf(l)}${l.crew_notes ? `<p class="small muted" style="margin:14px 0 4px">Notes de l'équipe</p><div class="ai-out">${U.esc(l.crew_notes)}</div>` : ''}
 ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p><div class="ai-out">${U.esc(l.notes)}</div>` : ''}
 <p class="small muted" style="margin-top:12px">Source : ${U.esc(SOURCES[l.source] || l.source)} · reçue ${when(l.created_at)} · consentement : ${l.consent ? 'oui' : 'non renseigné'}</p>
 <details class="edit"><summary>Modifier les coordonnées et les notes</summary><form method="post" action="/app/demandes/${l.id}/modifier">

@@ -14,11 +14,12 @@ const secure = () => (process.env.BASE_URL || '').startsWith('https');
 const LONG_DAYS = 365;
 const ADMIN_DAYS = 30;
 const cookieFor = (id, days, persist) => `${COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax${persist ? `; Max-Age=${days * 86400}` : ''}${secure() ? '; Secure' : ''}`;
-function createSession(db, res, accountId, adminId = null, { remember = true } = {}) {
+function createSession(db, res, accountId, adminId = null, { remember = true, member = null } = {}) {
   const id = U.token(32);
   const isAdmin = !!db.prepare('SELECT 1 FROM accounts WHERE id=? AND is_admin=1').get(accountId);
   const days = remember ? (isAdmin ? ADMIN_DAYS : LONG_DAYS) : 1;
   db.prepare('INSERT INTO sessions (id, account_id, admin_id, expires_at, days, persist) VALUES (?,?,?,?,?,?)').run(sha256(id), accountId, adminId, U.iso(U.addDays(new Date(), days)), days, remember ? 1 : 0);
+  if (member) db.prepare('UPDATE sessions SET member_id=? WHERE id=?').run(member, sha256(id));
   res.setHeader('Set-Cookie', cookieFor(id, days, remember));
   return sha256(id);
 }
@@ -29,8 +30,10 @@ function destroySession(db, req, res) {
 }
 /** Déconnecte les autres appareils d'un compte (après un changement de mot de passe). */
 function dropOtherSessions(db, accountId, keepKey) {
-  db.prepare('DELETE FROM sessions WHERE account_id=? AND admin_id IS NULL AND id<>?').run(accountId, keepKey || '');
+  db.prepare('DELETE FROM sessions WHERE account_id=? AND admin_id IS NULL AND member_id IS NULL AND id<>?').run(accountId, keepKey || '');
 }
+/** E-mail déjà pris par un artisan ou par quelqu'un de son équipe (`except` : compte qui le garde). */
+const emailTaken = (db, email, except = 0) => !!(db.prepare('SELECT 1 FROM accounts WHERE email=? AND id<>?').get(email, except) || db.prepare('SELECT 1 FROM members WHERE email=?').get(email));
 let lastPurge = 0;
 const loadSession = (db) => (req, res, next) => {
   const sid = parseCookies(req.headers.cookie)[COOKIE];
@@ -46,7 +49,10 @@ const loadSession = (db) => (req, res, next) => {
     }
     if (s) {
       const a = db.prepare('SELECT * FROM accounts WHERE id=?').get(s.account_id);
-      if (a && (a.active || s.admin_id)) {
+      // Accès d'équipe : la personne doit toujours faire partie du compte.
+      const member = s.member_id ? db.prepare('SELECT id, account_id, name, email, role, last_seen_at FROM members WHERE id=? AND account_id=?').get(s.member_id, s.account_id) : null;
+      if (a && (a.active || s.admin_id) && (!s.member_id || member)) {
+        req.member = member;
         req.account = a; req.sessionId = s.id; req.adminId = s.admin_id;
         // Session glissante : prolongée (au plus une fois par jour) tant que l'appli est utilisée.
         const days = a.is_admin ? Math.min(s.days || 30, ADMIN_DAYS) : s.days || 30;
@@ -56,7 +62,7 @@ const loadSession = (db) => (req, res, next) => {
           if (s.persist !== 0 && !res.getHeader('Set-Cookie')) res.setHeader('Set-Cookie', cookieFor(sid, days, true));
         }
         // Dernière visite de l'artisan (pas quand l'administrateur ouvre son compte), notée au plus toutes les 10 min.
-        if (!s.admin_id && (!a.last_seen_at || now - new Date(a.last_seen_at) > 600000)) db.prepare('UPDATE accounts SET last_seen_at=? WHERE id=?').run(U.iso(now), a.id);
+        if (member) { if (!member.last_seen_at || now - new Date(member.last_seen_at) > 600000) db.prepare('UPDATE members SET last_seen_at=? WHERE id=?').run(U.iso(now), member.id); } else if (!s.admin_id && (!a.last_seen_at || now - new Date(a.last_seen_at) > 600000)) db.prepare('UPDATE accounts SET last_seen_at=? WHERE id=?').run(U.iso(now), a.id);
       }
     }
   }
@@ -66,7 +72,7 @@ const loadSession = (db) => (req, res, next) => {
 };
 const requireLogin = (req, res, next) => (req.account ? next() : res.redirect('/connexion'));
 const requireAdmin = (db) => (req, res, next) => {
-  if (req.account && req.account.is_admin) return next();
+  if (req.account && req.account.is_admin && !req.member) return next();
   if (req.adminId) { const ad = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=1').get(req.adminId); if (ad) { req.realAdmin = ad; return next(); } }
   res.status(403).send('Accès réservé à l\'administrateur');
 };
@@ -94,4 +100,4 @@ function ensureAdmin(db) {
   if (!process.env.ADMIN_PASSWORD) console.log(`\n>>> Compte administrateur créé : ${email} / mot de passe : ${pw}\n`);
 }
 
-module.exports = { createSession, destroySession, dropOtherSessions, ADMIN_DAYS, loadSession, requireLogin, requireAdmin, sameOrigin, ensureAdmin };
+module.exports = { emailTaken, createSession, destroySession, dropOtherSessions, ADMIN_DAYS, loadSession, requireLogin, requireAdmin, sameOrigin, ensureAdmin };

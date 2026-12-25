@@ -74,7 +74,7 @@ module.exports = (db) => {
 
     const range = `${dayLbl(monday, { day: 'numeric', month: 'long' })} au ${dayLbl(U.addDays(monday, 13), { day: 'numeric', month: 'long' })}`;
     res.send(appLayout(req, 'Agenda', `${pageHead('Agenda', `Du ${U.esc(range)}. Vos clients réservent eux-mêmes leur visite dans vos créneaux libres ; les chantiers se placent depuis la fiche du client.`,
-      `<a class="btn sec" href="${nav(-7)}" aria-label="Semaine précédente">${icon('left')}</a><a class="btn sec" href="/app/agenda">Aujourd'hui</a><a class="btn sec" href="${nav(7)}" aria-label="Semaine suivante">${icon('right')}</a><a class="btn" href="/app/reglages/site#visites">${icon('clock')}Mes créneaux</a>`)}
+      `<a class="btn sec" href="${nav(-7)}" aria-label="Semaine précédente">${icon('left')}</a><a class="btn sec" href="/app/agenda">Aujourd'hui</a><a class="btn sec" href="${nav(7)}" aria-label="Semaine suivante">${icon('right')}</a><a class="btn sec" href="/app/agenda/relier">Relier à mon téléphone</a><a class="btn" href="/app/reglages/site#visites">${icon('clock')}Mes créneaux</a>`)}
 <div class="legend"><span><i class="lg-visit"></i>Visites pour devis</span><span><i class="lg-job"></i>Chantiers</span><span><i class="lg-maint"></i>Entretiens à prévoir</span></div>
 <div class="ag-head"><h2>Semaine du ${U.esc(dayLbl(monday, { day: 'numeric', month: 'long' }))}</h2></div>${grid(0)}
 <div class="ag-head calwrap-title"><h2>Semaine suivante</h2></div>${grid(7)}
