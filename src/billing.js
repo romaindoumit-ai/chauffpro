@@ -144,9 +144,10 @@ function activateFromSession(db, session) {
   const paid = session.payment_status ? session.payment_status !== 'unpaid' : session.status === 'complete';
   if (!paid) return null;
   const first = a.billing_status !== 'actif';
-  db.prepare(`UPDATE accounts SET active=1, billing_status='actif', activated_at=COALESCE(activated_at, ?), stripe_customer_id=?, stripe_subscription_id=? WHERE id=?`)
+  db.prepare(`UPDATE accounts SET active=1, billing_status='actif', cancel_requested_at=NULL, cancel_on=NULL, activated_at=COALESCE(activated_at, ?), stripe_customer_id=?, stripe_subscription_id=? WHERE id=?`)
     .run(U.iso(new Date()), String(session.customer || a.stripe_customer_id || ''), String(session.subscription || a.stripe_subscription_id || ''), a.id);
   if (first) notifyAdmin(db, `🎉 Nouveau client payé : ${a.company_name}`, `${a.company_name} (${a.email}) vient de s'abonner à la formule ${(PLANS[a.plan] || PLANS.complet).name}. Le compte est actif.`);
+  if (first && !a.active) require('./accountmail').accountOpen(db, a);
   return db.prepare('SELECT * FROM accounts WHERE id=?').get(a.id);
 }
 

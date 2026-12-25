@@ -1,7 +1,7 @@
 // Service worker Ouvrago : rend l'appli installable, la fait démarrer vite et affiche les notifications.
 // Les pages de l'espace artisan (données des clients) ne sont jamais gardées en cache :
 // seuls les fichiers communs (style, script, police, icônes) le sont.
-const VERSION = 'ouvrago-v5';
+const VERSION = 'ouvrago-v7';
 const SHELL = ['/style.css?v=8', '/app.js?v=6', '/fonts/inter.woff2', '/icons/icon-192.png', '/icons/badge-96.png', '/offline.html'];
 
 self.addEventListener('install', (e) => {

@@ -65,7 +65,7 @@ function appLayout(req, title, body, active = '') {
   const main = [['/app', 'Tableau de bord', 'home', 'home'], ['/app/demandes', 'Demandes & devis', 'demandes', 'inbox', counts.nouveau], ['/app/agenda', 'Agenda', 'agenda', 'cal'],
     ...(tk === 'chauffagiste' ? [['/app/entretiens', 'Entretiens', 'entretiens', 'flame']] : []), ['/app/messages', 'Messages programmés', 'messages', 'send'], ['/app/avis-anciens-clients', 'Avis des anciens clients', 'avis_anciens', 'star'], ['/app/rapport', 'Bilan mensuel', 'rapport', 'chart']];
   const conf = [['/app/integration', 'Formulaire, site & appels', 'integration', 'form'], ...(require('./ai').enabled() ? [['/app/avis-google', 'Répondre aux avis', 'avis', 'star']] : []), ['/app/prix', 'Prix & réglages de devis', 'prix', 'euro'], ['/app/appli', 'Appli & notifications', 'appli', 'bell'],
-    ...(a.stripe_customer_id ? [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']] : []), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
+    ...(a.is_admin || a.is_demo ? [] : [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']]), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
   if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
   if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
   if (a.is_admin) conf.push(['/admin/textes-devis', 'Textes à faire relire', 'textes', 'file']);
@@ -74,7 +74,7 @@ function appLayout(req, title, body, active = '') {
   const link = ([h, l, k, ic, n]) => `<a class="nav${k === active ? ' on' : ''}" href="${h}">${icon(ic)}${l}${n ? `<span class="count">${n}</span>` : ''}</a>`;
   const logout = `<form method="post" action="/deconnexion"><button>${icon('out')}Se déconnecter</button></form>`;
   const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à l'administration</button></form></div>` : '';
-  const sim = req.simulation && !a.is_demo ? `<div class="banner">Mode simulation : aucun SMS ni e-mail réel n'est envoyé tant que la clé Brevo n'est pas configurée. Tout est quand même enregistré ici.</div>` : '';
+  const sim = req.simulation && !a.is_demo ? `<div class="banner">Mode simulation : aucun SMS ni e-mail réel n'est envoyé pour le moment${a.is_admin || req.adminId ? ' (clé Brevo absente)' : ''}. Tout est quand même enregistré ici.</div>` : '';
   const demo = a.is_demo ? `<div class="demobar"><div class="t"><span class="tag">Compte de démonstration</span><span class="long">Clients fictifs, aucun SMS ni e-mail n'est envoyé. Ouvrez une demande, préparez un devis, cliquez sur « Chantier terminé » : tout fonctionne.${a.is_demo === 1 ? ' Ce compte s\'efface tout seul demain.' : ''}</span><span class="short">Clients fictifs, rien n'est envoyé.</span></div>${a.is_demo === 1 ? `<a class="btn sm" href="${esc(process.env.CONTACT_URL || '/inscription')}">Je veux ${esc(APP_NAME())}</a>` : ''}</div>` : '';
   const flash = req.query.ok ? `<div class="flash">${esc(req.query.ok)}</div>` : req.query.err ? `<div class="flash err">${esc(req.query.err)}</div>` : '';
   const tab = (h, l, k, ic) => `<a href="${h}" class="${k === active ? 'on' : ''}">${icon(ic)}${l}</a>`;
