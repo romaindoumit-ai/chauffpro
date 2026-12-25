@@ -9,15 +9,7 @@ const ymdOf = (d) => { const p = U.parisParts(d); return `${p.y}-${String(p.m).p
 const hourOf = (iso) => { const p = U.parisParts(new Date(iso)); return `${p.h}h${p.min ? String(p.min).padStart(2, '0') : ''}`; };
 
 /** Jours couverts par un chantier : N jours ouvrables (le dimanche est sauté). */
-function jobDays(lead) {
-  const out = [];
-  let d = new Date(lead.job_at);
-  while (out.length < (lead.job_days || 1) && out.length < 60) {
-    if (U.parisParts(d).wd.slice(0, 3) !== 'dim') out.push(ymdOf(d));
-    d = U.addDays(d, 1);
-  }
-  return out;
-}
+const { jobDays } = V;
 
 module.exports = (db) => {
   const r = express.Router();
@@ -38,7 +30,7 @@ module.exports = (db) => {
       const ymd = ymdOf(new Date(l.visit_at)); if (!timed.has(ymd)) continue;
       const p = U.parisParts(new Date(l.visit_at)), start = p.h + p.min / 60;
       const slot = slots.find(([x]) => Math.abs(x - start) < 0.01);
-      timed.get(ymd).push({ start, end: slot ? slot[1] : start + 1, id: l.id, title: fullName(l), sub: `Visite ${V.label(l.visit_at, a).split(', ').pop()} · ${where(l)}`, hour: V.label(l.visit_at, a).split(', ').pop() });
+      timed.get(ymd).push({ start, end: slot ? slot[1] : start + 1, id: l.id, title: fullName(l), sub: `${l.visit_pending ? 'Visite à confirmer' : 'Visite'} ${V.label(l.visit_at, a).split(', ').pop()} · ${where(l)}`, hour: V.label(l.visit_at, a).split(', ').pop() });
     }
     for (const l of db.prepare(`SELECT * FROM leads WHERE account_id=? AND job_at>=? AND job_at<? AND status NOT IN ('refuse','perdu')`).all(a.id, U.iso(from), U.iso(to))) {
       const ds = jobDays(l);

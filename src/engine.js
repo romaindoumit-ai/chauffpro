@@ -112,17 +112,18 @@ function notifyArtisan(db, account, leadId, subject, text) {
 
 function getLead(db, id) { return db.prepare('SELECT * FROM leads WHERE id=?').get(id); }
 
-function createLead(db, account, data, { source = 'formulaire', notify = true, confirm = true, clientId = null } = {}) {
+function createLead(db, account, data, { source = 'formulaire', notify = true, confirm = true, clientId = null, photos = 0 } = {}) {
   const phone = U.normalizePhone(data.phone, account.country);
   const email = (data.email || '').trim().toLowerCase();
   const r = db.prepare(`INSERT INTO leads (account_id, first_name, last_name, phone, email, address, postal_code, city, work_type, message, preferred_slot, source, status, consent, token, created_at, updated_at, lang)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(account.id, (data.first_name || '').trim(), (data.last_name || '').trim(), phone, email,
     (data.address || '').trim(), (data.postal_code || '').trim(), (data.city || '').trim(), (data.work_type || '').trim(), (data.message || '').trim(),
     (data.preferred_slot || '').trim(), source, data.visit_at ? 'rdv' : data.status || 'nouveau', data.consent ? 1 : 0, U.token(), U.iso(now()), U.iso(now()), data.lang === 'nl' ? 'nl' : 'fr');
-  if (data.visit_at) db.prepare('UPDATE leads SET visit_at=? WHERE id=?').run(data.visit_at, Number(r.lastInsertRowid));
+  if (data.visit_at) db.prepare('UPDATE leads SET visit_at=?, visit_pending=? WHERE id=?').run(data.visit_at, data.visit_pending ? 1 : 0, Number(r.lastInsertRowid));
+  if (data.form_key) db.prepare('UPDATE leads SET form_key=? WHERE id=?').run(data.form_key, Number(r.lastInsertRowid));
   C.link(db, getLead(db, Number(r.lastInsertRowid)), clientId); // déjà client ? ses projets sont reliés
   const lead = getLead(db, Number(r.lastInsertRowid));
-  logEvent(db, account.id, lead.id, 'creation', `Demande reçue (${source})${lead.visit_at ? ` · visite réservée ${V.label(lead.visit_at, account)}` : ''}`);
+  logEvent(db, account.id, lead.id, 'creation', `Demande reçue (${source})${lead.visit_at ? ` · visite ${lead.visit_pending ? 'demandée' : 'réservée'} ${V.label(lead.visit_at, account)}` : ''}`);
   const s = settingsOf(account);
   if (lead.visit_at) {
     // Visite réservée par le client : confirmation avec la date, puis rappel la veille.
@@ -134,8 +135,8 @@ function createLead(db, account, data, { source = 'formulaire', notify = true, c
   if (notify) {
     const who = [lead.first_name, lead.last_name].filter(Boolean).join(' ') || U.displayPhone(lead.phone) || lead.email;
     const known = C.others(db, lead).length;
-    notifyArtisan(db, account, lead.id, lead.visit_at ? `📅 Visite réservée : ${who}, ${V.label(lead.visit_at, account)}` : `Nouvelle demande : ${who}`,
-      `${lead.visit_at ? `Visite réservée : ${V.label(lead.visit_at, account)}\n` : ''}Nouvelle demande de ${who}${lead.city ? ' (' + lead.city + ')' : ''}.${known ? `\nDéjà client : ${known} autre${known > 1 ? 's' : ''} projet${known > 1 ? 's' : ''} dans Ouvrago.` : ''}\nTravaux : ${lead.work_type || '-'}\nTél : ${U.displayPhone(lead.phone) || '-'}\nE-mail : ${lead.email || '-'}\n${lead.preferred_slot ? 'Disponibilités : ' + lead.preferred_slot + '\n' : ''}Message : ${lead.message || '-'}`);
+    notifyArtisan(db, account, lead.id, lead.visit_at ? `📅 Visite ${lead.visit_pending ? 'à confirmer' : 'réservée'} : ${who}, ${V.label(lead.visit_at, account)}` : `Nouvelle demande : ${who}`,
+      `${lead.visit_at ? `Visite ${lead.visit_pending ? 'à confirmer' : 'réservée'} : ${V.label(lead.visit_at, account)}\n` : ''}Nouvelle demande de ${who}${lead.city ? ' (' + lead.city + ')' : ''}.${known ? `\nDéjà client : ${known} autre${known > 1 ? 's' : ''} projet${known > 1 ? 's' : ''} dans Ouvrago.` : ''}${photos ? `\n${photos} photo${photos > 1 ? 's' : ''} jointe${photos > 1 ? 's' : ''}.` : ''}\nTravaux : ${lead.work_type || '-'}\nTél : ${U.displayPhone(lead.phone) || '-'}\nE-mail : ${lead.email || '-'}\n${lead.preferred_slot ? 'Disponibilités : ' + lead.preferred_slot + '\n' : ''}Message : ${lead.message || '-'}`);
   }
   return lead;
 }
@@ -218,9 +219,11 @@ function scheduleVisitMessages(db, account, lead, { confirmNow = false } = {}) {
   if (!lead.visit_at) return;
   const s = settingsOf(account);
   if (confirmNow && s.confirmation.enabled) {
-    if (s.confirmation.sms) schedule(db, account, lead, 'visite', 'sms', now(), { respectWindow: false });
-    if (s.confirmation.email) schedule(db, account, lead, 'visite', 'email', now(), { respectWindow: false });
+    const kind = lead.visit_pending ? 'visite_attente' : 'visite';
+    if (s.confirmation.sms) schedule(db, account, lead, kind, 'sms', now(), { respectWindow: false });
+    if (s.confirmation.email) schedule(db, account, lead, kind, 'email', now(), { respectWindow: false });
   }
+  if (lead.visit_pending) return; // pas de rappel tant que l'artisan n'a pas dit oui
   const v = U.parisParts(new Date(lead.visit_at));
   const r = reminderAt(lead.visit_at, s.window);
   if (r) fixTomorrow(db, schedule(db, account, lead, 'rappel_visite', 'sms', r.at, { respectWindow: false }), r.back);
@@ -249,14 +252,26 @@ function fixTomorrow(db, msgId, back) {
 }
 
 /** L'artisan fixe, déplace ou annule une visite. */
-function setVisit(db, account, leadId, iso, { notifyClient = true } = {}) {
+function setVisit(db, account, leadId, iso, { notifyClient = true, pending = false } = {}) {
   const lead = getLead(db, leadId);
   if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
-  updateLead(db, leadId, { visit_at: iso || null, ...(iso && ['nouveau', 'rdv'].includes(lead.status) ? { status: 'rdv' } : {}) });
+  updateLead(db, leadId, { visit_at: iso || null, visit_pending: iso && pending ? 1 : 0, ...(iso && ['nouveau', 'rdv'].includes(lead.status) ? { status: 'rdv' } : {}) });
   const fresh = getLead(db, leadId);
   scheduleVisitMessages(db, account, fresh, { confirmNow: !!iso && notifyClient });
-  logEvent(db, account.id, leadId, 'visite', iso ? `Visite fixée : ${V.label(iso, account)}` : 'Visite annulée');
+  logEvent(db, account.id, leadId, 'visite', iso ? `Visite ${pending ? 'demandée' : 'fixée'} : ${V.label(iso, account)}` : 'Visite annulée');
   return fresh;
+}
+
+/** L'artisan n'est pas libre au moment demandé : le client reçoit un lien pour en choisir un autre. */
+function refuseVisit(db, account, leadId) {
+  const lead = getLead(db, leadId);
+  if (!lead || lead.account_id !== account.id) throw new Error('Demande introuvable');
+  if (!lead.visit_at || !lead.visit_pending) return 0;
+  let n = 0;
+  for (const ch of ['sms', 'email']) if (schedule(db, account, lead, 'visite_refusee', ch, now(), { respectWindow: false })) n++;
+  updateLead(db, leadId, { visit_at: null, visit_pending: 0, ...(lead.status === 'rdv' ? { status: 'nouveau' } : {}) });
+  logEvent(db, account.id, leadId, 'visite', `Visite refusée (${V.label(lead.visit_at, account)}) : autre moment proposé au client`);
+  return n;
 }
 
 /** L'artisan fixe la date du chantier : confirmation au client, puis rappel la veille. */
@@ -677,4 +692,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { refuseVisit, paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutEmail, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };

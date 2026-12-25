@@ -38,14 +38,32 @@ function label(iso, account, lang = 'fr') {
   return `${day}, ${slot ? `${hh(slot[0], lang)}-${hh(slot[1], lang)}` : hh(start, lang)}`;
 }
 
+const ymdOf = (d) => d.toLocaleDateString('fr-CA', { timeZone: 'Europe/Brussels' });
+/** Jours occupés par un chantier (le dimanche ne compte pas) : [ '2026-12-07', … ] */
+function jobDays(lead) {
+  const out = [];
+  let d = new Date(lead.job_at);
+  while (out.length < (lead.job_days || 1) && out.length < 60) {
+    if (U.parisParts(d).wd.slice(0, 3) !== 'dim') out.push(ymdOf(d));
+    d = U.addDays(d, 1);
+  }
+  return out;
+}
+/** Tous les jours de chantier à partir de `from`. */
+function busyDays(db, account, from) {
+  const rows = db.prepare("SELECT job_at, job_days FROM leads WHERE account_id=? AND job_at>=? AND status NOT IN ('refuse','perdu','termine')").all(account.id, U.iso(U.addDays(from, -75)));
+  return new Set(rows.flatMap(jobDays));
+}
+
 /** Créneaux libres des prochains jours, regroupés par jour. */
-function available(db, account, { from = new Date(), keep, lang = 'fr' } = {}) {
+function available(db, account, { from = new Date(), keep, lang = 'fr', jobs = true } = {}) {
   const c = config(account);
   if (!c.enabled || !c.slotList.length) return [];
   const country = U.countryOf(account);
   const taken = new Map();
   for (const r of db.prepare(`SELECT visit_at, COUNT(*) n FROM leads WHERE account_id=? AND visit_at>=? AND status NOT IN ('refuse','perdu') GROUP BY visit_at`).all(account.id, U.iso(from))) taken.set(r.visit_at, r.n);
   const minStart = U.addHours(from, Number(c.min_hours) || 0);
+  const busy = jobs && c.block_jobs ? busyDays(db, account, from) : new Set();
   const days = [];
   for (let i = 0; i <= (Number(c.horizon_days) || 14); i++) {
     const p = U.parisParts(U.addDays(from, i));
@@ -54,6 +72,7 @@ function available(db, account, { from = new Date(), keep, lang = 'fr' } = {}) {
     const ymd = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
     if (U.holidays(p.y, country).has(`${p.m}-${p.d}`)) continue;
     if (c.closed_from && c.closed_to && ymd >= c.closed_from && ymd <= c.closed_to) continue;
+    if (busy.has(ymd)) continue; // l'artisan est sur un chantier ce jour-là
     const slots = c.slotList.map(([a, b]) => {
       const iso = U.iso(localToUtc(p.y, p.m, p.d, Math.floor(a)).getTime() + Math.round((a % 1) * 60) * 60000);
       return { iso, text: `${hh(a, lang)}-${hh(b, lang)}`, free: iso === keep || ((taken.get(iso) || 0) < (Number(c.per_slot) || 1) && new Date(iso) >= minStart) };
@@ -78,4 +97,4 @@ ${days.slice(0, max).map(day).join('')}${days.length > max ? `<details><summary 
 ${required ? '' : `<label class="vslot none"><input type="radio" name="visit" value="" ${selected ? '' : 'checked'}><span>${t('no_pref')}</span></label>`}</fieldset>`;
 }
 
-module.exports = { DAY_NAMES, DAY_LABELS, localToUtc, parseSlots, slotsText, config, label, available, isAvailable, picker };
+module.exports = { DAY_NAMES, DAY_LABELS, localToUtc, parseSlots, slotsText, config, label, available, isAvailable, picker, jobDays, busyDays };

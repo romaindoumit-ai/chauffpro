@@ -290,7 +290,47 @@ const allTrades = (account) => [tradeOf(account), ...extraKeys(account).map((k) 
 /** « Technicien électroménager + Déménageur » */
 const tradeLabel = (account, lang = 'fr') => allTrades(account).map((t) => (lang === 'nl' ? t.nl : t.label)).join(' + ');
 /** Prestations par défaut du mini-site : celles de tous les métiers de l'artisan. */
-const servicesOf = (account) => (account && account.services) || allTrades(account).map((t) => t.services).join('\n');
+// Prestations par défaut, telles qu'affichées sur le mini-site en néerlandais.
+const SERVICE_NL = {
+  'Installation de pompes à chaleur': 'Plaatsing van warmtepompen', 'Remplacement de chaudières': 'Vervanging van ketels', 'Entretien et dépannage': 'Onderhoud en herstelling',
+  'Chauffe-eau thermodynamique': 'Warmtepompboiler', 'Recherche et réparation de fuites': 'Lekken opsporen en herstellen', 'Débouchage': 'Ontstopping',
+  'Boilers et chauffe-eau': 'Boilers en waterverwarmers', 'Rénovation de salles de bain': 'Renovatie van badkamers', 'Mise en conformité RGIE': 'Conform maken volgens AREI',
+  'Dépannage électrique': 'Elektrische herstellingen', 'Tableaux électriques': 'Elektrische zekeringkasten', 'Bornes de recharge': 'Laadpalen',
+  'Réparation de fuites': 'Herstelling van lekken', 'Réfection de toitures': 'Dakrenovatie', 'Toitures plates': 'Platte daken',
+  'Isolation et zinguerie': 'Isolatie en zinkwerk', 'Châssis et fenêtres': 'Ramen en kozijnen', 'Portes intérieures et extérieures': 'Binnen- en buitendeuren',
+  'Cuisines et placards sur mesure': 'Keukens en kasten op maat', 'Escaliers et parquets': 'Trappen en parket', 'Peinture intérieure': 'Binnenschilderwerk',
+  'Façades': 'Gevels', 'Plafonnage': 'Pleisterwerk', 'Papier peint et revêtements': 'Behang en wandbekleding',
+  'Rénovation complète': 'Totaalrenovatie', 'Salles de bain et cuisines': 'Badkamers en keukens', 'Maçonnerie': 'Metselwerk',
+  'Isolation et carrelage': 'Isolatie en tegelwerk', 'Carrelage de sol': 'Vloertegels', 'Faïence et salles de bain': 'Wandtegels en badkamers',
+  'Terrasses': 'Terrassen', 'Chapes et réparations': 'Dekvloeren en herstellingen', 'Ouvertures de murs porteurs': 'Openingen in draagmuren',
+  'Extensions et gros œuvre': 'Uitbreidingen en ruwbouw', 'Rejointoyage de façades': 'Voegwerk van gevels', 'Murs et clôtures': 'Muren en omheiningen',
+  'Plafonnage de murs et plafonds': 'Pleisterwerk van muren en plafonds', 'Cloisons et plaques de plâtre': 'Tussenwanden en gipsplaten', 'Enduits décoratifs': 'Decoratieve afwerking',
+  'Réparations': 'Herstellingen', 'Pose de parquet': 'Plaatsing van parket', 'Ponçage et vitrification': 'Schuren en vernissen',
+  'Vinyle et stratifié': 'Vinyl en laminaat', 'Sols coulés': 'Gietvloeren', 'Nettoyage et hydrofuge': 'Reiniging en waterafstotende behandeling',
+  'Crépi et enduits': 'Crepi en bepleistering', 'Isolation par l\'extérieur': 'Buitengevelisolatie', 'Peinture de façade': 'Gevelschilderwerk',
+  'Isolation de toitures et combles': 'Isolatie van daken en zolders', 'Isolation des murs et sols': 'Isolatie van muren en vloeren', 'Insufflation': 'Inblaasisolatie',
+  'Ventilation': 'Ventilatie', 'Remplacement de vitres': 'Vervanging van ruiten', 'Double et triple vitrage': 'Dubbel en driedubbel glas',
+  'Miroirs et crédences': 'Spiegels en spatwanden', 'Parois de douche': 'Douchewanden', 'Ouverture de portes': 'Deuren openen',
+  'Changement de serrures': 'Sloten vervangen', 'Portes blindées': 'Gepantserde deuren', 'Sécurisation après effraction': 'Beveiliging na inbraak',
+  'Cuisines complètes sur mesure': 'Volledige keukens op maat', 'Rénovation de cuisines': 'Renovatie van keukens', 'Plans de travail': 'Werkbladen',
+  'Pose d\'appareils encastrés': 'Plaatsing van inbouwtoestellen', 'Installation de climatisation': 'Plaatsing van airconditioning', 'Pompes à chaleur air-air': 'Lucht-luchtwarmtepompen',
+  'Froid professionnel': 'Professionele koeling', 'Ramonage de cheminées et poêles': 'Vegen van schoorstenen en kachels', 'Tubage': 'Schoorsteenbuizen plaatsen',
+  'Inspection caméra': 'Camera-inspectie', 'Attestation de ramonage': 'Attest van schoorsteenvegen', 'Volets roulants': 'Rolluiken',
+  'Stores et tentes solaires': 'Zonwering en zonnetenten', 'Portes de garage': 'Garagepoorten', 'Motorisation et réparation': 'Motorisatie en herstelling',
+  'Égouttage et raccordements': 'Riolering en aansluitingen', 'Débouchage et inspection caméra': 'Ontstopping en camera-inspectie', 'Terrassement': 'Grondwerken',
+  'Citernes et pavage': 'Regenputten en bestrating', 'Montage de meubles': 'Montage van meubelen', 'Fixations et petites réparations': 'Ophangwerk en kleine herstellingen',
+  'Petite plomberie et électricité': 'Klein loodgieterswerk en elektriciteit', 'Petits travaux de peinture': 'Klein schilderwerk', 'Entretien de jardins': 'Tuinonderhoud',
+  'Taille de haies et d\'arbres': 'Snoeien van hagen en bomen', 'Aménagement et pelouses': 'Tuinaanleg en gazons', 'Clôtures et terrasses': 'Omheiningen en terrassen',
+  'Nettoyage après travaux': 'Schoonmaak na werken', 'Fin de bail': 'Schoonmaak bij einde huur', 'Vitres': 'Ramen wassen',
+  'Bureaux et parties communes': 'Kantoren en gemeenschappelijke delen', 'Réparation de lave-linge et sèche-linge': 'Herstelling van wasmachines en droogkasten', 'Lave-vaisselle, frigos et congélateurs': 'Vaatwassers, koelkasten en diepvriezers',
+  'Fours, cuisinières et taques': 'Ovens, fornuizen en kookplaten', 'Installation et raccordement d\'appareils': 'Plaatsing en aansluiting van toestellen', 'Déménagements complets et petits volumes': 'Volledige verhuizingen en kleine volumes',
+  'Transport de meubles et d\'objets': 'Vervoer van meubelen en voorwerpen', 'Monte-meubles': 'Verhuislift', 'Débarras et garde-meubles': 'Ontruiming en meubelbewaring',
+};
+/** Prestations affichées. En néerlandais : la version de l'artisan, sinon la traduction ligne par ligne de ce que nous connaissons. */
+const servicesOf = (account, lang = 'fr') => {
+  const fr = (account && account.services) || allTrades(account).map((t) => t.services).join('\n');
+  return lang === 'nl' ? (account && account.services_nl) || fr.split('\n').map((x) => SERVICE_NL[x.trim()] || x).join('\n') : fr;
+};
 /**
  * Ces travaux demandent-ils un entretien régulier ? Oui pour une chaudière, un boiler, une clim, une cheminée… quel que soit le métier ;
  * sinon seulement pour les métiers d'entretien (chauffage, clim, ramonage), sauf travaux d'un autre métier de l'artisan (carrelage…).
@@ -322,4 +362,4 @@ const EXTRA_NL = Object.fromEntries(Object.values(TRADES).flatMap((t) => (t.extr
 
 const tradeOptions = (selected) => Object.entries(TRADES).sort((x, y) => x[1].label.localeCompare(y[1].label, 'fr')).map(([k, t]) => `<option value="${k}" ${k === tradeKey(selected) ? 'selected' : ''}>${t.label}</option>`).join('');
 
-module.exports = { needsMaintenance, MAINTENANCE_TRADES, TRADES, DEFAULT_TRADE, MAX_EXTRA, tradeKey, tradeOf, extraKeys, cleanExtra, allTrades, tradeLabel, servicesOf, workTypes, WORK_NL, EXTRA_NL, tradeOptions };
+module.exports = { SERVICE_NL, needsMaintenance, MAINTENANCE_TRADES, TRADES, DEFAULT_TRADE, MAX_EXTRA, tradeKey, tradeOf, extraKeys, cleanExtra, allTrades, tradeLabel, servicesOf, workTypes, WORK_NL, EXTRA_NL, tradeOptions };

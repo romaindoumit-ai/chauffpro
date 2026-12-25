@@ -7,7 +7,7 @@ const DEFAULT_SETTINGS = {
   avis: { enabled: true, delay_hours: 3, reminder_days: 4, sms: false, email: true }, // SMS : seulement si l'artisan l'active
   appel: { enabled: true },
   // Créneaux de visite proposés dans le formulaire (jours : lun mar mer jeu ven sam dim)
-  visites: { enabled: true, days: ['lun', 'mar', 'mer', 'jeu', 'ven'], slots: '8h-10h, 10h-12h, 13h-15h, 15h-17h', per_slot: 1, min_hours: 18, horizon_days: 14, closed_from: '', closed_to: '' },
+  visites: { enabled: true, days: ['lun', 'mar', 'mer', 'jeu', 'ven'], slots: '8h-10h, 10h-12h, 13h-15h, 15h-17h', per_slot: 1, min_hours: 18, horizon_days: 14, closed_from: '', closed_to: '', block_jobs: true, confirm: false },
   entretien: { enabled: true, months: 12, sms: true, email: true, scope: 'installations' }, // scope : installations (chaudière, boiler, clim, ramonage…) ou tous (tous les chantiers) ; // rappel d'entretien après « Chantier terminé »
   confirmation: { enabled: true, sms: true, email: true },
   notif: { email: true, sms: false },
@@ -42,6 +42,12 @@ const DEFAULT_SETTINGS = {
     visite_sms: "Bonjour {prenom}, c'est noté : {entreprise} passera chez vous {visite} ({travaux}). Un empêchement ? Appelez le {tel}.",
     visite_email_subject: "Votre visite est confirmée : {visite}",
     visite_email: "Bonjour {prenom},\n\nMerci pour votre demande ({travaux}). Votre visite est confirmée :\n{visite}\n\nNous verrons ensemble votre installation pour vous remettre un devis précis.\nUn empêchement ? Appelez-nous au {tel}.\n\nÀ bientôt,\n{artisan}\n{entreprise}",
+    visite_attente_sms: "Bonjour {prenom}, {entreprise} a bien reçu votre demande de visite : {visite}. Nous vous confirmons ce rendez-vous rapidement.",
+    visite_attente_email_subject: "Demande de visite reçue : {visite}",
+    visite_attente_email: "Bonjour {prenom},\n\nNous avons bien reçu votre demande ({travaux}). Vous avez choisi ce moment pour la visite :\n{visite}\n\nNous vous confirmons ce rendez-vous rapidement.\n\nÀ bientôt,\n{artisan}\n{entreprise}",
+    visite_refusee_sms: "Bonjour {prenom}, {entreprise} n'est pas libre {visite}. Choisissez un autre moment ici : {lien_rdv} ou appelez le {tel}.",
+    visite_refusee_email_subject: "Choisissons un autre moment pour la visite",
+    visite_refusee_email: "Bonjour {prenom},\n\nNous ne sommes finalement pas libres {visite}. Vous pouvez choisir un autre moment ici :\n{lien_rdv}\n\nOu appelez-nous au {tel}.\n\nMerci de votre compréhension,\n{artisan}\n{entreprise}",
     rappel_visite_sms: "Bonjour {prenom}, petit rappel : {entreprise} passe chez vous demain, {visite}. Un empêchement ? Appelez le {tel}.",
 
     intervention_sms: "Bonjour {prenom}, c'est noté : {entreprise} intervient chez vous {chantier} ({travaux}). Un empêchement ? Appelez le {tel}.",
@@ -91,6 +97,12 @@ DEFAULT_SETTINGS.templates_nl = {
   visite_sms: 'Beste {prenom}, genoteerd: {entreprise} komt langs op {visite} ({travaux}). Verhinderd? Bel {tel}.',
   visite_email_subject: 'Uw bezoek is bevestigd: {visite}',
   visite_email: 'Beste {prenom},\n\nBedankt voor uw aanvraag ({travaux}). Uw bezoek is bevestigd:\n{visite}\n\nWe bekijken samen uw installatie om u een nauwkeurige offerte te bezorgen.\nVerhinderd? Bel ons op {tel}.\n\nTot binnenkort,\n{artisan}\n{entreprise}',
+  visite_attente_sms: 'Beste {prenom}, {entreprise} heeft uw aanvraag voor een bezoek goed ontvangen: {visite}. We bevestigen deze afspraak snel.',
+  visite_attente_email_subject: 'Aanvraag voor een bezoek ontvangen: {visite}',
+  visite_attente_email: 'Beste {prenom},\n\nWe hebben uw aanvraag ({travaux}) goed ontvangen. U koos dit moment voor het bezoek:\n{visite}\n\nWe bevestigen deze afspraak snel.\n\nTot binnenkort,\n{artisan}\n{entreprise}',
+  visite_refusee_sms: 'Beste {prenom}, {entreprise} is niet vrij op {visite}. Kies hier een ander moment: {lien_rdv} of bel {tel}.',
+  visite_refusee_email_subject: 'Laten we een ander moment kiezen voor het bezoek',
+  visite_refusee_email: 'Beste {prenom},\n\nWe zijn toch niet vrij op {visite}. Kies hier een ander moment:\n{lien_rdv}\n\nOf bel ons op {tel}.\n\nBedankt voor uw begrip,\n{artisan}\n{entreprise}',
   rappel_visite_sms: 'Beste {prenom}, een kleine herinnering: {entreprise} komt morgen bij u langs, {visite}. Verhinderd? Bel {tel}.',
   intervention_sms: 'Beste {prenom}, genoteerd: {entreprise} komt bij u langs op {chantier} ({travaux}). Verhinderd? Bel {tel}.',
   intervention_email_subject: 'Datum van uw werken: {chantier}',
@@ -137,7 +149,7 @@ const SOURCES = { formulaire: 'Formulaire de devis', site: 'Site web', appel: 'A
 
 const KINDS = {
   confirmation: 'Accusé de réception', devis: 'Envoi du devis', relance_1: 'Relance 1', relance_2: 'Relance 2', relance_3: 'Relance 3',
-  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', compte: 'Votre compte Ouvrago', rapport: 'Bilan mensuel', a_appeler: "Devis à appeler aujourd'hui",
+  avis: "Demande d'avis", avis_relance: "Rappel d'avis", entretien: "Rappel d'entretien", appel: 'SMS appel manqué', visite: 'Confirmation de visite', visite_attente: 'Visite demandée', visite_refusee: 'Autre moment proposé', rappel_visite: 'Rappel de visite (veille)', intervention: 'Confirmation du chantier', rappel_intervention: 'Rappel du chantier (veille)', attestation: "Attestation d'entretien", notif: 'Alerte artisan', compte: 'Votre compte Ouvrago', rapport: 'Bilan mensuel', a_appeler: "Devis à appeler aujourd'hui",
 };
 
 /** Réglages de l'artisan. `trade` (métier) fixe le délai du rappel d'entretien par défaut. */

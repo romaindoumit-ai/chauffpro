@@ -9,6 +9,7 @@ const V = require('../visits');
 const Q = require('../quotes');
 const CH = require('./chauffage');
 const QF = require('../quotefiles');
+const IM = require('../images');
 const C = require('../clients');
 const CL = require('./clients');
 
@@ -74,7 +75,7 @@ ${rappel ? '<span class="badge st-rappel hide-s">À rappeler</span>' : l.source 
       const p = U.parisParts(new Date(at));
       const mon = new Date(at).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', month: 'short' }).replace('.', '');
       const hour = kind === 'visit' ? V.label(at, a).split(', ').pop() : `${p.h}h${p.min ? String(p.min).padStart(2, '0') : ''}`;
-      return `<li class="click" data-href="/app/demandes/${l.id}"><span class="date-box"><small>${U.esc(mon)}</small><b>${p.d}</b></span><div class="who"><b>${fullName(l)}</b><small>${U.esc(new Date(at).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long' }))} ${U.esc(hour)} · ${where(l)}</small></div>${kind === 'visit' ? '<span class="badge st-rdv">Visite</span>' : `<span class="badge st-accepte">Chantier${l.job_days > 1 ? ` · ${l.job_days} j` : ''}</span>`}</li>`;
+      return `<li class="click" data-href="/app/demandes/${l.id}"><span class="date-box"><small>${U.esc(mon)}</small><b>${p.d}</b></span><div class="who"><b>${fullName(l)}</b><small>${U.esc(new Date(at).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', weekday: 'long' }))} ${U.esc(hour)} · ${where(l)}</small></div>${kind === 'visit' ? `<span class="badge st-${l.visit_pending ? 'devis_envoye' : 'rdv'}">${l.visit_pending ? 'À confirmer' : 'Visite'}</span>` : `<span class="badge st-accepte">Chantier${l.job_days > 1 ? ` · ${l.job_days} j` : ''}</span>`}</li>`;
     };
     const sendRow = (m) => {
       const who = [m.first_name, m.last_name].filter(Boolean).join(' ') || m.to_addr;
@@ -204,6 +205,7 @@ ${CH.card(db, req.account, l)}
 <div class="card"><h3>${icon('pin')}Client</h3>
 <table class="kv">${[['Mobile', l.phone ? `<a href="tel:${U.esc(l.phone)}">${U.esc(U.displayPhone(l.phone))}</a>` : ''], ['E-mail', l.email ? `<a href="mailto:${U.esc(l.email)}">${U.esc(l.email)}</a>` : ''], ['Adresse', U.esc([l.address, [l.postal_code, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', '))], ['Projet', U.esc(l.work_type || '')], ['Disponibilités', U.esc(l.preferred_slot || '')]].filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
 ${l.message ? `<p class="small muted" style="margin:14px 0 4px">Demande du client</p><div class="ai-out">${U.esc(l.message)}</div>` : ''}
+${photosOf(l)}
 ${l.notes ? `<p class="small muted" style="margin:14px 0 4px">Notes internes</p><div class="ai-out">${U.esc(l.notes)}</div>` : ''}
 <p class="small muted" style="margin-top:12px">Source : ${U.esc(SOURCES[l.source] || l.source)} · reçue ${when(l.created_at)} · consentement : ${l.consent ? 'oui' : 'non renseigné'}</p>
 <details class="edit"><summary>Modifier les coordonnées et les notes</summary><form method="post" action="/app/demandes/${l.id}/modifier">
@@ -524,6 +526,10 @@ ${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} jo
     sendNow(req, res, l);
   });
 
+  const photosOf = (l) => {
+    const list = IM.ofLead(db, l.id);
+    return list.length ? `<p class="small muted" style="margin:14px 0 4px">${list.length > 1 ? `${list.length} photos du client` : 'Photo du client'}</p><div class="works sm">${list.map((p, i) => `<a href="/app/demandes/${l.id}/photos/${p.id}" target="_blank" rel="noopener"><img loading="lazy" src="/app/demandes/${l.id}/photos/${p.id}" alt="Photo ${i + 1} du client"></a>`).join('')}</div>` : '';
+  };
   const gcal = (a, l) => {
     const c = V.config(a), start = new Date(l.visit_at), p = U.parisParts(start);
     const slot = c.slotList.find(([x]) => Math.abs(x - (p.h + p.min / 60)) < 0.01);
@@ -534,9 +540,13 @@ ${ext ? `<p class="small">${ext.mime === 'application/pdf' ? 'PDF' : 'Photo'} jo
     return `https://calendar.google.com/calendar/render?${q}`;
   };
   function visitCard(a, l) {
-    const opts = V.available(db, a, { keep: l.visit_at });
-    const sel = `<select name="visit"><option value="">Choisir un créneau…</option>${opts.map((d) => `<optgroup label="${U.esc(d.label)}">${d.slots.map((s) => `<option value="${s.iso}" ${s.iso === l.visit_at ? 'selected' : ''}>${U.esc(d.label)}, ${s.text}</option>`).join('')}</optgroup>`).join('')}</select>`;
+    const opts = V.available(db, a, { keep: l.visit_at, jobs: false }), busy = V.busyDays(db, a, new Date()); // l'artisan peut choisir un jour de chantier, il le voit
+    const sel = `<select name="visit" aria-label="Créneau de visite"><option value="">Choisir un créneau…</option>${opts.map((d) => `<optgroup label="${U.esc(d.label)}${busy.has(d.ymd) ? ' (jour de chantier)' : ''}">${d.slots.map((s) => `<option value="${s.iso}" ${s.iso === l.visit_at ? 'selected' : ''}>${U.esc(d.label)}, ${s.text}</option>`).join('')}</optgroup>`).join('')}</select>`;
     const past = l.visit_at && new Date(l.visit_at) < new Date();
+    if (l.visit_pending && !past) return `<div class="card call-due" style="margin-top:14px" id="visite"><h3>${icon('cal')}Visite à confirmer</h3><p>Le client demande <b>${U.esc(V.label(l.visit_at, a))}</b>.</p>${busy.has(V.jobDays({ job_at: l.visit_at })[0]) ? '<p class="small">Attention : vous avez un chantier ce jour-là.</p>' : ''}
+<div class="actions"><form method="post" action="/app/demandes/${l.id}/visite/confirmer"><button class="btn ok">Confirmer</button></form><form method="post" action="/app/demandes/${l.id}/visite/refuser"><button class="btn sec">Je ne suis pas libre</button></form></div>
+<p class="small muted">Si vous n'êtes pas libre, le client reçoit un lien pour choisir un autre moment.</p>
+${opts.length ? `<details><summary class="small">Fixer moi-même un autre moment</summary><form method="post" action="/app/demandes/${l.id}/visite" class="row" style="align-items:flex-end"><div>${sel}</div><div style="flex:0 0 auto"><button class="btn sm">Fixer la visite</button></div></form></details>` : ''}</div>`;
     return `<div class="card" style="margin-top:14px"><h3>${icon('cal')}Visite</h3>${l.visit_at ? `<p><b>${U.esc(V.label(l.visit_at, a))}</b>${past ? ' <span class="small muted">(passée)</span>' : ''}</p><p class="small"><a href="${U.esc(gcal(a, l))}" target="_blank" rel="noopener">Ajouter à mon agenda Google</a></p>` : '<p class="muted small">Aucune visite prévue.</p>'}
 ${opts.length ? `<form method="post" action="/app/demandes/${l.id}/visite" class="row" style="align-items:flex-end"><div>${sel}</div><div style="flex:0 0 auto"><button class="btn sm">${l.visit_at ? 'Déplacer' : 'Fixer la visite'}</button></div></form>
 <p class="small muted">Le client reçoit une confirmation avec la date, puis un rappel par SMS la veille.</p>` : '<p class="small muted">Aucun créneau libre : vérifiez vos créneaux de visite dans Réglages.</p>'}
@@ -610,10 +620,27 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
   r.post('/demandes/:id/visite', (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');
     const iso = String(req.body.visit || '');
-    if (iso && !V.isAvailable(db, req.account, iso, { keep: l.visit_at })) return res.redirect(`/app/demandes/${l.id}?err=` + encodeURIComponent('Ce créneau n\'est plus libre.'));
+    if (iso && !V.isAvailable(db, req.account, iso, { keep: l.visit_at, jobs: false })) return res.redirect(`/app/demandes/${l.id}?err=` + encodeURIComponent('Ce créneau n\'est plus libre.'));
     E.setVisit(db, req.account, l.id, iso || null);
     E.processDue(db).catch(() => {});
     back(res, `/app/demandes/${l.id}`, iso ? 'Visite enregistrée, le client est prévenu.' : 'Visite annulée.');
+  });
+  r.post('/demandes/:id/visite/confirmer', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    if (!l.visit_at || !l.visit_pending) return res.redirect(`/app/demandes/${l.id}`);
+    E.setVisit(db, req.account, l.id, l.visit_at);
+    E.processDue(db).catch(() => {});
+    back(res, `/app/demandes/${l.id}`, 'Visite confirmée, le client est prévenu.');
+  });
+  r.post('/demandes/:id/visite/refuser', (req, res) => {
+    const l = lead(req); if (!l) return res.redirect('/app/demandes');
+    const n = E.refuseVisit(db, req.account, l.id);
+    E.processDue(db).catch(() => {});
+    back(res, `/app/demandes/${l.id}`, n ? 'Le client reçoit un lien pour choisir un autre moment.' : 'Visite annulée. Aucun message possible vers ce client : appelez-le.');
+  });
+  r.get('/demandes/:id/photos/:photo', (req, res) => {
+    const img = IM.leadPhoto(db, req.account.id, req.params.id, req.params.photo); if (!img) return res.redirect('/app/demandes');
+    IM.send(res, img);
   });
   r.post('/demandes/:id/modifier', (req, res) => {
     const l = lead(req); if (!l) return res.redirect('/app/demandes');

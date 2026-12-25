@@ -232,7 +232,7 @@ test('le client réserve un créneau de visite dans le formulaire ; le créneau 
   const slots = [...r.text.matchAll(/name="visit" value="([^"]+)"/g)].map((m) => m[1]).filter(Boolean);
   assert.ok(slots.length >= 8, `${slots.length} créneaux`);
   const pick = slots[3];
-  const form = { work_type: 'Remplacement de chaudière', first_name: 'Lotte', phone: '0478 12 34 56', email: 'lotte@x.be', postal_code: '1050', consent: '1', visit: pick };
+  const form = { work_type: 'Remplacement de chaudière', first_name: 'Lotte', phone: '0478 12 34 56', email: 'lotte@x.be', postal_code: '1050', address: 'Louizalaan 10', consent: '1', visit: pick };
   r = await s.req('/f/chauffage-dubois', { method: 'POST', form });
   assert.equal(r.status, 302);
   const lead = s.db.prepare('SELECT * FROM leads').get();

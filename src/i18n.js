@@ -37,6 +37,12 @@ const T = {
     // e-mails
     e_unsub: "Ne plus recevoir d'e-mails", e_ok: "✔ J'accepte le devis", e_rappel: 'Rappelez-moi', e_non: 'Je ne donne pas suite', e_avis: '⭐ Laisser un avis Google', e_slot: '📅 Choisir un créneau', e_quote: 'Voir et accepter le devis', e_attest: "📄 Voir mon attestation d'entretien", print: 'Imprimer ou enregistrer en PDF', accept_note: 'En acceptant, vous confirmez votre accord sur ce devis.',
     your_work: 'vos travaux',
+    address: 'Rue et numéro', address_why: 'Nécessaire si vous choisissez un moment de visite.', required_fields: '* obligatoire',
+    photos: (n) => `Photos (${n} maximum)`, photos_help: 'Une photo du problème ou de la pièce aide à faire un prix juste.', photos_add: 'Ajouter des photos', photos_wait: 'Préparation des photos…', photos_over: (n) => `${n} photos au maximum.`, photos_remove: 'Retirer la photo',
+    photos_kept: (n) => (n > 1 ? `${n} photos déjà reçues, pas besoin de les remettre.` : '1 photo déjà reçue, pas besoin de la remettre.'), photos_skipped: 'Certaines photos n\'ont pas pu être jointes, mais votre demande est bien partie.',
+    err_address: 'Indiquez la rue et le numéro pour la visite.', err_email: "L'adresse e-mail semble incorrecte.", err_postal: 'Le code postal semble incorrect.', err_city: 'Indiquez votre commune.', err_first_name: 'Indiquez votre prénom.', err_work: 'Choisissez votre projet.',
+    visit_asked: 'Vous avez demandé une visite :', visit_asked_conf: (c) => `${c} vous confirme ce moment rapidement.`,
+    works: 'Nos réalisations', works_alt: (c) => `Réalisation de ${c}`, contact: 'Contact', logo_of: (c) => `Logo de ${c}`,
   },
   nl: {
     not_found: 'Pagina niet gevonden', not_found_txt: 'Deze link bestaat niet of is verlopen.',
@@ -62,6 +68,12 @@ const T = {
     unsub_t: 'Uitschrijven', unsub_h: 'Geen e-mails meer ontvangen', unsub_txt: (c) => `U ontvangt geen e-mails meer van ${c}.`, unsub_btn: 'Uitschrijving bevestigen', unsub_done_h: 'Gelukt', unsub_done: 'Uw uitschrijving is geregistreerd.',
     e_unsub: 'Geen e-mails meer ontvangen', e_ok: '✔ Ik aanvaard de offerte', e_rappel: 'Bel me terug', e_non: 'Ik ga er niet op in', e_avis: '⭐ Laat een Google-review achter', e_slot: '📅 Kies een tijdslot', e_quote: 'Offerte bekijken en aanvaarden', e_attest: '📄 Mijn onderhoudsattest bekijken', print: 'Afdrukken of opslaan als pdf', accept_note: 'Door te aanvaarden bevestigt u uw akkoord met deze offerte.',
     your_work: 'uw werken',
+    address: 'Straat en nummer', address_why: 'Nodig als u een moment voor een bezoek kiest.', required_fields: '* verplicht',
+    photos: (n) => `Foto's (maximaal ${n})`, photos_help: 'Een foto van het probleem of de ruimte helpt om een juiste prijs te geven.', photos_add: "Foto's toevoegen", photos_wait: "Foto's worden voorbereid…", photos_over: (n) => `Maximaal ${n} foto's.`, photos_remove: 'Foto verwijderen',
+    photos_kept: (n) => (n > 1 ? `${n} foto's al ontvangen, u hoeft ze niet opnieuw toe te voegen.` : '1 foto al ontvangen, u hoeft ze niet opnieuw toe te voegen.'), photos_skipped: "Sommige foto's konden niet worden toegevoegd, maar uw aanvraag is goed verstuurd.",
+    err_address: 'Vul de straat en het nummer in voor het bezoek.', err_email: 'Het e-mailadres lijkt niet correct.', err_postal: 'De postcode lijkt niet correct.', err_city: 'Vul uw gemeente in.', err_first_name: 'Vul uw voornaam in.', err_work: 'Kies uw project.',
+    visit_asked: 'U hebt een bezoek aangevraagd:', visit_asked_conf: (c) => `${c} bevestigt dit moment snel.`,
+    works: 'Onze realisaties', works_alt: (c) => `Realisatie van ${c}`, contact: 'Contact', logo_of: (c) => `Logo van ${c}`,
   },
 };
 
@@ -69,7 +81,7 @@ const PRIVACY = {
   fr: (a) => ({
     title: 'Mentions légales et données personnelles',
     rows: [
-      ['Éditeur', a.editor], ['Données collectées', "nom, prénom, téléphone, e-mail, adresse et description de votre projet, uniquement pour répondre à votre demande (devis, prise de rendez-vous, suivi de votre devis, demande d'avis après intervention)."],
+      ['Éditeur', a.editor], ['Données collectées', "nom, prénom, téléphone, e-mail, adresse, description et photos de votre projet, uniquement pour répondre à votre demande (devis, prise de rendez-vous, suivi de votre devis, demande d'avis après intervention)."],
       ['Base légale', 'votre consentement et les mesures précontractuelles prises à votre demande.'], ['Durée de conservation', '3 ans après le dernier contact, puis suppression.'],
       ['Destinataires', `${a.company} et ses sous-traitants techniques (hébergement, envoi de SMS et d'e-mails), situés dans l'Union européenne. Vos données ne sont jamais vendues.`],
       ['Vos droits', `accès, rectification, effacement, opposition. Écrivez à ${a.email}. Vous pouvez répondre STOP à tout SMS et utiliser le lien de désinscription présent dans chaque e-mail. Vous pouvez aussi introduire une réclamation auprès de ${a.authority}.`],
@@ -78,7 +90,7 @@ const PRIVACY = {
   nl: (a) => ({
     title: 'Wettelijke vermeldingen en persoonsgegevens',
     rows: [
-      ['Uitgever', a.editor], ['Verzamelde gegevens', 'naam, voornaam, telefoon, e-mail, adres en beschrijving van uw project, enkel om uw aanvraag te beantwoorden (offerte, afspraak, opvolging van uw offerte, vraag om een review na de werken).'],
+      ['Uitgever', a.editor], ['Verzamelde gegevens', 'naam, voornaam, telefoon, e-mail, adres, beschrijving en foto\'s van uw project, enkel om uw aanvraag te beantwoorden (offerte, afspraak, opvolging van uw offerte, vraag om een review na de werken).'],
       ['Rechtsgrond', 'uw toestemming en de precontractuele maatregelen op uw verzoek.'], ['Bewaartermijn', '3 jaar na het laatste contact, daarna worden ze gewist.'],
       ['Ontvangers', `${a.company} en zijn technische onderaannemers (hosting, verzending van sms'en en e-mails), gevestigd in de Europese Unie. Uw gegevens worden nooit verkocht.`],
       ['Uw rechten', `inzage, verbetering, wissing, bezwaar. Schrijf naar ${a.email}. U kunt op elke sms STOP antwoorden en de uitschrijflink in elke e-mail gebruiken. U kunt ook klacht indienen bij ${a.authority}.`],

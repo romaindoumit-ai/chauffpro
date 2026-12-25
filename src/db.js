@@ -136,6 +136,20 @@ function migrate(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS quote_files (
     lead_id INTEGER PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     filename TEXT, mime TEXT NOT NULL, size INTEGER, data BLOB NOT NULL, created_at TEXT DEFAULT (datetime('now')))`);
+  // Photos : jointes par le client à sa demande, logo et chantiers du mini-site. draft : photo reçue, formulaire à corriger.
+  db.exec(`CREATE TABLE IF NOT EXISTS lead_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER REFERENCES leads(id) ON DELETE CASCADE, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    draft TEXT, mime TEXT NOT NULL, size INTEGER, data BLOB NOT NULL, created_at TEXT DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_photos_lead ON lead_photos(lead_id);
+    CREATE INDEX IF NOT EXISTS idx_photos_account ON lead_photos(account_id, size);
+    CREATE TABLE IF NOT EXISTS account_images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER, data BLOB NOT NULL, created_at TEXT DEFAULT (datetime('now')));
+    CREATE INDEX IF NOT EXISTS idx_images_account ON account_images(account_id, kind)`);
+  // Visite demandée par le client, en attente de l'accord de l'artisan ; clé du formulaire (un envoi en double ne crée pas deux fiches).
+  addColumns(db, 'leads', { visit_pending: 'INTEGER DEFAULT 0', form_key: 'TEXT' });
+  db.exec('CREATE INDEX IF NOT EXISTS idx_leads_form ON leads(account_id, form_key)');
+  addColumns(db, 'accounts', { reviews_url: 'TEXT', about_nl: 'TEXT', services_nl: 'TEXT' });
   // Relance en deux temps (après la relance automatique, l'artisan appelle) et nouvelles tentatives d'envoi.
   addColumns(db, 'leads', { call_next_at: 'TEXT', call_done_at: 'TEXT', call_attempts: 'INTEGER DEFAULT 0' });
   addColumns(db, 'messages', { attempts: 'INTEGER DEFAULT 0' });

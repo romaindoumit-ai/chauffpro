@@ -401,3 +401,20 @@ ol.steps svg.i{color:var(--accent-text);vertical-align:-3px}
   input,select,textarea{font-size:16px}.btn{min-height:44px}.btn.sm{min-height:40px}}
 @media (max-width:640px){.start ol li{grid-template-columns:28px minmax(0,1fr)}.start ol li .btn{grid-column:2;justify-self:start}}
 @media (max-width:480px){form .card .row>div,.card form .row>div{min-width:100%}.card .row>div[style*="flex:0"]{min-width:0}}
+
+/* Photos (demande du client, logo, chantiers), formulaires publics plus faciles à toucher */
+.logo{display:block;max-height:56px;max-width:220px;object-fit:contain;margin-bottom:8px}.site-top .logo{margin:0;max-height:44px;max-width:180px}
+.works{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}.works a{display:block;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--surface-2)}.works img{width:100%;height:100%;object-fit:cover;display:block}
+.works.sm{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.phs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.phs:empty{margin:0}
+.ph{position:relative;width:76px;height:76px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#111;color:#fff;font-size:22px;line-height:1;cursor:pointer}.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.8}
+.ph{display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 7px;text-shadow:0 1px 3px #000}.ph img{z-index:0}.ph{isolation:isolate}.ph img{z-index:-1}
+.ph-kept{background:var(--ok-soft);border-radius:8px;padding:8px 10px;margin:4px 0}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-bottom:12px}.pic img{display:block;width:100%;max-width:220px;height:100px;object-fit:contain;background:var(--surface-2);border-radius:8px;margin-bottom:6px}
+[aria-busy=true]{opacity:.6;cursor:progress}
+.vslot span{min-height:44px;display:inline-flex;align-items:center;padding:6px 14px}
+.pub .btn,.site-hero .btn,.site-sec .btn{min-height:44px}.lang a,.lang b{display:inline-block;padding:12px 6px;margin:-12px 0}
+.quote td:first-child{overflow-wrap:anywhere}
+.site-top .in{gap:12px}.site-top .in>span:last-child{text-align:right}
+@media (max-width:480px){.site-hero{padding:40px 20px}.site-hero h1{font-size:28px}.works{grid-template-columns:repeat(2,minmax(0,1fr))}.pub form .row>div,.site-sec form .row>div{min-width:100%}}
+.site-top .in a[href^=tel]{white-space:nowrap}

@@ -140,7 +140,9 @@ ${ok ? `<div class="flash">${U.esc(ok)}</div>` : ''}${err ? `<div class="flash e
   app.use('/', require('./routes/chauffage').publicRoutes(db));
   app.use('/', require('./routes/public')(db));
   app.use((req, res) => res.status(404).send(publicLayout('Page introuvable', '<div class="card"><h1>Page introuvable</h1><p><a href="/">Retour</a></p></div>')));
-  app.use((err, req, res, next) => { console.error(err); res.status(500).send(publicLayout('Erreur', '<div class="card"><h1>Oups, une erreur est survenue</h1><p>Réessayez dans un instant.</p></div>')); });
+  app.use((err, req, res, next) => {
+    if (err.status === 413 || err.type === 'entity.too.large') return res.status(413).send(publicLayout('Trop lourd', '<div class="card"><h1>Photos trop lourdes / Foto\'s te zwaar</h1><p>Revenez en arrière et envoyez moins de photos.</p><p lang="nl">Ga terug en verstuur minder foto\'s.</p></div>'));
+    console.error(err); res.status(500).send(publicLayout('Erreur', '<div class="card"><h1>Oups, une erreur est survenue</h1><p>Réessayez dans un instant.</p></div>')); });
   return app;
 }
 
