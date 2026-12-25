@@ -91,14 +91,14 @@ function adminRoutes(db) {
     const rows = db.prepare('SELECT * FROM callbacks ORDER BY done_at IS NOT NULL, created_at DESC LIMIT 200').all().map((c) => `<tr${c.done_at ? ' class="muted"' : ''}><td><b>${U.esc(c.name)}</b><div class="small muted">${U.esc(c.trade && TR.TRADES[c.trade] ? TR.TRADES[c.trade].label : 'Métier non précisé')} · ${U.esc(FROM[c.origin] || 'lien direct')}</div></td>
 <td><a href="tel:${U.esc(c.phone)}">${U.esc(U.displayPhone(c.phone))}</a><div class="small muted">${U.esc(c.moment || '')}</div></td><td>${U.esc(c.message || '')}</td><td>${when(c.created_at)}</td>
 <td><form method="post" action="/admin/rappels/${c.id}"><button class="btn sm${c.done_at ? ' sec' : ''}">${c.done_at ? 'À rappeler de nouveau' : `${icon('check')}Rappelé`}</button></form></td></tr>`).join('');
-    res.send(appLayout(req, 'Artisans à rappeler', `${pageHead('Artisans à rappeler', 'Demandes « Rappelez-moi » du site, de la démo et de la page d\'inscription. Effacées au bout d\'un an.')}
-${rows ? `<div class="tbl-wrap" style="overflow-x:auto"><table><tr><th>Artisan</th><th>Numéro</th><th>Message</th><th>Reçue</th><th></th></tr>${rows}</table></div>` : '<div class="card muted">Aucune demande pour l\'instant.</div>'}`, 'rappels'));
+    res.send(appLayout(req, 'Artisans à rappeler', `${pageHead('Artisans à rappeler', 'Demandes « Rappelez-moi » du site, de la démo et de la page d\'inscription. Effacées au bout d\'un an.', '<a class="btn sec" href="/admin/interesses">Tous les artisans intéressés</a>')}
+${rows ? `<div class="tbl-wrap" style="overflow-x:auto"><table><tr><th>Artisan</th><th>Numéro</th><th>Message</th><th>Reçue</th><th></th></tr>${rows}</table></div>` : '<div class="card muted">Aucune demande pour l\'instant.</div>'}`, 'interesses'));
   });
   r.post('/rappels/:id', (req, res) => {
     db.prepare('UPDATE callbacks SET done_at=CASE WHEN done_at IS NULL THEN ? END WHERE id=?').run(U.iso(new Date()), req.params.id);
-    res.redirect('/admin/rappels');
+    res.redirect(req.body.back === '/admin/interesses' ? '/admin/interesses' : '/admin/rappels');
   });
   return r;
 }
 
-module.exports = { publicRoutes, adminRoutes, purge, waiting };
+module.exports = { ensure, publicRoutes, adminRoutes, purge, waiting };

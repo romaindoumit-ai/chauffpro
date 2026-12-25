@@ -6,8 +6,9 @@ const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ouvrago"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="format-detection" content="telephone=no">
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){})</script>`;
 // meta = balises en plus pour Google (description, canonical, robots, données structurées), déjà échappées.
-const head = (title, color, { app, lang = 'fr', meta = '' } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
-<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=11">${app ? PWA : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+// fondateur : style propre à l'espace fondateur (public/fondateur.css), jamais chargé chez un artisan.
+const head = (title, color, { app, lang = 'fr', meta = '', fondateur } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
+<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=11">${fondateur ? '<link rel="stylesheet" href="/fondateur.css?v=1">' : ''}${app ? (fondateur ? PWA.replace('content="#ffffff"', `content="${fondateur}"`) : PWA) : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -68,31 +69,35 @@ function appLayout(req, title, body, active = '') {
     ...(tk === 'chauffagiste' ? [['/app/entretiens', 'Entretiens', 'entretiens', 'flame']] : []), ['/app/messages', 'Messages programmés', 'messages', 'send'], ['/app/avis-anciens-clients', 'Avis des anciens clients', 'avis_anciens', 'star'], ['/app/rapport', 'Bilan mensuel', 'rapport', 'chart']];
   const conf = [['/app/integration', 'Formulaire, site & appels', 'integration', 'form'], ...(require('./ai').enabled() ? [['/app/avis-google', 'Répondre aux avis', 'avis', 'star']] : []), ['/app/prix', 'Prix & réglages de devis', 'prix', 'euro'], ['/app/appli', 'Appli & notifications', 'appli', 'bell'],
     ...(a.is_admin || req.member ? [] : [['/app/equipe', 'Équipe', 'equipe', 'users']]), ...(a.is_admin || a.is_demo || req.member ? [] : [['/app/abonnement', 'Abonnement', 'abonnement', 'euro']]), ['/app/reglages', 'Réglages', 'reglages', 'gear']];
-  if (a.is_admin || req.adminId) conf.push(['/admin', 'Administration', 'admin', 'grid']);
-  if (a.is_admin) conf.push(['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']);
-  if (a.is_admin) conf.push(['/admin/textes-devis', 'Textes à faire relire', 'textes', 'file']);
-  if (a.is_admin) conf.push(['/admin/demos', 'Démos prospects', 'demos', 'eye'], ['/admin/rappels', 'À rappeler', 'rappels', 'phone']);
-  if (a.is_admin) conf.push(['/admin/systeme', 'État du système', 'systeme', 'gear']);
+  if (req.adminId && !a.is_admin) conf.push(['/admin', 'Mon espace fondateur', 'admin', 'grid']);
+  // Le fondateur a son propre menu : ses clients à lui, pas les outils d'un artisan.
+  const F = a.is_admin ? {
+    main: [['/admin', 'Accueil', 'admin', 'home'], ['/admin/clients', 'Mes clients', 'clients', 'users'], ['/admin/interesses', 'Artisans intéressés', 'interesses', 'phone', counts.interesses], ['/admin/demos', 'Démos prospects', 'demos', 'eye'], ['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']],
+    conf: [['/app/messages?statut=envoye', 'Mes alertes reçues', 'messages', 'bell'], ['/app/appli', 'Appli & notifications', 'appli', 'send'], ['/admin/textes-devis', 'Textes à faire relire', 'textes', 'file'], ['/admin/systeme', 'État du système', 'systeme', 'tool'], ['/app/reglages', 'Réglages', 'reglages', 'gear']],
+    tabs: [['/admin', 'Accueil', 'admin', 'home'], ['/admin/clients', 'Clients', 'clients', 'users'], ['/admin/interesses', 'Intéressés', 'interesses', 'phone', counts.interesses], ['/admin/demos', 'Démos', 'demos', 'eye']],
+  } : null;
+  const M = F || { main, conf, tabs: [['/app', 'Accueil', 'home', 'home'], ['/app/demandes', 'Demandes', 'demandes', 'inbox'], ['/app/agenda', 'Agenda', 'agenda', 'cal'], ['/app/rapport', 'Bilan', 'rapport', 'chart']] };
+  const inTabs = new Set(M.tabs.map((t) => t[2]));
   const link = ([h, l, k, ic, n]) => `<a class="nav${k === active ? ' on' : ''}" href="${h}">${icon(ic)}${l}${n ? `<span class="count">${n}</span>` : ''}</a>`;
   const logout = `<form method="post" action="/deconnexion"><button>${icon('out')}Se déconnecter</button></form>`;
-  const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à l'administration</button></form></div>` : '';
+  const imp = req.adminId && req.adminId !== a.id ? `<div class="banner info">Vous êtes connecté en tant que <b>${esc(a.company_name)}</b>. <form method="post" action="/admin/retour"><button class="btn sm sec">Revenir à mon espace fondateur</button></form></div>` : '';
   const sim = req.simulation && !a.is_demo ? `<div class="banner">Mode simulation : aucun SMS ni e-mail réel n'est envoyé pour le moment${a.is_admin || req.adminId ? ' (clé Brevo absente)' : ''}. Tout est quand même enregistré ici.</div>` : '';
   const demo = a.is_demo ? `<div class="demobar"><div class="t"><span class="tag">Compte de démonstration</span><span class="long">Clients fictifs, aucun SMS ni e-mail n'est envoyé. Ouvrez une demande, préparez un devis, cliquez sur « Chantier terminé » : tout fonctionne.${a.is_demo === 1 ? ' Ce compte s\'efface tout seul demain.' : ''}</span><span class="short">Clients fictifs, rien n'est envoyé.</span></div>${a.is_demo === 1 ? `<a class="btn sm" href="/rappelez-moi?de=demo">Je veux ${esc(APP_NAME())}</a>` : ''}</div>` : '';
   const flash = req.query.ok ? `<div class="flash">${esc(req.query.ok)}</div>` : req.query.err ? `<div class="flash err">${esc(req.query.err)}</div>` : '';
-  const tab = (h, l, k, ic) => `<a href="${h}" class="${k === active ? 'on' : ''}">${icon(ic)}${l}</a>`;
-  const inMore = !['home', 'demandes', 'agenda', 'rapport'].includes(active);
-  return `${head(`${title} · ${APP_NAME()}`, null, { app: true })}<body><div class="shell"><nav class="side" aria-label="Menu">
+  const tab = ([h, l, k, ic, n]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${icon(ic)}${l}${n ? `<i>${n}</i>` : ''}</a>`;
+  const inMore = !inTabs.has(active);
+  return `${head(`${title} · ${APP_NAME()}`, null, { app: true, fondateur: F && '#0c0d0f' })}<body${F ? ` class="fd${active === 'admin' ? ' fd-home' : ''}"` : ''}><div class="shell"><nav class="side" aria-label="Menu">
 <div class="brand"><span class="mark">${MARK}</span>${esc(APP_NAME())}</div>
-<div class="company"><span class="ico">${icon(TRADE_ICON[tk] || 'tool')}</span><div><strong>${esc(a.company_name)}</strong><small>${esc(TR.tradeLabel(a))}${a.city ? ` · ${esc(a.city)}` : ''}</small></div></div>
-${main.map(link).join('')}<div class="navlbl">Configuration</div>${conf.map(link).join('')}
+<div class="company">${F ? `<span class="ico">${icon('grid')}</span><div><strong>Espace fondateur</strong><small>Vos clients à vous</small></div>` : `<span class="ico">${icon(TRADE_ICON[tk] || 'tool')}</span><div><strong>${esc(a.company_name)}</strong><small>${esc(TR.tradeLabel(a))}${a.city ? ` · ${esc(a.city)}` : ''}</small></div>`}</div>
+${M.main.map(link).join('')}<div class="navlbl">Configuration</div>${M.conf.map(link).join('')}
 <div class="foot">${logout}<a class="legal-mini" href="/conditions-generales">Conditions</a> · <a class="legal-mini" href="/confidentialite">Confidentialité</a> · <a class="legal-mini" href="/mentions-legales">Mentions légales</a></div></nav>
-<div class="workspace"><header class="top"><a class="mob-brand" href="/app"><span class="mark">${MARK}</span></a>
-<form class="search" method="get" action="/app/demandes" role="search">${icon('search')}<input name="q" placeholder="Rechercher un client, un devis…" aria-label="Rechercher"></form>
+<div class="workspace"><header class="top"><a class="mob-brand" href="${F ? '/admin' : '/app'}"><span class="mark">${MARK}</span></a>
+<form class="search" method="get" action="${F ? '/admin/clients' : '/app/demandes'}" role="search">${icon('search')}<input name="q" placeholder="${F ? 'Rechercher un de mes clients…' : 'Rechercher un client, un devis…'}" aria-label="Rechercher"></form>
 <span class="sp"></span>${a.is_demo ? '<span class="demo-flag"><i></i><span>Démo · données fictives</span></span>' : ''}<span class="avatar" title="${esc(req.member ? req.member.name : a.owner_name || a.company_name)}">${esc(initials(req.member ? req.member.name : a.owner_name || a.company_name))}</span></header>
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
-<nav class="tabbar" aria-label="Navigation">${tab('/app', 'Accueil', 'home', 'home')}${tab('/app/demandes', 'Demandes', 'demandes', 'inbox')}${tab('/app/agenda', 'Agenda', 'agenda', 'cal')}${tab('/app/rapport', 'Bilan', 'rapport', 'chart')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
-<div class="more-menu">${[...main.slice(2), ...conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
-<script src="/app.js?v=7" defer></script></body></html>`;
+<nav class="tabbar" aria-label="Navigation">${M.tabs.map(tab).join('')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
+<div class="more-menu">${[...M.main.filter((x) => F ? !inTabs.has(x[2]) : main.indexOf(x) > 1), ...M.conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
+<script src="/app.js?v=7" defer></script>${F ? '<script src="/fondateur.js?v=1" defer></script>' : ''}</body></html>`;
 }
 
 /** Date lisible : « aujourd'hui 8:12 », « hier 18:05 », « demain 9:00 », « jeu. 3 déc. ». */

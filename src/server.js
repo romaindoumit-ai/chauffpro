@@ -189,11 +189,14 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   });
   app.post('/deconnexion', A.sameOrigin, (req, res) => { A.destroySession(db, req, res); res.redirect('/connexion'); });
 
-  const navCounts = (req, res, next) => { try { req.navCounts = { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
+  // Pastilles du menu : nouvelles demandes d'un artisan, ou artisans intéressés pour le fondateur.
+  const navCounts = (req, res, next) => { try { req.navCounts = req.account.is_admin ? { interesses: require('./fondateur').waitingCount(db) } : { nouveau: db.prepare("SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'").get(req.account.id).n }; } catch { req.navCounts = {}; } next(); };
   app.use(EQ.join(db), require('./ical').publicRoute(db));
   app.use('/equipe', A.requireLogin, A.sameOrigin, EQ.worker(db));
+  // L'appli installée sur le téléphone s'ouvre sur /app : le fondateur arrive dans son espace, pas dans celui d'un artisan.
+  app.get('/app', (req, res, next) => (req.account && req.account.is_admin ? res.redirect('/admin') : next()));
   app.use('/app', A.requireLogin, A.sameOrigin, EQ.gate, navCounts, EQ.owner(db), require('./ical').appRoutes(db), require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/devis').app(db), require('./routes/app')(db));
-  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), require('./routes/devis').admin(db), require('./routes/systeme')(db), require('./routes/contact').adminRoutes(db), require('./routes/admin')(db));
+  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), navCounts, require('./routes/devis').admin(db), require('./routes/systeme')(db), require('./routes/contact').adminRoutes(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/password')(db));
   app.use('/', require('./routes/signup')(db));
