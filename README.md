@@ -104,7 +104,7 @@ Envoyez-lui simplement le lien **`https://app.ouvrago.be/demo`** (ou cliquez sur
 - Chaque visiteur reçoit **son propre compte fictif** : un artisan bruxellois du métier choisi (chauffagiste, plombier, électricien…) avec 8 clients à tous les stades, des relances déjà parties, un appel manqué et un client à rappeler.
 - Il peut tout essayer. **Aucun SMS ni e-mail n'est envoyé**, même quand la clé Brevo est configurée.
 - Le compte s'efface tout seul après 24 heures. Les démos n'apparaissent pas dans votre administration.
-- *(Optionnel)* Mettez dans la variable `CONTACT_URL` un lien vers vous (par exemple `https://wa.me/32470123456` ou `mailto:vous@ouvrago.be`) : un bouton « Je veux Ouvrago » s'affiche alors dans la démo.
+- Dans la démo, le bouton « Je veux Ouvrago » ouvre `/rappelez-moi` : la demande arrive dans `/admin/rappels` et l'administrateur est prévenu.
 
 **Sans serveur, gratuitement :** l'aperçu cliquable `docs/index.html` contient les vraies pages de l'appli (espace du chauffagiste, formulaire en français et en néerlandais, mini-site, formules), figées. Il est publié gratuitement par GitHub Pages à l'adresse **`https://romaindoumit-ai.github.io/chauffpro/`** (à activer une seule fois : *Settings › Pages › Deploy from a branch › main › /docs*). Pour le mettre à jour après un changement dans l'appli : `npm run apercu`, puis enregistrez le fichier `docs/index.html` dans le dépôt.
 

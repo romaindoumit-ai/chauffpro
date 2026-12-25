@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ouvrago · Logiciel pour artisans du bâtiment, Bruxelles et Wallonie</title>
-<meta name="description" content="Ouvrago aide les artisans du bâtiment en Belgique à ne plus perdre de chantiers : demandes de devis en ligne, relance automatique des devis (même faits dans un autre logiciel) et avis Google. 49 € par mois, tout compris, sans engagement.">
+<meta name="description" content="Ouvrago relance vos devis sans réponse, même faits dans un autre logiciel, reçoit vos demandes et demande vos avis Google. Pour les artisans du bâtiment en Belgique. 49 € par mois, sans engagement.">
 <link rel="canonical" href="https://ouvrago.be/">
 <meta name="theme-color" content="#2b54d4">
 <meta property="og:title" content="Ouvrago · Ne perdez plus les chantiers que vous avez déjà">
@@ -26,201 +26,103 @@
 [{"@context":"https://schema.org","@type":"WebSite","name":"Ouvrago","alternateName":"ouvrago.be","url":"https://ouvrago.be/"},
 {"@context":"https://schema.org","@type":"Organization","name":"Ouvrago","url":"https://ouvrago.be/","logo":"https://ouvrago.be/logo-ouvrago.png","email":"contact@ouvrago.be","telephone":"+32478753618","areaServed":[{"@type":"AdministrativeArea","name":"Région de Bruxelles-Capitale"},{"@type":"AdministrativeArea","name":"Wallonie"}],"founder":{"@type":"Person","name":"Romain Doumit"},"contactPoint":{"@type":"ContactPoint","contactType":"sales","telephone":"+32478753618","email":"contact@ouvrago.be","availableLanguage":["French","Dutch"]}},
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ouvrago","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS","url":"https://ouvrago.be/","description":"Logiciel en ligne pour les artisans du bâtiment : demandes de devis, relance automatique des devis (même faits dans un autre logiciel), devis en ligne, agenda, rappels d'entretien et avis Google.","offers":[{"@type":"Offer","name":"Complet","price":"49","priceCurrency":"EUR"}]},
-{"@context":"https://schema.org","@type":"VideoObject","name":"Ouvrago en 75 secondes","description":"Tour du logiciel Ouvrago dans la démo en ligne : demande de devis, tableau de bord, SMS après un appel manqué, devis accepté en un clic, relances, agenda, avis Google, import de contacts et bilan du mois.","thumbnailUrl":"https://ouvrago.be/demo/ouvrago-demo-affiche.jpg","contentUrl":"https://ouvrago.be/demo/ouvrago-demo.mp4","uploadDate":"2026-12-02","duration":"PT1M16S","inLanguage":"fr"}]
+{"@context":"https://schema.org","@type":"VideoObject","name":"Ouvrago en 30 secondes","description":"Tour du logiciel Ouvrago dans la démo en ligne : demande de devis, devis accepté en un clic, relances par e-mail, avis Google et bilan du mois.","thumbnailUrl":"https://ouvrago.be/demo/ouvrago-demo-affiche.jpg","contentUrl":"https://ouvrago.be/demo/ouvrago-demo.mp4","uploadDate":"2026-12-25","duration":"PT34S","inLanguage":"fr"}]
 </script>
 <style>
-:root{--c:#2b54d4;--c2:#1e3fa8;--soft:#eef2fd;--bg:#fff;--alt:#f6f7f9;--txt:#1f2328;--mut:#5f6673;--line:#e5e7eb;--ok:#2f9e44;--todo:#fff3bf;color-scheme:light}
+:root{--c:#2b54d4;--c2:#1e3fa8;--soft:#eef2fd;--alt:#f6f7f9;--txt:#1f2328;--mut:#565d69;--line:#e1e4e9;--ok:#23803a;color-scheme:light}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:76px}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--txt);background:var(--bg);font-size:17px;line-height:1.55}
-a{color:var(--c)}
+html{scroll-behavior:smooth;scroll-padding-top:76px;-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--txt);background:#fff;font-size:17px;line-height:1.55}
+a{color:var(--c)}img{max-width:100%;height:auto}
 :focus-visible{outline:3px solid var(--c);outline-offset:2px;border-radius:4px}
 .in{max-width:1060px;margin:0 auto;padding:0 20px}
-.todo{background:var(--todo);border:1px dashed #e0a800;border-radius:4px;padding:0 5px;font-weight:600;color:#7a5a00}
-
-.launch{background:var(--txt);color:#fff;font-size:14px;text-align:center;padding:9px 20px}
-.launch a{color:#fff;font-weight:700}
-
-header{position:sticky;top:0;background:rgba(255,255,255,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);z-index:5}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);z-index:5}
 header .in{display:flex;align-items:center;justify-content:space-between;height:64px;gap:12px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--txt);text-decoration:none}
-.logo svg{width:32px;height:32px;flex:none}
-nav{display:flex;align-items:center;gap:22px}
-nav a{color:var(--mut);text-decoration:none;font-size:15px}
-nav a:hover{color:var(--txt)}
-.btn{display:inline-block;background:var(--c);color:#fff;border-radius:10px;padding:13px 22px;font-weight:700;text-decoration:none;border:2px solid var(--c);font-size:16px;text-align:center}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--txt);text-decoration:none}.logo svg{width:32px;height:32px;flex:none}
+nav{display:flex;align-items:center;gap:22px}nav a{color:var(--mut);text-decoration:none;font-size:15px}nav a:hover{color:var(--txt)}
+.btn{display:inline-block;background:var(--c);color:#fff;border-radius:10px;padding:13px 22px;font:inherit;font-size:16px;font-weight:700;text-decoration:none;border:2px solid var(--c);text-align:center;cursor:pointer}
 .btn:hover{background:var(--c2);border-color:var(--c2)}
-.btn.sec{background:#fff;color:var(--c)}
-.btn.sec:hover{background:var(--soft)}
-nav .btn{color:#fff;padding:8px 14px;font-size:14px}
+.btn.sec{background:#fff;color:var(--c)}.btn.sec:hover{background:var(--soft)}
+nav .btn{color:#fff;padding:9px 16px;font-size:15px}nav .btn:hover{color:#fff}
+section{padding:72px 0}section.alt{background:var(--alt)}
+h1,h2,h3{text-wrap:balance}
+h1{font-size:44px;line-height:1.1;margin:0 0 18px;letter-spacing:-.02em}h1 em{font-style:normal;color:var(--c)}
+h2{font-size:33px;line-height:1.18;margin:0 0 14px;letter-spacing:-.015em}
+h3{font-size:19px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 14px}.mut{color:var(--mut)}.small{font-size:14.5px}
 
-.hero{padding:64px 0 64px;background:linear-gradient(180deg,var(--soft),#fff)}
-.hero .in{display:grid;grid-template-columns:1fr 1.15fr;gap:44px;align-items:center}
-.kicker{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:14px;color:var(--mut);margin-bottom:18px}
-h1{font-size:42px;line-height:1.12;margin:0 0 18px;letter-spacing:-.02em}
-h1 em{font-style:normal;color:var(--c)}
-.lead{font-size:20px;color:var(--mut);margin:0 0 28px;max-width:560px}
+.hero{padding:56px 0 64px;background:var(--soft)}
+.hero .in{display:grid;grid-template-columns:1fr 1.1fr;gap:48px;align-items:center}
+.for{font-weight:600;color:var(--c2);font-size:15px;margin:0 0 12px}
+.lead{font-size:19.5px;max-width:540px;margin:0 0 24px}
 .ctas{display:flex;gap:12px;flex-wrap:wrap}
-.reassure{margin:16px 0 0;font-size:14px;color:var(--mut)}
-.reassure b{color:var(--txt)}
+.price1{margin:16px 0 0;font-size:16px}
+.sig{display:flex;align-items:center;gap:14px;margin:26px 0 0;padding-top:20px;border-top:1px solid #cfdaf8;max-width:540px}
+.sig img{width:68px;height:68px;border-radius:50%;object-fit:cover;object-position:50% 18%;flex:none}
+.sig p{margin:0;font-size:15.5px;line-height:1.45}.sig a{font-weight:600;display:inline-block;padding:4px 0}
+.shots{position:relative;margin:0;padding-bottom:34px}
+.shots .pc{display:block;width:100%;border-radius:12px;border:1px solid var(--line);box-shadow:0 20px 50px rgba(30,63,168,.16)}
+.shots .tel{position:absolute;right:-10px;bottom:0;width:29%;border:5px solid #1f2328;border-radius:22px;background:#1f2328}
+.shots figcaption{position:absolute;left:0;bottom:0;font-size:13px;color:var(--mut);max-width:66%}
 
+.who{display:grid;grid-template-columns:300px 1fr;gap:48px;align-items:center}.who>div{max-width:620px}
+.who img{display:block;width:100%;border-radius:18px}
+.who p{font-size:18px}
+
+.see{display:grid;grid-template-columns:1fr 1.7fr;gap:44px;align-items:center}
+.see video{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+.see .v{display:none}
+
+.does{display:grid;grid-template-columns:1fr 1fr;gap:0 48px;list-style:none;margin:22px 0 0;padding:0}
+.does li{border-top:1px solid var(--line);padding:22px 0 24px}
+.does p{margin:0;color:var(--mut);font-size:16.5px}
+.keep{margin:20px 0 0;padding:24px 26px;background:var(--soft);border-radius:16px;font-size:17.5px}.keep p{margin:0}.keep h3{margin-bottom:8px}
+
+.offer{display:grid;grid-template-columns:1fr 1.1fr;border:2px solid var(--c);border-radius:18px;overflow:hidden;background:#fff;margin-top:26px}
+.offer>div{padding:30px}.offer .o1{background:var(--c);color:#fff}
+.amount{font-size:52px;font-weight:800;line-height:1;margin:0 0 8px;letter-spacing:-.02em}.amount small{font-size:18px;font-weight:600;letter-spacing:0}
+.o1 .t{font-weight:700;margin:26px 0 8px;padding-top:20px;border-top:1px solid rgba(255,255,255,.35)}
+.o1 ul,.o2 ul{list-style:none;margin:0;padding:0}.o1 li,.o2 li{position:relative;padding:5px 0 5px 28px}
+.o1 li:before,.o2 li:before{content:"";position:absolute;left:3px;top:12px;width:12px;height:6px;border-left:2.5px solid;border-bottom:2.5px solid;transform:rotate(-45deg)}
+.o2 li:before{color:var(--ok)}.o1 .small{margin:12px 0 0}
+.today{margin:22px 0 0;max-width:760px}
+
+.data h2,.data p{max-width:760px}.data p{font-size:18px}
+details{border-top:1px solid var(--line);max-width:760px}details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:700;padding:16px 0}details p{color:var(--mut);margin:0;padding:0 0 18px}
+
+.contact{background:var(--c2);color:#fff}
+.contact .in{display:grid;grid-template-columns:1fr 1.1fr;gap:52px;align-items:start}
+.contact a:not(.btn){color:#fff}.contact .ways{list-style:none;margin:22px 0 0;padding:0}
+.contact .ways li{border-top:1px solid rgba(255,255,255,.28);padding:14px 0}.contact .ways a{font-weight:700;font-size:18px}.contact .ways span{display:block;font-size:14.5px;color:#d5defa}
+form{background:#fff;color:var(--txt);border-radius:18px;padding:26px}
+form .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+label{display:block;font-weight:600;font-size:15px;margin:0 0 5px}
+input,select{display:block;width:100%;font:inherit;font-size:16px;height:48px;padding:0 12px;border:1px solid #b9bfca;border-radius:9px;background:#fff;color:var(--txt);margin:0 0 16px}
+form .btn{width:100%}form .small{margin:12px 0 0;color:var(--mut)}form .small a{color:var(--c)!important}
+.hp{position:absolute;left:-9999px}
+footer{padding:28px 0;color:var(--mut);font-size:14px}footer p{margin:0 0 6px}footer a{color:var(--mut)}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-
-/* Captures du vrai logiciel */
-.shots{position:relative;padding:0 0 40px 0}
-.frame{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px rgba(30,63,168,.16);overflow:hidden}
-.frame .bar{display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;background:#f3f4f6;border-bottom:1px solid var(--line)}
-.frame .bar i{width:9px;height:9px;border-radius:50%;background:#d4d7dd}
-.frame .bar span{margin-left:10px;font-size:11.5px;color:var(--mut);background:#fff;border-radius:6px;padding:2px 10px}
-.frame img{display:block;width:100%;height:auto}
-.phone{position:absolute;right:-14px;bottom:8px;width:31%;border:6px solid #1f2328;border-radius:26px;overflow:hidden;background:#1f2328;box-shadow:0 18px 40px rgba(31,35,40,.3)}
-.phone img{display:block;width:100%;height:auto;border-radius:19px}
-.shots .cap{position:absolute;left:0;bottom:0;margin:0;font-size:13px;color:var(--mut);max-width:64%}
-.cap{font-size:13px;color:var(--mut);margin:10px 0 0}
-
-.video{max-width:900px;margin:0 auto}
-.video video{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(30,63,168,.14);background:#eef2fd}
-.center{text-align:center}
-.center .sub{margin-left:auto;margin-right:auto}
-
-.tour{margin-top:48px}
-.tour h3.t{font-size:24px;margin:0 0 16px}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
-.tabs button{font:inherit;font-size:15px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--txt);border-radius:99px;padding:8px 16px;cursor:pointer}
-.tabs button[aria-selected="true"]{background:var(--txt);border-color:var(--txt);color:#fff}
-.js .tabs{display:flex}.tabs{display:none}
-.panel{display:grid;grid-template-columns:.8fr 1.6fr;gap:32px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px;margin-bottom:16px}
-.js .panel[hidden]{display:none}
-.panel h4{font-size:21px;margin:0 0 8px}
-.panel p{margin:0 0 10px;color:var(--mut);font-size:15.5px}
-.panel .pics{display:flex;gap:16px;align-items:flex-end}
-.panel img,.shots img{height:auto;max-width:100%}
-.panel .pics .frame{flex:1}
-.panel .pics .mob{width:30%;flex:none;border:5px solid #1f2328;border-radius:22px;overflow:hidden;background:#1f2328}
-.panel .pics .mob img{display:block;width:100%;border-radius:16px}
-
-.secu{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.secu div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
-.secu h3{margin:0 0 6px;font-size:17px}
-.secu p{margin:0;color:var(--mut);font-size:15px}
-.secu .ic{width:36px;height:36px;border-radius:10px;background:var(--soft);color:var(--c);display:grid;place-items:center;margin-bottom:10px}
-.secu .ic svg{width:20px;height:20px}
-
-section{padding:72px 0}
-section.alt{background:var(--alt)}
-h2{font-size:34px;line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
-.sub{color:var(--mut);font-size:18px;max-width:640px;margin:0 0 36px}
-.pain{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.pain div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
-.pain h3{margin:0 0 6px;font-size:20px;color:var(--c)}
-.pain p{margin:0;color:var(--mut);font-size:15.5px}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;list-style:none;padding:0;margin:0}
-.step{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
-.step .ico{width:40px;height:40px;border-radius:10px;background:var(--soft);color:var(--c);display:grid;place-items:center;font-weight:800;margin-bottom:12px}
-.step h3{margin:0 0 6px;font-size:18px}
-.step p{margin:0;color:var(--mut);font-size:15px}
-.trades{display:flex;flex-wrap:wrap;gap:10px;list-style:none;padding:0;margin:0}
-.trades li{background:#fff;border:1px solid var(--line);border-radius:99px;padding:8px 16px;font-weight:600;font-size:15px}
-.offer{max-width:820px;background:#fff;border:2px dashed var(--c);border-radius:16px;padding:22px 24px;margin:0 0 24px}
-.offer h3{margin:0 0 6px;font-size:20px}
-.offer p{margin:0;color:var(--mut)}
-.plans{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;max-width:820px}
-.plan{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px}
-.plan.best{border:2px solid var(--c)}
-.plan h3{margin:0;font-size:20px}
-.price{font-size:40px;font-weight:800;margin:10px 0 2px}
-.price small{font-size:16px;font-weight:600;color:var(--mut)}
-.setup{color:var(--mut);font-size:14px;margin-bottom:16px}
-.setup s{color:var(--mut)}
-.plan ul{padding:0;margin:0 0 20px;list-style:none}
-.plan li{padding:6px 0 6px 26px;position:relative;font-size:15px}
-.plan li:before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
-.plan .btn{width:100%}
-.note{color:var(--mut);font-size:14px;margin-top:16px}
-.who{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
-.who p{margin:0 0 14px}
-.who .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
-.who .card h3{margin:0 0 8px;font-size:18px}
-.who .card p{color:var(--mut);font-size:15.5px}
-.faq details{max-width:760px}
-details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:10px}
-summary{cursor:pointer;font-weight:700}
-details p{color:var(--mut);margin:10px 0 0}
-.contact{background:var(--c);color:#fff}
-.contact h2{color:#fff}
-.contact .sub{color:#dbe4ff}
-.contact .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:28px}
-.contact .grid div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:18px}
-.contact .grid span{display:block;font-size:13px;color:#dbe4ff;margin-bottom:4px}
-.contact .grid a,.contact .grid strong{color:#fff;font-weight:700;font-size:17px;word-break:break-word}
-.contact .btn{background:#fff;color:var(--c);border-color:#fff}
-.contact .btn.sec{background:transparent;color:#fff}
-.contact .grid .todo{color:#7a5a00}
-footer{padding:28px 0;color:var(--mut);font-size:14px}
-footer .in{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px 24px}
-footer p{margin:0}
-.soon{display:inline-block;vertical-align:middle;margin-left:6px;background:var(--todo);color:#7a5a00;border:1px solid #f0d36b;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700;letter-spacing:.01em}
-.plan li.later{color:var(--mut)}
-.plan li.later:before{content:"…";color:var(--mut)}
-.lead b{color:var(--txt)}
-.diag{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;list-style:none;padding:0;margin:0}
-.diag li{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column}
-.diag .q{font-size:18px;font-weight:700;margin:0 0 12px;line-height:1.35}
-.diag .a{margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--mut);font-size:15px}
-.diag .a b{color:var(--c)}
-.calc{display:grid;grid-template-columns:1.3fr 1fr;gap:28px;align-items:center;background:var(--txt);color:#fff;border-radius:16px;padding:28px;margin-top:24px}
-.calc h3{margin:0 0 8px;font-size:22px}
-.calc p{margin:0;color:#c9ced6;font-size:15.5px}
-.calc .n{font-size:15px;color:#c9ced6}
-.calc .n strong{display:block;font-size:34px;color:#fff;line-height:1.15}
-.calc a{color:#fff}
-.vs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
-.vs div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
-.vs h3{margin:0 0 6px;font-size:18px}
-.vs p{margin:0;color:var(--mut);font-size:15.5px}
-.vs .key{grid-column:1/-1;background:var(--soft);border-color:#cdd8f8}
-.vs .key p{color:var(--txt)}
-.pion{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:900px}
-.pion>div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px}
-.pion h3{margin:0 0 10px;font-size:19px}
-.pion ul{margin:0;padding:0;list-style:none}
-.pion li{padding:6px 0 6px 26px;position:relative;font-size:15.5px}
-.pion .get li:before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
-.pion .give li:before{content:"→";position:absolute;left:0;color:var(--c);font-weight:800}
-.seats{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 24px}
-.seats .count{background:var(--c);color:#fff;border-radius:12px;padding:8px 16px;font-weight:800;font-size:18px}
-.seats p{margin:0;color:var(--mut);font-size:15px}
 @media(max-width:860px){
-  .hero{padding:44px 0 56px}
-  .panel{grid-template-columns:1fr;padding:18px;gap:18px}
-  .secu{grid-template-columns:1fr}
-  .phone{right:-6px;width:30%}
-  .hero .in{grid-template-columns:1fr;gap:32px}
-  h1{font-size:34px}
-  .lead{font-size:18px}
-  .pain,.steps,.plans,.who,.contact .grid,.diag,.vs,.pion,.calc{grid-template-columns:1fr}
-  nav a.hide{display:none}
-  section{padding:52px 0}
-  h2{font-size:27px}
+  section{padding:48px 0}h1{font-size:35px}h2{font-size:27px}
+  .hero{padding:32px 0 40px}.hero .in,.see,.offer,.does,.contact .in{grid-template-columns:1fr}.hero .in,.see,.contact .in{gap:32px}
+  .shots{padding-bottom:52px}.lead{font-size:18px}.who{grid-template-columns:1fr;gap:22px}.who img{display:none}.who p,.data p{font-size:17px}
+  nav a.hide{display:none}.see .h{display:none}.see .v{display:block;max-width:300px;margin:0 auto}
+  .does li{padding:18px 0}.offer>div{padding:24px 22px}
 }
-@media(max-width:480px){.ctas .btn{width:100%}.launch{font-size:13px}.frame .bar span{display:none}}
+@media(max-width:480px){.ctas .btn{width:100%}form{padding:22px 18px}form .two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-
-<div class="launch">Programme Pionniers : <strong>5 places</strong>, mise en place offerte et prix garanti pendant 12 mois. <a href="#pionniers">Voir les conditions</a></div>
-
 <header>
   <div class="in">
     <a class="logo" href="#" aria-label="Ouvrago, retour en haut"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#2b54d4"/><path d="M100 250 L256 116 L412 250" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="320" r="72" fill="none" stroke="#fff" stroke-width="40"/></svg>Ouvrago</a>
     <nav aria-label="Navigation principale">
-      <a class="hide" href="#comment">Comment ça marche</a>
-      <a class="hide" href="#video">Vidéo</a>
-      <a class="hide" href="#pionniers">Pionniers</a>
-      <a class="hide" href="#tarifs">Tarifs</a>
+      <a class="hide" href="#comment">Ce que ça fait</a>
+      <a class="hide" href="#tarifs">Prix</a>
       <a class="hide" href="conseils.html">Conseils</a>
-      <a class="hide" href="#contact">Contact</a>
-      <a class="btn" href="#contact">Demander une démo</a>
+      <a class="hide" href="https://app.ouvrago.be/connexion">Se connecter</a>
+      <a class="btn" href="#contact">Rappelez-moi</a>
     </nav>
   </div>
 </header>
@@ -229,262 +131,153 @@ footer p{margin:0}
 <div class="hero">
   <div class="in">
     <div>
-      <span class="kicker">Pour les artisans du bâtiment à Bruxelles et en Wallonie</span>
+      <p class="for">Pour les artisans du bâtiment, à Bruxelles et en Wallonie</p>
       <h1>Ne perdez plus les chantiers <em>que vous avez déjà.</em></h1>
-      <p class="lead"><b>Devis sans réponse ?</b> Le client est relancé, même si le devis vient d'un autre logiciel. <b>Nouvelle demande ?</b> Elle arrive sur votre téléphone. <b>Chantier fini ?</b> Le client reçoit une demande d'avis Google.</p>
+      <p class="lead">Un devis sans réponse ? Ouvrago relance votre client par e-mail, à votre nom, même si le devis vient d'un autre logiciel. Chantier fini ? Il demande l'avis Google.</p>
       <div class="ctas">
-        <a class="btn" href="mailto:contact@ouvrago.be?subject=Demande%20de%20d%C3%A9mo%20Ouvrago&amp;body=Bonjour%2C%0A%0AJe%20suis%20%5Bm%C3%A9tier%5D%20%C3%A0%20%5Bcommune%5D.%20Je%20voudrais%20voir%20Ouvrago.%0AMon%20num%C3%A9ro%20%3A%20">Demander une démo de 15 min</a>
-        <a class="btn sec" href="https://app.ouvrago.be/demo">Essayer la démo en ligne</a>
+        <a class="btn" href="#contact">Rappelez-moi</a>
+        <a class="btn sec" href="https://app.ouvrago.be/demo">Essayer la démo</a>
       </div>
-      <p class="reassure"><b>Vous gardez votre logiciel de devis et de factures.</b> 49 € par mois, tout compris, sans engagement. On installe tout pour vous, en français ou en néerlandais. Une question ? <a href="tel:+32478753618">0478 75 36 18</a></p>
+      <p class="price1"><b>49 € par mois</b>, sans engagement. La démo est sans inscription.</p>
+      <div class="sig">
+        <img src="romain.webp" width="680" height="850" alt="Romain, fondateur d'Ouvrago">
+        <p><b>Romain, fondateur.</b> C'est moi qui installe votre compte, et c'est moi qui vous réponds.<br><a href="https://wa.me/32478753618?text=Bonjour%20Romain%2C%20je%20suis%20artisan%20et%20j%27aimerais%20en%20savoir%20plus%20sur%20Ouvrago.">M'écrire sur WhatsApp</a> · <a href="tel:+32478753618">0478 75 36 18</a></p>
+      </div>
     </div>
-    <figure class="shots" style="margin:0">
-      <div class="frame"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>app.ouvrago.be</span></div>
-        <img src="captures/tableau-de-bord.webp" width="1600" height="1000" alt="Tableau de bord d'Ouvrago : demandes reçues sur 30 jours, devis envoyés, chiffre signé, avis Google, et la liste des demandes à traiter (appel manqué, nouvelles demandes, clients à rappeler)" fetchpriority="high"></div>
-      <div class="phone"><img src="captures/appli-mobile.webp" width="780" height="1328" alt="Le même tableau de bord sur téléphone" loading="lazy"></div>
-      <figcaption class="cap">Captures du vrai logiciel, compte de démonstration (clients fictifs)</figcaption>
+    <figure class="shots">
+      <img class="pc" src="captures/tableau-de-bord.webp" width="1600" height="1000" alt="Tableau de bord d'Ouvrago : demandes reçues, devis envoyés, chiffre signé, avis Google et liste des clients à appeler" fetchpriority="high">
+      <img class="tel" src="captures/devis-client-mobile.webp" width="780" height="1328" alt="Le devis tel que le client le voit sur son téléphone">
+      <figcaption>Le vrai logiciel, avec des clients fictifs.</figcaption>
     </figure>
   </div>
 </div>
 
-<section id="video" style="padding-top:24px">
-  <div class="in center">
-    <h2>Ouvrago en 75 secondes</h2>
-    <p class="sub">De la demande du client jusqu'à l'avis Google, filmé dans la démo en ligne. Musique douce en fond, tout est écrit à l'écran.</p>
-    <div class="video">
-      <video controls playsinline preload="none" poster="demo/ouvrago-demo-affiche.jpg" width="1280" height="720" aria-describedby="video-texte">
-        <source src="demo/ouvrago-demo.mp4" type="video/mp4">
-        <a href="demo/ouvrago-demo.mp4">Télécharger la vidéo de démonstration (MP4)</a>
-      </video>
-      <p class="cap" id="video-texte">Vidéo tournée dans le compte de démonstration (clients fictifs, aucun message envoyé). Vous pouvez faire le même tour vous-même sur <a href="https://app.ouvrago.be/demo">app.ouvrago.be/demo</a>.</p>
+<section id="qui">
+  <div class="in who">
+    <img src="romain.webp" width="680" height="850" alt="Portrait de Romain Doumit" loading="lazy">
+    <div>
+      <h2>Moi, c'est Romain.</h2>
+      <p>J'ai 21 ans et je suis étudiant à Bruxelles. J'ai toujours voulu lancer mon entreprise, et j'ai toujours voulu travailler dans la construction. J'ai combiné les deux : c'est Ouvrago.</p>
+      <p>Ouvrago est tout jeune. Vous ne trouverez pas de témoignages ici, parce que je n'en invente pas. Je cherche <a href="#pionniers">mes 5 premiers artisans</a>, et je les suis un par un.</p>
+      <p style="margin:0">Romain Doumit</p>
     </div>
   </div>
 </section>
 
-<section class="alt" id="test">
-  <div class="in">
-    <h2>Combien de chantiers vous échappent ?</h2>
-    <p class="sub">Faites le test en trois minutes, téléphone en main. Ce sont souvent des clients qui vous avaient déjà choisi.</p>
-    <ol class="diag">
-      <li><p class="q">Ouvrez votre journal d'appels. Combien d'appels de numéros inconnus avez-vous manqués cette semaine ?</p><p class="a">Chaque demande, d'où qu'elle vienne, arrive dans une seule liste. <b>Bientôt :</b> un SMS part tout seul au client que vous n'avez pas pu prendre.</p></li>
-      <li><p class="q">Combien de devis envoyés il y a plus de dix jours n'ont toujours pas de réponse ?</p><p class="a"><b>Ouvrago les relance</b> à J+2, J+7 et J+14, même s'ils sont faits dans votre logiciel habituel. Tout s'arrête dès que le client répond.</p></li>
-      <li><p class="q">Combien d'avis Google avez-vous ? Et votre concurrent le plus proche ?</p><p class="a"><b>Après chaque chantier,</b> le client reçoit une demande d'avis, avec un rappel. Les avis vont sur votre fiche Google et restent à vous.</p></li>
-    </ol>
-    <div class="calc">
-      <div>
-        <h3>Le calcul qui compte</h3>
-        <p>À 49 € par mois, Ouvrago coûte 147 € par trimestre. Un seul chantier de 1 500 € récupéré, avec 30 % de marge, en rapporte 450 €. Un chantier par trimestre suffit donc à le rembourser trois fois.</p>
-        <p style="margin-top:10px;font-size:13.5px">Exemple de calcul, à adapter à votre métier et à vos marges.</p>
-      </div>
-      <div class="n">Pour couvrir l'abonnement<strong>1 chantier par trimestre</strong>récupéré grâce à une relance ou à un avis.</div>
+<section class="alt" id="video">
+  <div class="in see">
+    <div>
+      <h2>Voyez-le en 30 secondes</h2>
+      <p>Une demande arrive, le devis part, le client oublie de répondre. Regardez la suite.</p>
+      <p class="mut small" id="video-texte">Filmé dans la démo, avec des clients fictifs. Tout est écrit à l'écran, le son n'est pas nécessaire.</p>
+      <p style="margin:0"><a href="https://app.ouvrago.be/demo"><b>Faire le même tour vous-même</b></a></p>
+    </div>
+    <div>
+      <video class="h" controls playsinline preload="none" poster="demo/ouvrago-demo-affiche.jpg" width="1280" height="720" aria-describedby="video-texte"><source src="demo/ouvrago-demo.mp4" type="video/mp4"></video>
+      <video class="v" controls playsinline preload="none" poster="demo/ouvrago-vertical-affiche.jpg" width="1080" height="1920" aria-describedby="video-texte"><source src="demo/ouvrago-vertical.mp4" type="video/mp4"></video>
     </div>
   </div>
 </section>
 
 <section id="comment">
   <div class="in">
-    <h2>Ce que fait Ouvrago</h2>
-    <p class="sub">Tout se passe dans un seul tableau de bord, sur votre téléphone ou votre ordinateur. Vous ne changez rien à vos habitudes : Ouvrago s'ajoute à ce que vous faites déjà.</p>
-    <ol class="steps">
-      <li class="step"><div class="ico" aria-hidden="true">1</div><h3>Les demandes arrivent au même endroit</h3><p>Un formulaire « Demander un devis » à votre nom, en français et en néerlandais, relié à votre site et à votre fiche Google. Vous êtes prévenu sur votre téléphone.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">2</div><h3>Votre devis, d'où qu'il vienne</h3><p>Vous faites vos devis dans un autre logiciel ? Ajoutez le montant et le PDF, c'est tout. Sinon, faites-le dans Ouvrago (TVA 21 %, 6 % ou autoliquidation) : le client l'accepte en un clic.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">3</div><h3>Les relances partent sans vous</h3><p>À J+2, J+7 et J+14, le client reçoit un rappel poli par e-mail. Vous pouvez aussi l'envoyer par WhatsApp depuis votre téléphone, message déjà écrit. Tout s'arrête dès qu'il répond.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">4</div><h3>L'avis Google, à chaque chantier</h3><p>Quand vous cliquez sur « Chantier terminé », la demande d'avis part, avec un rappel. Elle part à tous vos clients, sans filtre ni contrepartie, comme Google l'exige : aucun risque pour votre fiche.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">5</div><h3>Le bilan du mois, en euros</h3><p>Chaque mois, vous recevez ce qu'Ouvrago a fait pour vous : demandes reçues, devis relancés, devis signés après une relance et leur montant, avis demandés.</p></li>
-      <li class="step"><div class="ico" aria-hidden="true">6</div><h3>Un appel manqué n'est plus perdu <span class="soon">Bientôt</span></h3><p>Vous ne pouvez pas décrocher ? Le client recevra un SMS avec un lien pour décrire son besoin. Cette fonction est en préparation : nous ne la vendons pas tant qu'elle n'est pas fiable.</p></li>
-    </ol>
-    <div class="tour">
-      <h3 class="t">À quoi ça ressemble, en vrai</h3>
-      <div class="tabs" role="tablist" aria-label="Écrans d'Ouvrago"><button type="button" role="tab" id="t0" aria-controls="p0" aria-selected="true">Demandes</button><button type="button" role="tab" id="t1" aria-controls="p1" aria-selected="false" tabindex="-1">Devis</button><button type="button" role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Relances</button><button type="button" role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">Avis Google</button><button type="button" role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">Import</button></div>
-      <div class="panel" role="tabpanel" id="p0" aria-labelledby="t0">
-        <div><h4>Les demandes, au même endroit</h4><p>Formulaire de votre site, fiche Google, contact importé : chaque demande arrive dans la même liste, avec son statut et le montant du devis.</p><p>Le client remplit le formulaire sur son téléphone, en français ou en néerlandais.</p></div>
-        <div class="pics"><div class="frame"><img src="captures/demandes.webp" width="1600" height="1000" alt="Liste des demandes et devis, avec statut (nouvelle demande, devis envoyé, devis signé), montant et date" loading="lazy"></div><div class="mob"><img src="captures/formulaire-mobile.webp" width="780" height="1328" alt="Formulaire de demande de devis vu par le client sur téléphone" loading="lazy"></div></div>
-      </div>
-      <div class="panel" role="tabpanel" id="p1" aria-labelledby="t1" hidden>
-        <div><h4>Le devis, fait dans l'appli</h4><p>Lignes, quantités, prix HTVA, TVA à 21 %, 6 % ou autoliquidation. Les totaux se calculent seuls.</p><p>Le client le reçoit par e-mail (ou par WhatsApp depuis votre téléphone) et répond en un clic : « J'accepte », « Rappelez-moi » ou « Je ne donne pas suite ». Un devis fait ailleurs ? Joignez son PDF, Ouvrago le relance pareil.</p></div>
-        <div class="pics"><div class="frame"><img src="captures/devis-saisie.webp" width="1600" height="1000" alt="Écran de saisie d'un devis : lignes, quantités, prix, choix de la TVA et totaux" loading="lazy"></div><div class="mob"><img src="captures/devis-client-mobile.webp" width="780" height="1328" alt="Le devis tel que le client le voit sur son téléphone" loading="lazy"></div></div>
-      </div>
-      <div class="panel" role="tabpanel" id="p2" aria-labelledby="t2" hidden>
-        <div><h4>Les relances partent sans vous</h4><p>À J+2, J+7 et J+14, un message poli part au client qui n'a pas répondu. Vous voyez chaque message avant son départ et pouvez l'annuler.</p><p>Tout s'arrête dès que le client répond. Les messages partent du lundi au samedi, de 9 h à 19 h.</p></div>
-        <div class="pics"><div class="frame"><img src="captures/relances.webp" width="1600" height="1000" alt="Liste des messages programmés : relances de devis, rappels de visite la veille, demandes d'avis" loading="lazy"></div></div>
-      </div>
-      <div class="panel" role="tabpanel" id="p3" aria-labelledby="t3" hidden>
-        <div><h4>L'avis Google, sans y penser</h4><p>Quand vous cliquez sur « Chantier terminé », la demande d'avis part toute seule, avec un rappel. Vous voyez si le client a ouvert votre page Google.</p><p>La demande part à tous vos clients, sans tri entre contents et mécontents, comme l'exigent les règles de Google. Le rappel d'entretien est programmé au même moment.</p></div>
-        <div class="pics"><div class="frame"><img src="captures/avis-google.webp" width="1600" height="1169" alt="Fiche d'un client au chantier terminé : avis Google demandé et ouvert, rappel d'entretien programmé" loading="lazy"></div></div>
-      </div>
-      <div class="panel" role="tabpanel" id="p4" aria-labelledby="t4" hidden>
-        <div><h4>Vos anciens clients, importés</h4><p>Un fichier Excel, CSV ou vCard depuis votre téléphone, Gmail ou Outlook. Vous voyez un aperçu avec les doublons avant d'importer.</p><p>Aucun message n'est envoyé à vos contacts.</p></div>
-        <div class="pics"><div class="frame"><img src="captures/import.webp" width="1600" height="1000" alt="Page d'import de contacts : choix du fichier Excel, CSV ou vCard et aide pour Gmail, Outlook, iPhone et Android" loading="lazy"></div></div>
-      </div>
-      <p class="cap">Captures du compte de démonstration (clients fictifs). Rien n'est retouché : c'est ce que vous voyez dans la <a href="https://app.ouvrago.be/demo">démo en ligne</a>.</p>
-    </div>
-  </div>
-</section>
-
-<section class="alt" id="avant">
-  <div class="in">
-    <h2>Ouvrago s'occupe de tout ce qui vient avant la facture</h2>
-    <p class="sub">Ouvrago ne remplace pas vos outils. Il comble le trou entre le premier appel du client et sa signature.</p>
-    <div class="vs">
-      <div><h3>Vous avez un logiciel de devis et de factures ?</h3><p>Gardez-le. Ouvrago ne fait pas vos factures (ni Peppol). Il relance les devis que vous y faites et vous prévient quand le client répond.</p></div>
-      <div><h3>Vous achetez des demandes sur des plateformes ?</h3><p>Avant d'en acheter d'autres, ne perdez plus celles que vous recevez déjà : par téléphone, par votre site ou par votre fiche Google.</p></div>
-      <div><h3>Vous avez déjà un site ?</h3><p>On y ajoute un bouton « Demander un devis ». Vous n'en avez pas ? Le mini-site à votre nom est inclus, simple et lisible sur téléphone.</p></div>
-      <div><h3>Vous gérez tout au téléphone, au carnet, sur WhatsApp ?</h3><p>Vous ne changez rien. Ouvrago s'ajoute à votre téléphone, et on fait l'installation à votre place.</p></div>
-      <div class="key"><h3>Vos avis restent à vous</h3><p>Les avis demandés par Ouvrago sont publiés sur votre fiche Google, pas sur une plateforme. Si vous arrêtez Ouvrago, ils restent sur votre fiche.</p></div>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="in">
-    <h2>Réglé pour votre métier</h2>
-    <p class="sub">Les questions posées au client, votre mini-site et les rappels d'entretien changent selon ce que vous faites.</p>
-    <ul class="trades">
-      <li>Chauffagiste</li><li>Plombier</li><li>Électricien</li><li>Couvreur</li><li>Menuisier</li><li>Peintre</li><li>Rénovation</li>
+    <h2>Ce qu'Ouvrago fait pour vous</h2>
+    <ul class="does">
+      <li><h3>Il relance vos devis</h3><p>Votre client reçoit un e-mail poli après 2, 7 et 14 jours. Tout s'arrête quand il clique sur sa réponse, ou quand vous l'indiquez. Il n'a pas d'e-mail ? La relance WhatsApp est déjà écrite, vous l'envoyez de votre téléphone.</p></li>
+      <li><h3>Il reçoit vos demandes</h3><p>Un formulaire « Demander un devis » et un mini-site à votre nom, en français et en néerlandais. Vous êtes prévenu à chaque demande.</p></li>
+      <li><h3>Il demande vos avis Google</h3><p>Vous cliquez sur « Chantier terminé », la demande part par e-mail. À tous vos clients, sans tri, comme Google l'exige. Les avis restent sur votre fiche.</p></li>
+      <li><h3>Il compte pour vous</h3><p>Chaque mois, un bilan en euros : devis envoyés, signés, et ceux signés après une relance.</p></li>
     </ul>
-    <p class="note">Chauffagistes : fiche des appareils de chaque client, entretiens avec mesures de combustion et attestation à imprimer. Inclus, sans supplément.</p>
-  </div>
-</section>
-
-<section class="alt" id="securite">
-  <div class="in">
-    <h2>Sécurité et données</h2>
-    <p class="sub">Vous nous confiez les coordonnées de vos clients. Voici concrètement comment elles sont protégées.</p>
-    <div class="secu">
-      <div><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div><h3>Hébergé en Europe</h3><p>L'application et la base de données tournent dans le centre de données de Render à Francfort, en Allemagne.</p></div>
-      <div><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></div><h3>Sauvegarde chaque jour</h3><p>Le disque est copié automatiquement chaque jour, et chaque copie est gardée 7 jours. Une sauvegarde complète peut aussi être téléchargée et conservée hors de l'hébergeur.</p></div>
-      <div><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Connexion protégée</h3><p>Tout passe en HTTPS. Les mots de passe sont chiffrés, jamais stockés en clair. Après plusieurs essais ratés, la connexion est bloquée 15 minutes.</p></div>
-      <div><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg></div><h3>Chaque artisan chez soi</h3><p>Chaque page vérifie que la fiche appartient bien au compte connecté. Un autre artisan ne peut ni voir ni modifier vos clients. Des tests automatiques le vérifient.</p></div>
-      <div><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>RGPD</h3><p>Vos données restent à vous : export de tous vos clients en un clic, suppression d'un client en un clic, aucune revente. Vos clients peuvent se désinscrire des messages.</p></div>
-      <div><div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg></div><h3>Paiement par carte</h3><p>Il passe par Stripe, le prestataire de paiement. Ouvrago ne voit jamais votre numéro de carte.</p></div>
-    </div>
-    <p class="note">La liste complète des prestataires (hébergement, envoi des e-mails et SMS, paiement) et vos droits sont dans la <a href="confidentialite.html">politique de confidentialité</a>.</p>
-  </div>
-</section>
-
-<section id="pionniers">
-  <div class="in">
-    <h2>Programme Pionniers : 5 places</h2>
-    <p class="sub">Ouvrago démarre. Plutôt que d'inventer des témoignages, je cherche cinq artisans qui l'utilisent pour de vrai, avec un vrai avantage en échange.</p>
-    <div class="seats"><span class="count">5 places sur 5 libres</span><p>Une place par entreprise. Sans engagement : vous arrêtez quand vous voulez.</p></div>
-    <div class="pion">
-      <div class="get">
-        <h3>Ce que vous recevez</h3>
-        <ul>
-          <li><b>Mise en place offerte</b> (au lieu de 45 €)</li>
-          <li><b>Prix garanti pendant 12 mois :</b> 49 € par mois, même si les tarifs augmentent</li>
-          <li>Tout installé pour vous : formulaire et mini-site en ligne, anciens clients importés, demande d'avis prête à partir</li>
-          <li>Une ligne directe avec le fondateur, au téléphone ou sur WhatsApp</li>
-          <li>Votre avis compte dans les prochaines fonctions</li>
-        </ul>
-      </div>
-      <div class="give">
-        <h3>Ce que je vous demande</h3>
-        <ul>
-          <li>Deux échanges de 20 minutes pour me dire ce qui marche et ce qui coince : après deux semaines, puis après deux mois</li>
-          <li>Si vous êtes content, un témoignage et le nom de deux collègues à qui en parler. Si vous ne l'êtes pas, dites-le-moi : c'est tout aussi utile</li>
-        </ul>
-        <p class="note" style="margin-top:14px">Le témoignage et les recommandations restent libres : ils ne conditionnent pas le prix.</p>
-      </div>
-    </div>
-    <div class="ctas" style="margin-top:24px">
-      <a class="btn" href="mailto:contact@ouvrago.be?subject=Place%20Pionnier%20Ouvrago&amp;body=Bonjour%20Romain%2C%0A%0AJe%20suis%20%5Bm%C3%A9tier%5D%20%C3%A0%20%5Bcommune%5D%20et%20je%20voudrais%20une%20place%20Pionnier.%0AMon%20num%C3%A9ro%20%3A%20">Réserver une place Pionnier</a>
-      <a class="btn sec" href="https://wa.me/32478753618">En parler sur WhatsApp</a>
-    </div>
+    <div class="keep"><h3>Gardez votre logiciel de devis et de factures</h3><p>Ouvrago s'occupe de ce qui vient avant la facture. Vous ajoutez votre devis en PDF, il le relance. Vous pouvez aussi faire vos devis dans Ouvrago. Il ne fait pas les factures, ni Peppol.</p></div>
   </div>
 </section>
 
 <section class="alt" id="tarifs">
   <div class="in">
-    <h2>Une seule formule, tout compris</h2>
-    <p class="sub">Pas d'options à choisir ni de supplément par métier. Abonnement au mois, sans engagement.</p>
-    <p class="note" style="max-width:820px;margin:-20px 0 24px"><b>Ouvrago n'est pas encore lancé officiellement.</b> Aucun paiement n'est demandé pour l'instant. La facturation commencera quand l'entreprise sera enregistrée, et vous serez prévenu avant.</p>
-    <div class="plans" style="grid-template-columns:1fr;max-width:560px">
-      <div class="plan best">
-        <h3>Ouvrago Complet</h3>
-        <div class="price">49 € <small>/ mois</small></div>
-        <div class="setup">Mise en place : 45 € (une fois), <b>offerte aux 5 Pionniers</b><br>Ouvrago est en franchise de TVA : aucune TVA n'est ajoutée.</div>
+    <h2>Un seul prix, tout compris</h2>
+    <div class="offer">
+      <div class="o1">
+        <p class="amount">49 € <small>par mois</small></p>
+        <p style="margin:0">Mise en place : 45 €, une seule fois. Aucune TVA ajoutée.</p>
+        <p class="t" id="pionniers">Pour les 5 premiers artisans</p>
         <ul>
-          <li>Formulaire « Demander un devis » et mini-site à votre nom, en français et en néerlandais</li>
-          <li>Devis faits dans l'appli ou dans votre logiciel habituel, acceptés en un clic</li>
-          <li>Relances des devis à J+2, J+7 et J+14, arrêtées dès que le client répond</li>
-          <li>Demande d'avis Google après chaque chantier, conforme aux règles de Google</li>
-          <li>Agenda, prise de rendez-vous et rappel la veille</li>
-          <li>Rappels d'entretien et pack métier (par exemple chauffagiste : appareils, attestation d'entretien)</li>
-          <li>Import de vos anciens clients, appli sur le téléphone</li>
-          <li>Tableau de bord et bilan du mois en euros</li>
-          <li class="later">SMS automatique après un appel manqué <span class="soon">Bientôt</span></li>
+          <li>Mise en place offerte</li>
+          <li>Premier mois offert</li>
+          <li>Prix garanti pendant 12 mois</li>
         </ul>
-        <a class="btn" href="#pionniers">Voir le programme Pionniers</a>
+        <p class="small">En échange, deux appels de 20 minutes pour me dire ce qui coince.</p>
+      </div>
+      <div class="o2">
+        <ul>
+          <li>Tout est installé avec vous</li>
+          <li>Relances et demandes d'avis automatiques</li>
+          <li>Formulaire et mini-site à votre nom</li>
+          <li>Devis avec TVA, acceptés en un clic</li>
+          <li>Agenda et réservation de visites</li>
+          <li>Rappels d'entretien, et attestation pour les chauffagistes</li>
+          <li>Import de vos anciens clients</li>
+          <li>Sur votre téléphone et votre ordinateur</li>
+        </ul>
+        <p style="margin:18px 0 0"><a class="btn" href="https://app.ouvrago.be/inscription">Créer mon compte</a></p>
       </div>
     </div>
-    <p class="note">Un seul chantier récupéré par trimestre rembourse l'abonnement (voir <a href="#test">le calcul</a>).</p>
+    <p class="today"><b>Vous ne payez rien aujourd'hui.</b> La facturation commence quand mon entreprise est enregistrée. Je vous préviens avant, et vous décidez si vous continuez.</p>
   </div>
 </section>
 
-<section class="alt" id="qui">
-  <div class="in who">
-    <div>
-      <h2>Qui est derrière Ouvrago</h2>
-      <p>Je m'appelle Romain Doumit. J'ai lancé Ouvrago à Bruxelles en 2026, pour les artisans qui passent leurs journées sur les chantiers et leurs soirées sur la paperasse.</p>
-      <p>Ouvrago est un jeune projet. Si vous m'écrivez, c'est moi qui vous réponds. Et c'est moi qui installe tout avec vous.</p>
-      <p>Vous ne trouverez pas encore de témoignages ici : je préfère ne rien inventer. Les premiers viendront des <a href="#pionniers">Pionniers</a>. Les images du site viennent du compte de démonstration, avec des clients fictifs.</p>
-    </div>
-    <div class="card">
-      <h3>Vous êtes artisan et vous avez un avis ?</h3>
-      <p>Une idée, une fonction qui vous manque, un truc qui vous agace dans votre logiciel actuel, ou l'envie de tester Ouvrago avec nous : écrivez-moi. Chaque retour d'artisan sert à améliorer l'outil.</p>
-      <p style="margin:0"><a href="mailto:romain@ouvrago.be?subject=Mon%20avis%20d'artisan%20sur%20Ouvrago">romain@ouvrago.be</a></p>
-    </div>
+<section id="securite">
+  <div class="in data">
+    <h2>Vos clients restent vos clients</h2>
+    <p>Leurs données sont stockées à Francfort, copiées chaque jour et jamais vendues. Vous téléchargez votre liste de clients quand vous voulez.</p>
+    <p>Pour arrêter, un e-mail suffit. Vous gardez l'accès jusqu'à la fin du mois payé. Et si un jour j'arrête Ouvrago, je vous préviens au moins 30 jours avant.</p>
+    <p class="small" style="margin:0"><a href="confidentialite.html">Le détail sur les données</a> · <a href="conditions-generales.html">Les conditions</a></p>
   </div>
 </section>
 
-<section>
-  <div class="in faq">
-    <h2>Questions fréquentes</h2>
-    <details><summary>Je dois changer de logiciel de devis ou de factures ?</summary><p>Non. Ouvrago ne fait pas les factures et ne remplace pas votre outil Peppol. Il s'occupe de ce qui vient avant : recevoir les demandes, relancer les devis, demander les avis. Vous gardez votre logiciel actuel.</p></details>
-    <details><summary>Mes devis sont faits dans un autre logiciel. Ouvrago peut les relancer ?</summary><p>Oui. Vous indiquez le montant et la date d'envoi, et vous joignez le PDF ou une photo. Ouvrago relance le client à J+2, J+7 et J+14, et le client peut répondre en un clic.</p></details>
-    <details><summary>Je ne suis pas à l'aise avec l'informatique. C'est compliqué ?</summary><p>Non. On installe tout pour vous : le formulaire, les textes des messages, le lien vers votre fiche Google, l'import de vos anciens clients. Ensuite, vous utilisez surtout deux boutons : « J'ai envoyé le devis » et « Chantier terminé ».</p></details>
-    <details><summary>J'ai déjà un site internet. Je dois le changer ?</summary><p>Non. On ajoute un bouton « Demander un devis » sur votre site actuel. Si vous n'avez pas de site, Ouvrago vous en fait un, simple et lisible sur téléphone.</p></details>
-    <details><summary>Mes clients parlent néerlandais.</summary><p>Le formulaire et les messages envoyés à vos clients existent en français et en néerlandais.</p></details>
-    <details><summary>Demander des avis Google, c'est autorisé ?</summary><p>Oui, à condition de le demander à tous vos clients, sans les trier et sans rien offrir en échange. C'est ce que fait Ouvrago : la demande part à chaque chantier terminé, que le client soit ravi ou non. Votre fiche ne risque rien.</p></details>
-    <details><summary>Et le SMS après un appel manqué ?</summary><p>Il est en préparation. Nous l'activerons quand il sera fiable, et les Pionniers l'auront en premier, sans supplément.</p></details>
-    <details><summary>Pourquoi seulement 5 places Pionniers ?</summary><p>Parce que j'installe tout moi-même et que je veux suivre chaque Pionnier de près pendant ses premiers mois. Ensuite, la mise en place redevient payante.</p></details>
-    <details><summary>Mes données et celles de mes clients ?</summary><p>Elles restent à vous. Vous pouvez les exporter quand vous voulez, et on ne les revend à personne. Elles sont hébergées à Francfort (Allemagne) et sauvegardées chaque jour. Le détail est dans la partie <a href="#securite">Sécurité et données</a>.</p></details>
-    <details><summary>Je dois payer maintenant ?</summary><p>Non. Ouvrago est en cours de lancement et rien n'est encaissé pour l'instant. La facturation commencera quand l'entreprise sera enregistrée. Vous serez prévenu avant, et libre de continuer ou non.</p></details>
-    <details><summary>Je peux arrêter quand je veux ?</summary><p>Oui. L'abonnement est mensuel, sans durée minimale.</p></details>
+<section class="alt">
+  <div class="in">
+    <h2>Vos questions</h2>
+    <details><summary>Je ne suis pas à l'aise avec l'informatique.</summary><p>On installe tout ensemble : le formulaire, les messages, le lien vers votre fiche Google, vos anciens clients. Ensuite, deux boutons font l'essentiel : « J'ai envoyé le devis » et « Chantier terminé ».</p></details>
+    <details><summary>J'ai déjà un site internet.</summary><p>Gardez-le. On y ajoute un bouton « Demander un devis ».</p></details>
+    <details><summary>Mes clients parlent néerlandais.</summary><p>Le formulaire et les messages existent en français et en néerlandais. Le texte de votre devis reste dans la langue où vous l'écrivez.</p></details>
+    <details><summary>Demander des avis Google, c'est autorisé ?</summary><p>Oui, si on le demande à tous les clients, sans les trier et sans rien offrir en échange. C'est ce que fait Ouvrago.</p></details>
+    <details><summary>Et si je rate un appel ?</summary><p>L'envoi automatique d'un SMS après un appel manqué n'est pas encore disponible. Je ne le vends pas tant qu'il n'est pas fiable. En attendant, votre formulaire reçoit les demandes jour et nuit.</p></details>
   </div>
 </section>
 
 <section class="contact" id="contact">
   <div class="in">
-    <h2>Parlons de votre activité</h2>
-    <p class="sub">Une démo de 15 minutes sur votre cas : votre métier, votre commune, un de vos vrais devis. Envoyez aussi le nom de votre entreprise : je vous montre où en est votre fiche Google face aux trois premiers de votre commune.</p>
-    <div class="grid">
-      <div><span>E-mail</span><a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a></div>
-      <div><span>Téléphone / WhatsApp</span><a href="tel:+32478753618">0478 75 36 18</a><br><a href="https://wa.me/32478753618" style="font-size:14px;font-weight:600">Écrire sur WhatsApp</a></div>
-      <div><span>Zone</span><strong>Bruxelles et Wallonie</strong></div>
+    <div>
+      <h2>On en parle 15 minutes ?</h2>
+      <p>Laissez votre numéro. On regarde votre cas : votre métier, votre commune, un de vos vrais devis.</p>
+      <ul class="ways">
+        <li><span>WhatsApp</span><a href="https://wa.me/32478753618?text=Bonjour%20Romain%2C%20je%20suis%20artisan%20et%20j%27aimerais%20en%20savoir%20plus%20sur%20Ouvrago.">M'écrire maintenant</a></li>
+        <li><span>Téléphone</span><a href="tel:+32478753618">0478 75 36 18</a></li>
+        <li><span>E-mail</span><a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a></li>
+      </ul>
     </div>
-    <div class="ctas">
-      <a class="btn" href="mailto:contact@ouvrago.be?subject=Demande%20de%20d%C3%A9mo%20Ouvrago&amp;body=Bonjour%2C%0A%0AJe%20suis%20%5Bm%C3%A9tier%5D%20%C3%A0%20%5Bcommune%5D.%20Je%20voudrais%20voir%20Ouvrago.%0AMon%20num%C3%A9ro%20%3A%20">Demander une démo</a>
-      <a class="btn sec" href="https://app.ouvrago.be/demo">Essayer la démo en ligne</a>
-    </div>
+    <form method="post" action="https://app.ouvrago.be/rappelez-moi">
+      <input type="hidden" name="de" value="site">
+      <label for="f-name">Votre nom</label><input id="f-name" name="name" required maxlength="80" autocomplete="name">
+      <label for="f-phone">Votre numéro</label><input id="f-phone" name="phone" type="tel" required maxlength="30" autocomplete="tel" placeholder="0470 12 34 56">
+      <div class="two">
+        <div><label for="f-trade">Votre métier</label><select id="f-trade" name="metier"><option value="">Choisir</option><option value="chauffagiste">Chauffagiste</option><option value="plombier">Plombier</option><option value="electricien">Électricien</option><option value="couvreur">Couvreur</option><option value="menuisier">Menuisier</option><option value="peintre">Peintre</option><option value="renovation">Rénovation</option><option value="carreleur">Carreleur</option><option value="macon">Maçon</option><option value="plafonneur">Plafonneur</option><option value="sols">Parquet et sols</option><option value="facade">Façades</option><option value="isolation">Isolation</option><option value="jardinier">Jardinier</option><option value="">Autre métier</option></select></div>
+        <div><label for="f-when">Quand vous appeler ?</label><select id="f-when" name="moment"><option>Peu importe</option><option>Le matin</option><option>Sur le temps de midi</option><option>L'après-midi</option><option>Le soir après 18 h</option></select></div>
+      </div>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn">Rappelez-moi</button>
+      <p class="small">Votre numéro sert uniquement à vous rappeler. <a href="confidentialite.html">Confidentialité</a></p>
+    </form>
   </div>
 </section>
 </main>
 
 <footer>
   <div class="in">
-    <p>© 2026 Ouvrago · Bruxelles · <a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a> · <a href="tel:+32478753618">0478 75 36 18</a></p>
-    <p>Éditeur : Romain Doumit · <a href="mailto:romain@ouvrago.be">romain@ouvrago.be</a> · Projet en cours de lancement, aucun paiement encaissé pour l'instant.</p>
-    <p>Ce site n'utilise ni cookies ni outil de suivi. <a href="conseils.html">Conseils pour artisans</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-generales.html">Conditions générales</a></p>
+    <p>© 2026 Ouvrago · Romain Doumit, Bruxelles · <a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a> · <a href="tel:+32478753618">0478 75 36 18</a></p>
+    <p>Entreprise en cours d'enregistrement. Ce site n'utilise ni cookies ni outil de suivi.</p>
+    <p><a href="conseils.html">Conseils pour artisans</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-generales.html">Conditions générales</a></p>
   </div>
 </footer>
-
-<script>
-(function(){var tl=document.querySelector('.tabs');if(!tl)return;document.documentElement.classList.add('js');
-var tabs=[].slice.call(tl.querySelectorAll('[role=tab]'));
-function sel(t){tabs.forEach(function(x){var on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;document.getElementById(x.getAttribute('aria-controls')).hidden=!on;});}
-tabs.forEach(function(t,i){t.addEventListener('click',function(){sel(t);});t.addEventListener('keydown',function(e){var d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;var n=tabs[(i+d+tabs.length)%tabs.length];n.focus();sel(n);});});})();
-</script>
 </body>
 </html>

@@ -16,7 +16,6 @@ header{border-bottom:1px solid var(--line)}header .in{display:flex;align-items:c
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--txt);text-decoration:none}.logo svg{width:32px;height:32px}
 main{padding:32px 0 48px}h1{font-size:30px;line-height:1.2;margin:0 0 18px}h2{font-size:19px;margin:30px 0 8px}ul{padding-left:20px}li{margin:4px 0}
 table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0;display:block;overflow-x:auto}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:8px 6px}
-mark.todo{background:#fff3bf;border:1px dashed #e0a800;border-radius:4px;padding:0 5px;font-weight:600;color:#7a5a00}
 .legal-note{color:var(--mut);font-size:14px;margin-top:30px}.legal-links{font-size:14px}
 footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:22px 0}footer a{color:var(--mut)}</style>
 </head>
@@ -25,15 +24,15 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 <main><div class="in">
 <h1>Conditions générales d&#39;abonnement</h1>
 <h2>1. Objet</h2>
-<p>Les présentes conditions encadrent l'abonnement au logiciel en ligne Ouvrago (formulaire de demande de devis, devis, relances, agenda, avis Google, mini-site, notifications), fourni par Romain Doumit, <mark class="todo">[À compléter : adresse postale]</mark>, BCE <mark class="todo">[À compléter : numéro d&#39;entreprise BCE, en cours d&#39;obtention]</mark> (« Ouvrago »), à un professionnel (« l'artisan »). Ouvrago s'adresse uniquement aux professionnels agissant dans le cadre de leur activité.</p>
+<p>Les présentes conditions encadrent l'abonnement au logiciel en ligne Ouvrago (formulaire de demande de devis, devis, relances, agenda, avis Google, mini-site, notifications), fourni par Romain Doumit (Ouvrago), Bruxelles, entreprise en cours d'enregistrement (« Ouvrago »), à un professionnel (« l'artisan »). Ouvrago s'adresse uniquement aux professionnels agissant dans le cadre de leur activité.</p>
 <h2>2. Acceptation</h2>
 <p>L'artisan accepte ces conditions en cochant la case prévue lors de l'inscription ou en signant le bon de commande. Une condition particulière convenue par écrit (prix, mise en place offerte, durée d'essai) prévaut sur ces conditions générales. Les conditions générales de l'artisan ne s'appliquent pas.</p>
 <h2>3. Formules et prix</h2>
 <ul>
 <li>Formule unique (Complet) : 49 € par mois, sauf prix particulier convenu par écrit.</li>
 <li>Frais de mise en place, payés une seule fois au démarrage : 45 €, sauf accord écrit.</li>
-<li>Programme Pionniers : pour les cinq premiers clients, la mise en place est offerte et le prix de 49 € par mois est garanti pendant les douze premiers mois, même si les tarifs augmentent. L'abonnement reste sans engagement. Le témoignage ou les recommandations éventuellement demandés au client restent libres et ne conditionnent pas ce prix.</li>
-<li>Ouvrago est soumis au régime de la franchise TVA : les prix sont des montants finaux, aucune TVA n'est ajoutée. Si ce régime change, la TVA due sera ajoutée et l'artisan prévenu à l'avance.</li>
+<li>Offre de lancement : pour les cinq premiers clients, la mise en place et le premier mois d'abonnement sont offerts, et le prix de 49 € par mois est garanti pendant les douze premiers mois, même si les tarifs augmentent. L'abonnement reste sans engagement. Le témoignage ou les recommandations éventuellement demandés au client restent libres et ne conditionnent pas ce prix.</li>
+<li>Les prix sont des montants finaux : aucune TVA n'est ajoutée (régime belge de la franchise pour les petites entreprises). Si ce régime change, la TVA due sera ajoutée et l'artisan prévenu à l'avance.</li>
 <li>Les prix peuvent être modifiés avec un préavis d'au moins 30 jours par e-mail. L'artisan qui refuse le nouveau prix peut résilier avant son entrée en vigueur.</li>
 </ul>
 <h2>4. Mise en place</h2>
@@ -41,11 +40,12 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 <h2>5. Durée et résiliation</h2>
 <ul>
 <li>L'abonnement est mensuel, sans engagement de durée, et se renouvelle automatiquement chaque mois.</li>
-<li>L'artisan peut résilier à tout moment depuis son espace (Abonnement) ou par e-mail à <a href="mailto:romain@ouvrago.be">romain@ouvrago.be</a>. La résiliation prend effet à la fin du mois déjà payé ; le mois entamé n'est pas remboursé.</li>
+<li>L'artisan peut résilier à tout moment, par simple e-mail à <a href="mailto:romain@ouvrago.be">romain@ouvrago.be</a> ou depuis la page Abonnement de son espace lorsqu'elle est affichée. La résiliation est confirmée par écrit. Elle prend effet à la fin du mois déjà payé ; le mois entamé n'est pas remboursé.</li>
 <li>Ouvrago peut mettre fin à l'abonnement avec un préavis de 30 jours, ou sans préavis en cas de manquement grave de l'artisan (article 9).</li>
 </ul>
 <h2>6. Paiement et factures</h2>
 <ul>
+<li>Tant que l'entreprise n'est pas enregistrée (article 1), aucune somme n'est demandée. L'artisan est prévenu par e-mail avant le premier paiement et reste libre d'arrêter sans rien devoir.</li>
 <li>L'abonnement est payable chaque mois d'avance, par carte via Stripe ou, si convenu, par virement à réception de facture (délai : 15 jours).</li>
 <li>Une facture est émise pour chaque paiement et envoyée à l'artisan, notamment par le réseau Peppol.</li>
 </ul>
@@ -61,7 +61,7 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 <li>Ouvrago met tout en œuvre pour que le service soit accessible en permanence (obligation de moyens). Des interruptions courtes peuvent avoir lieu pour la maintenance ou en cas de panne d'un prestataire (hébergement, e-mails, SMS).</li>
 <li>Ouvrago ne garantit pas un résultat commercial (nombre de demandes, de devis signés ou d'avis).</li>
 <li>L'envoi des SMS et e-mails dépend des opérateurs : Ouvrago ne garantit pas leur réception.</li>
-<li>Support par e-mail (<a href="mailto:romain@ouvrago.be">romain@ouvrago.be</a>) et par téléphone aux heures de bureau.</li>
+<li>Support par e-mail (<a href="mailto:romain@ouvrago.be">romain@ouvrago.be</a>), par téléphone ou par WhatsApp (0478 75 36 18), assuré par Romain Doumit.</li>
 </ul>
 <h2>9. Engagements de l'artisan</h2>
 <ul>
@@ -74,7 +74,7 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 <p>La responsabilité de Ouvrago est limitée aux dommages directs prouvés et, au total, au montant payé par l'artisan au cours des 12 derniers mois. Ouvrago n'est pas responsable des dommages indirects (perte de chiffre d'affaires, de clientèle ou de données due à l'artisan) ni des cas de force majeure. Ces limites ne s'appliquent pas en cas de fraude ou de faute intentionnelle.</p>
 <h2>11. Données, fin de contrat et export</h2>
 <ul>
-<li>L'artisan reste propriétaire de ses données et peut les exporter à tout moment (export CSV de ses clients).</li>
+<li>L'artisan reste propriétaire de ses données et peut les exporter à tout moment (liste de ses clients au format CSV). Les devis et leur contenu sont remis sur simple demande par e-mail.</li>
 <li>À la fin de l'abonnement, l'artisan dispose de 30 jours pour demander un export ; les données sont ensuite supprimées, sauf les factures conservées par obligation légale.</li>
 </ul>
 <h2>12. Traitement des données pour le compte de l'artisan (article 28 du RGPD)</h2>
@@ -91,7 +91,7 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 <h2>13. Modification des conditions</h2>
 <p>Ouvrago peut modifier ces conditions en prévenant l'artisan par e-mail au moins 30 jours avant. L'artisan qui n'accepte pas la modification peut résilier avant son entrée en vigueur.</p>
 <h2>14. Droit applicable et litiges</h2>
-<p>Ces conditions sont soumises au droit belge. En cas de désaccord, les parties cherchent d'abord une solution amiable. À défaut, les tribunaux de l'arrondissement judiciaire de Bruxelles sont seuls compétents.</p><p class="legal-note">Dernière mise à jour : 17 décembre 2026.</p><nav class="legal-links" aria-label="Informations légales"><a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-generales.html">Conditions générales</a></nav>
+<p>Ces conditions sont soumises au droit belge. En cas de désaccord, les parties cherchent d'abord une solution amiable. À défaut, les tribunaux de l'arrondissement judiciaire de Bruxelles sont seuls compétents.</p><p class="legal-note">Dernière mise à jour : 25 décembre 2026.</p><nav class="legal-links" aria-label="Informations légales"><a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-generales.html">Conditions générales</a></nav>
 </div></main>
 <footer><div class="in">© 2026 Ouvrago · <a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-generales.html">Conditions générales</a></div></footer>
 </body>
