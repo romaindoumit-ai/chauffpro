@@ -3,12 +3,16 @@
 // Avec une clé de test (sk_test_…) : vrai parcours de paiement, avec de fausses cartes (4242 4242 4242 4242).
 const U = require('./util');
 
-// Une seule formule depuis le 17/12/2026 (décision de Romain) : tout compris à 49 €/mois.
+// Décisions de Romain : tout compris à 49 €/mois (17/12/2026), ou 74,99 €/mois avec le mini-site sur le domaine de l'artisan (26/12/2026).
 // Les comptes créés avec l'ancienne formule « essentiel » gardent leur prix et leur formule enregistrés (rien ne change pour eux).
 const PLANS = {
   complet: {
     name: 'Complet', monthly: 49, setup: 45,
     features: ['Formulaire de devis et mini-site à votre nom (FR/NL)', 'Devis dans l\'appli ou faits ailleurs, acceptés en ligne', 'Relances automatiques des devis', "Demandes d'avis Google", 'Agenda, rendez-vous et rappels d\'entretien', 'Pack métier inclus', 'Appli sur le téléphone + notifications', 'Bilan mensuel en euros'],
+  },
+  domaine: {
+    name: 'Complet + votre domaine', monthly: 74.99, setup: 45,
+    features: ['Toute la formule Complet', 'Mini-site sur votre propre adresse, par exemple plomberie-dupont.be', 'Branchement du domaine fait avec vous', 'Domaine à votre nom, à payer au vendeur (environ 10 € par an)'],
   },
 };
 
@@ -174,7 +178,7 @@ function handleEvent(db, event) {
       const a = bySub(o.id, o.customer); if (!a) return false;
       const end = o.trial_end ? new Date(o.trial_end * 1000).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'long' }) : 'dans 3 jours';
       require('./engine').notifyArtisan(db, a, null, `Votre période offerte se termine ${o.trial_end ? `le ${end}` : end}`,
-        `Votre abonnement Ouvrago continue ensuite à ${prices(a).monthly} € par mois, prélevé automatiquement. Rien à faire si cela vous convient. Pour arrêter avant, ouvrez la page Abonnement : ${BASE()}/app/abonnement`);
+        `Votre abonnement Ouvrago continue ensuite à ${U.prix(prices(a).monthly)} € par mois, prélevé automatiquement. Rien à faire si cela vous convient. Pour arrêter avant, ouvrez la page Abonnement : ${BASE()}/app/abonnement`);
       return true;
     }
     case 'invoice.payment_failed': {

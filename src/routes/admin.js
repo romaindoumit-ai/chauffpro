@@ -9,6 +9,7 @@ const B = require('../billing');
 const M = require('../accountmail');
 const TR = require('../trades');
 const F = require('../fondateur');
+const DOM = require('../domaine');
 const { fold } = require('../clients');
 
 module.exports = (db) => {
@@ -108,13 +109,14 @@ module.exports = (db) => {
     const fails = db.prepare(`SELECT COUNT(*) n FROM messages WHERE status='echec' AND created_at>=?`).get(U.iso(U.addDays(new Date(), -7))).n;
     const todo = [
       ...accounts.filter((a) => a.cancel_requested_at && a.active).map((a) => `<li><b>${U.esc(a.company_name)}</b> a demandé à résilier : fin le ${dateFr(a.cancel_on)}. ${viaStripe(a) ? 'Stripe arrête l\'abonnement tout seul à cette date.' : 'Suspendez le compte après cette date.'} <a href="/admin/comptes/${a.id}">Voir</a></li>`),
-      ...late.map(({ a, d }) => `<li><b>${U.esc(a.company_name)}</b> : abonnement à encaisser (${d.days ? `${d.days} j de retard` : "aujourd'hui"}, ${a.monthly_price} €). <a href="/admin/comptes/${a.id}#paiement">Enregistrer le paiement</a></li>`),
+      ...late.map(({ a, d }) => `<li><b>${U.esc(a.company_name)}</b> : abonnement à encaisser (${d.days ? `${d.days} j de retard` : "aujourd'hui"}, ${U.prix(a.monthly_price)} €). <a href="/admin/comptes/${a.id}#paiement">Enregistrer le paiement</a></li>`),
+      ...actifs.filter((a) => a.domain_wish).map((a) => `<li><b>${U.esc(a.company_name)}</b> demande son mini-site sur ${U.esc(a.domain_wish)}. <a href="/admin/comptes/${a.id}#domaine">Voir</a></li>`),
       ...(fails ? [`<li>${fails} envoi(s) en échec ces 7 derniers jours : ouvrez les comptes concernés, onglet Messages › Échec.</li>`] : []),
     ];
     const cred = takeCred(req.query.identifiants);
     const pw = cred ? `<div class="flash">Identifiants à transmettre à l'artisan : <b>${U.esc(cred.email)}</b> / mot de passe <b>${U.esc(cred.pw)}</b> · connexion sur ${E.BASE()}/connexion<br><span class="small">Affiché une seule fois : notez-le maintenant. L'artisan pourra le changer dans Réglages.</span></div>` : '';
     const todayFr = new Date().toLocaleDateString('fr-BE', { ...TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const clientRows = states.slice(0, 8).map(({ a, h }) => `<li><a class="r" href="/admin/comptes/${a.id}"><span><b>${U.esc(a.company_name)}</b><small>${U.esc(h.why)}</small></span>${spark(F.weekly(db, a))}<span class="v"><b>${a.monthly_price} €</b><small class="${h.key}">${h.label}</small></span></a></li>`).join('');
+    const clientRows = states.slice(0, 8).map(({ a, h }) => `<li><a class="r" href="/admin/comptes/${a.id}"><span><b>${U.esc(a.company_name)}</b><small>${U.esc(h.why)}</small></span>${spark(F.weekly(db, a))}<span class="v"><b>${U.prix(a.monthly_price)} €</b><small class="${h.key}">${h.label}</small></span></a></li>`).join('');
     const curve = F.revenueSeries(db);
     const cell = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
     const box = (title, href, lnk, body) => `<div class="card flush"><div class="ch"><h3>${title}</h3><a class="lnk" href="${href}">${lnk}</a></div>${body}</div>`;
@@ -148,7 +150,7 @@ ${total ? `<div style="margin-top:14px">${chart}</div>` : ''}
       return `<tr class="click" data-href="/admin/comptes/${a.id}"><td><a href="/admin/comptes/${a.id}"><b>${U.esc(a.company_name)}</b></a> <span class="small muted">${U.esc(TR.tradeLabel(a))}</span><div class="small muted">${U.esc(a.owner_name || '')}${a.owner_name ? ' · ' : ''}${U.esc(a.email)}${a.phone ? ` · ${U.esc(U.displayPhone(a.phone))}` : ''}</div><div class="small muted">Inscrit le ${dateFr(a.created_at)}</div></td>
 <td>${h ? `${healthBadge(h)}<div class="small muted" style="margin-top:4px">${U.esc(h.why)}</div>` : statusBadge(a)}</td>
 <td class="small">${spark(F.weekly(db, a))}${seen(F.lastSeen(db, a))}<div class="muted">30 j : ${st.demandes} demandes · ${st.devis} devis · ${st.signes} signés</div>${all.caOuvrago ? `<div>Signé grâce à Ouvrago : <b>${U.euros(all.caOuvrago)}</b></div>` : ''}</td>
-<td class="small"><b>${a.monthly_price} €/mois</b>${special(a) ? ' <span class="pill st-info">Prix spécial</span>' : ''} <span class="pill">${viaStripe(a) ? 'Stripe' : 'Hors Stripe'}</span><div style="margin-top:4px">${eur(paid) || '0 €'} encaissé</div><div style="margin-top:4px">${dueBadge(dueInfo(a, ps))}</div></td>
+<td class="small"><b>${U.prix(a.monthly_price)} €/mois</b>${special(a) ? ' <span class="pill st-info">Prix spécial</span>' : ''} <span class="pill">${viaStripe(a) ? 'Stripe' : 'Hors Stripe'}</span><div style="margin-top:4px">${eur(paid) || '0 €'} encaissé</div><div style="margin-top:4px">${dueBadge(dueInfo(a, ps))}</div></td>
 <td><div class="acts" style="justify-content:flex-end">${h && h.key === 'appeler' ? contactBtns(a.phone) : ''}<form method="post" action="/admin/comptes/${a.id}/connexion"><button class="btn sm sec">Ouvrir son compte</button></form>${a.billing_status === 'a_valider' && !a.active ? `<form method="post" action="/admin/comptes/${a.id}/actif"><input type="hidden" name="back" value="/admin/clients"><button class="btn sm">Valider</button></form>` : ''}</div></td></tr>`;
     }).join('');
     const tabs = `<div class="tabs">${[['tous', 'Tous'], ['appeler', 'À appeler'], ['actifs', 'Actifs'], ['attente', 'En attente'], ['suspendus', 'Suspendus']].map(([key, l]) => `<a href="/admin/clients${key === 'tous' ? '' : `?f=${key}`}" class="${f === key ? 'on' : ''}">${l}<span class="c">${accounts.filter((a) => inTab(a, key)).length}</span></a>`).join('')}</div>`;
@@ -159,7 +161,7 @@ ${tabs}${q && rows ? `<p class="small muted">Résultats pour « ${U.esc(q)} ». 
 <div class="row"><div><label>Entreprise *</label><input name="company_name" required value="${pre('entreprise')}"></div><div><label>Nom du gérant</label><input name="owner_name" value="${pre('nom')}"></div></div>
 <div class="row"><div><label>E-mail *</label><input name="email" type="email" required></div><div><label>Mobile</label><input name="phone" value="${pre('tel')}"></div><div><label>Métier</label><select name="trade">${TR.tradeOptions(TR.TRADES[req.query.metier] ? req.query.metier : undefined)}</select></div></div>
 <div class="row"><div><label>Ville</label><input name="city" value="${pre('ville')}"></div><div><label>Pays</label><select name="country">${Object.entries(U.COUNTRIES).map(([k, c]) => `<option value="${k}" ${U.DEFAULT_COUNTRY() === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div><div><label>Formule</label><select name="plan">${Object.entries(B.PLANS).map(([k, p]) => `<option value="${k}" ${k === 'complet' ? 'selected' : ''}>${p.name} (${p.monthly} €/mois)</option>`).join('')}</select></div></div>
-<div class="row"><div><label>Prix spécial (€/mois, facultatif)</label><input name="monthly_price" type="number" min="0" placeholder="prix de la formule"></div><div><label>Mise en place (€, facultatif)</label><input name="setup_fee" type="number" min="0" placeholder="prix de la formule"></div></div>
+<div class="row"><div><label>Prix spécial (€/mois, facultatif)</label><input name="monthly_price" type="number" min="0" step="0.01" placeholder="prix de la formule"></div><div><label>Mise en place (€, facultatif)</label><input name="setup_fee" type="number" min="0" placeholder="prix de la formule"></div></div>
 <label>Lien avis Google</label><input name="google_review_url">
 <p><button class="btn">Créer le compte</button></p></form></div>`, 'clients'));
   });
@@ -220,7 +222,11 @@ ${fresh ? `<div class="flash">Lien prêt pour <b>${U.esc(fresh.company_name)}</b
     const p = B.PLANS[a.plan] || B.PLANS.complet;
     const payRows = ps.map((x) => `<tr><td>${dateFr(x.paid_on)}</td><td>${KINDS[x.kind] || U.esc(x.kind)}${x.kind === 'abonnement' && x.method !== 'stripe' ? ` <span class="small muted">(${x.months || 1} mois)</span>` : ''}</td><td>${METHODS[x.method] || U.esc(x.method)}</td><td class="small muted">${U.esc(x.note || '')}</td><td style="text-align:right"><b>${eur(x.amount_cents)}</b></td><td>${x.method === 'stripe' ? '' : `<form method="post" action="/admin/comptes/${a.id}/paiements/${x.id}/supprimer" onsubmit="return confirm('Supprimer ce paiement ?')"><button class="btn sm sec">Supprimer</button></form>`}</td></tr>`).join('');
     const tarif = viaStripe(a) ? `<p class="small muted">Prix géré dans Stripe (abonnement en cours). <a href="https://dashboard.stripe.com/${B.testMode() ? 'test/' : ''}customers/${U.esc(a.stripe_customer_id)}" target="_blank" rel="noopener">Voir dans Stripe</a></p>`
-      : `<form method="post" action="/admin/comptes/${a.id}/tarif"><input type="hidden" name="back" value="${back}"><div class="row"><div><label>Formule</label><select name="plan">${Object.entries(B.PLANS).map(([k, x]) => `<option value="${k}" ${k === a.plan ? 'selected' : ''}>${x.name} (${x.monthly} €/mois)</option>`).join('')}</select></div><div><label>Prix mensuel (€)</label><input name="monthly_price" type="number" min="1" step="1" value="${a.monthly_price}"></div><div><label>Mise en place (€)</label><input name="setup_fee" type="number" min="0" step="1" value="${a.setup_fee || 0}"></div><div><label>Jours offerts</label><input name="trial_days" type="number" min="0" max="365" step="1" value="${a.trial_days || 0}"></div></div><p><button class="btn sec">Enregistrer les prix</button></p></form>`;
+      : `<form method="post" action="/admin/comptes/${a.id}/tarif"><input type="hidden" name="back" value="${back}"><div class="row"><div><label>Formule</label><select name="plan">${Object.entries(B.PLANS).map(([k, x]) => `<option value="${k}" ${k === a.plan ? 'selected' : ''}>${x.name} (${U.prix(x.monthly)} €/mois)</option>`).join('')}</select></div><div><label>Prix mensuel (€)</label><input name="monthly_price" type="number" min="1" step="0.01" value="${a.monthly_price}"></div><div><label>Mise en place (€)</label><input name="setup_fee" type="number" min="0" step="1" value="${a.setup_fee || 0}"></div><div><label>Jours offerts</label><input name="trial_days" type="number" min="0" max="365" step="1" value="${a.trial_days || 0}"></div></div><p><button class="btn sec">Enregistrer les prix</button></p></form>`;
+    const domaine = DOM.included(a) || a.domain || a.domain_wish ? `<div class="card" style="margin-top:16px" id="domaine"><h2 style="margin-top:0">Nom de domaine ${DOM.live(a) ? '<span class="badge st-ok">En ligne</span>' : a.domain ? '<span class="badge st-warn">À vérifier</span>' : ''}</h2>
+${DOM.included(a) ? '' : `<p>Sa formule ne comprend pas de domaine. Passez-le d'abord en « ${B.PLANS[DOM.PLAN].name} » (${U.prix(B.PLANS[DOM.PLAN].monthly)} €/mois), avec son accord.</p>`}${a.domain_wish ? `<p>Demandé par l'artisan : <b>${U.esc(a.domain_wish)}</b></p>` : ''}
+<form method="post" action="/admin/comptes/${a.id}/domaine" class="row" style="align-items:flex-end"><div><label for="dom">Domaine (vide = aucun)</label><input id="dom" name="domain" value="${U.esc(a.domain || a.domain_wish || '')}" placeholder="plomberie-dupont.be" autocapitalize="none"></div><div style="flex:0 0 auto"><button class="btn sec">Enregistrer</button></div></form>
+${a.domain ? `<ol class="small"><li>Render › ouvrago-app › Settings › Custom Domains : ajoutez <b>${U.esc(a.domain)}</b> (Render ajoute www tout seul).</li><li>Chez le vendeur du domaine : mettez les enregistrements que Render affiche, supprimez les enregistrements AAAA de <b>${U.esc(a.domain)}</b> et de www. Ne touchez pas aux lignes MX et TXT (e-mails).</li><li>Quand Render affiche « Verified », cliquez ici.</li></ol><form method="post" action="/admin/comptes/${a.id}/domaine/verifier"><button class="btn">Vérifier ${U.esc(a.domain)}</button></form>` : ''}</div>` : '';
     // Où il en est : son état, et les 3 étapes du démarrage qu'il voit sur son accueil.
     const h = F.health(db, a);
     const where = h ? `<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Où il en est ${healthBadge(h)}</h2><p>${U.esc(h.why)}.</p><p style="display:flex;gap:6px 18px;flex-wrap:wrap;margin:0">${require('../onboarding').steps(db, a).map((s) => `<span class="${s.done ? '' : 'muted'}">${icon(s.done ? 'check' : 'clock')} ${STEP[s.key]} : ${s.done ? 'fait' : 'pas encore'}</span>`).join('')}</p></div>` : '';
@@ -228,13 +234,13 @@ ${fresh ? `<div class="flash">Lien prêt pour <b>${U.esc(fresh.company_name)}</b
     const methodOpts = Object.entries(METHODS).filter(([k]) => k !== 'stripe').map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
     res.send(appLayout(req, a.company_name, `<p class="small"><a href="/admin/clients">← Mes clients</a></p>
 ${pageHead(U.esc(a.company_name), `${U.esc(TR.tradeLabel(a))}${a.city ? ` · ${U.esc(a.city)}` : ''} · inscrit le ${dateFr(a.created_at)}`, `<form method="post" action="/admin/comptes/${a.id}/connexion" style="display:inline"><button class="btn sec">Ouvrir son compte</button></form>`)}
-<div class="grid g4">${[[statusBadge(a), viaStripe(a) ? 'payé par Stripe' : 'payé hors Stripe'], [`${a.monthly_price} €/mois`, `${U.esc(p.name)}${special(a) ? ' · prix spécial' : ''}${a.setup_fee ? ` · ${a.setup_fee} € de mise en place` : ' · mise en place offerte'}`], [eur(paid), `encaissé au total · ${ps.length} paiement(s)`], [seen(F.lastSeen(db, a)), 'dernière connexion']].map(([v, l]) => `<div class="card kpi"><div class="v" style="font-size:20px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
+<div class="grid g4">${[[statusBadge(a), viaStripe(a) ? 'payé par Stripe' : 'payé hors Stripe'], [`${U.prix(a.monthly_price)} €/mois`, `${U.esc(p.name)}${special(a) ? ' · prix spécial' : ''}${a.setup_fee ? ` · ${a.setup_fee} € de mise en place` : ' · mise en place offerte'}`], [eur(paid), `encaissé au total · ${ps.length} paiement(s)`], [seen(F.lastSeen(db, a)), 'dernière connexion']].map(([v, l]) => `<div class="card kpi"><div class="v" style="font-size:20px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
 ${dueInfo(a, ps) ? `<p>${dueBadge(dueInfo(a, ps))} <span class="small muted">Abonnement payé hors Stripe : chaque paiement « Abonnement » prolonge du nombre de mois indiqué, à partir du ${dateFr(a.activated_at || a.created_at)}.</span></p>` : ''}
 ${where}<div class="grid g2" style="margin-top:16px"><div class="card"><h2 style="margin-top:0">Contact</h2><p>${U.esc(a.owner_name || '')}<br><a href="mailto:${U.esc(a.email)}">${U.esc(a.email)}</a>${a.phone ? `<br><a href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a>` : ''}${a.siret ? `<br><span class="small muted">BCE ${U.esc(a.siret)}</span>` : ''}</p>
 <div class="actions" style="display:flex;gap:6px;flex-wrap:wrap">${contactBtns(a.phone)}<form method="post" action="/admin/comptes/${a.id}/actif"><input type="hidden" name="back" value="${back}"><button class="btn sm ${a.billing_status === 'a_valider' && !a.active ? '' : 'sec'}">${a.active ? 'Suspendre le compte' : a.billing_status === 'a_valider' ? 'Valider le compte' : 'Réactiver le compte'}</button></form><form method="post" action="/admin/comptes/${a.id}/mot-de-passe"><button class="btn sm sec">Nouveau mot de passe</button></form></div></div>
 <div class="card"><h2 style="margin-top:0">Formule et prix</h2>${tarif}
 <form method="post" action="/admin/comptes/${a.id}/sms" class="row" style="align-items:flex-end"><div><label>Plafond de SMS par mois (vide = ${DL.smsCap({})})</label><input name="sms_cap" type="number" min="0" max="5000" value="${a.sms_cap ?? ''}"></div><div style="flex:0 0 auto"><button class="btn sec">Enregistrer</button></div></form><p class="small muted">Utilisés ce mois-ci : ${DL.smsUsed(db, a.id, ...E.monthRange(E.currentMonth()))}. Au-delà, seuls les e-mails partent.</p></div></div>
-<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Activité</h2><table style="border:0"><tr><th></th><th>30 derniers jours</th><th>Depuis l'inscription</th></tr>${[['Demandes reçues', 'demandes'], ['Devis envoyés', 'devis'], ['Devis signés', 'signes'], ['Relances envoyées', 'relances'], ['Avis Google demandés', 'avisDemandes']].map(([l, k]) => `<tr><td>${l}</td><td>${d30[k]}</td><td>${all[k]}</td></tr>`).join('')}<tr><td>Chiffre d'affaires signé</td><td>${U.euros(d30.ca) || '0 €'}</td><td>${U.euros(all.ca) || '0 €'}</td></tr><tr><td>Dont signé grâce à Ouvrago <span class="small muted">(après une relance ou un appel manqué)</span></td><td>${U.euros(d30.caOuvrago) || '0 €'}</td><td>${U.euros(all.caOuvrago) || '0 €'}</td></tr></table></div>
+${domaine}<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Activité</h2><table style="border:0"><tr><th></th><th>30 derniers jours</th><th>Depuis l'inscription</th></tr>${[['Demandes reçues', 'demandes'], ['Devis envoyés', 'devis'], ['Devis signés', 'signes'], ['Relances envoyées', 'relances'], ['Avis Google demandés', 'avisDemandes']].map(([l, k]) => `<tr><td>${l}</td><td>${d30[k]}</td><td>${all[k]}</td></tr>`).join('')}<tr><td>Chiffre d'affaires signé</td><td>${U.euros(d30.ca) || '0 €'}</td><td>${U.euros(all.ca) || '0 €'}</td></tr><tr><td>Dont signé grâce à Ouvrago <span class="small muted">(après une relance ou un appel manqué)</span></td><td>${U.euros(d30.caOuvrago) || '0 €'}</td><td>${U.euros(all.caOuvrago) || '0 €'}</td></tr></table></div>
 <h2 id="paiement">Paiements reçus</h2>${payRows ? `<div class="tbl-wrap" style="overflow-x:auto"><table><tr><th>Date</th><th>Type</th><th>Moyen</th><th>Note</th><th style="text-align:right">Montant</th><th></th></tr>${payRows}</table></div>` : '<div class="card muted">Aucun paiement enregistré.</div>'}
 <div class="card" style="margin-top:12px;max-width:760px"><h3 style="margin-top:0">Enregistrer un paiement reçu hors Stripe</h3><form method="post" action="/admin/comptes/${a.id}/paiements">
 <div class="row"><div><label>Date</label><input name="paid_on" type="date" value="${todayYmd()}" required></div><div><label>Montant (€)</label><input name="amount" type="number" min="0.01" step="0.01" value="${a.monthly_price}" required></div><div><label>Type</label><select name="kind">${kindOpts}</select></div></div>
@@ -337,7 +343,7 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
     const now = U.iso(new Date());
     const pioneer = !b.setup_fee && !b.monthly_price && B.pioneersLeft(db) > 0;
     db.prepare(`INSERT INTO accounts (slug, company_name, owner_name, email, password_hash, phone, city, google_review_url, monthly_price, webhook_token, created_at, country, plan, setup_fee, trade, activated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(slug, b.company_name, b.owner_name || '', email, U.hashPassword(pw), U.normalizePhone(b.phone, country), b.city || '', b.google_review_url || '', Math.round(+b.monthly_price) || plan.monthly, U.token(), now, country, B.PLANS[b.plan] ? b.plan : 'complet', setup, TR.tradeKey(b.trade), now);
+      .run(slug, b.company_name, b.owner_name || '', email, U.hashPassword(pw), U.normalizePhone(b.phone, country), b.city || '', b.google_review_url || '', Math.round(+b.monthly_price * 100) / 100 || plan.monthly, U.token(), now, country, B.PLANS[b.plan] ? b.plan : 'complet', setup, TR.tradeKey(b.trade), now);
     // Aucun prix spécial saisi : l'offre Pionniers s'applique, comme à l'inscription en ligne.
     if (pioneer) B.makePioneer(db, db.prepare('SELECT id FROM accounts WHERE email=?').get(email).id);
     showCred(res, email, pw);
@@ -369,11 +375,31 @@ ${list.length ? `<p><a class="btn" href="/admin/factures/zip?mois=${ym}">Téléc
   // Prix d'un artisan avant son premier paiement (ex. mise en place offerte = 0 €). Ensuite, se gère dans Stripe.
   r.post('/comptes/:id/tarif', (req, res) => {
     const n = (v) => Math.min(100000, Math.max(0, Math.round(Number(v) || 0)));
-    const monthly = n(req.body.monthly_price);
+    const cur = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!cur) return res.redirect('/admin');
+    let monthly = Math.min(100000, Math.max(0, Math.round((Number(req.body.monthly_price) || 0) * 100) / 100));
+    // Formule changée sans toucher au prix : le prix de la nouvelle formule s'applique.
+    if (B.PLANS[req.body.plan] && req.body.plan !== cur.plan && monthly === Number(cur.monthly_price)) monthly = B.PLANS[req.body.plan].monthly;
     if (!monthly) return res.redirect(withMsg(backTo(req), 'err', 'Le prix mensuel doit être supérieur à 0 €.'));
     db.prepare(`UPDATE accounts SET monthly_price=?, setup_fee=?, trial_days=COALESCE(?, trial_days) WHERE id=? AND is_admin=0 AND COALESCE(stripe_subscription_id,'')=''`).run(monthly, n(req.body.setup_fee), req.body.trial_days === undefined ? null : Math.min(365, n(req.body.trial_days)), req.params.id);
     if (B.PLANS[req.body.plan]) db.prepare(`UPDATE accounts SET plan=? WHERE id=? AND is_admin=0 AND COALESCE(stripe_subscription_id,'')=''`).run(req.body.plan, req.params.id);
-    res.redirect(withMsg(backTo(req), 'ok', 'Prix enregistrés.'));
+    res.redirect(withMsg(backTo(req), 'ok', `Prix enregistrés : ${U.prix(monthly)} € par mois.`));
+  });
+  // Nom de domaine de l'artisan : enregistré ici, puis vérifié une fois Render et les DNS réglés.
+  r.post('/comptes/:id/domaine', (req, res) => {
+    const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a) return res.redirect('/admin');
+    const go = (k, t) => res.redirect(withMsg(`/admin/comptes/${a.id}`, k, t));
+    const raw = String(req.body.domain || '').trim(), d = raw ? DOM.normalize(raw) : null;
+    if (raw && !d) return go('err', 'Nom de domaine incorrect. Exemple : plomberie-dupont.be');
+    if (d && db.prepare('SELECT 1 FROM accounts WHERE domain=? AND id<>?').get(d, a.id)) return go('err', `${d} est déjà utilisé par un autre client.`);
+    if (d !== a.domain) db.prepare('UPDATE accounts SET domain=?, domain_live_at=NULL, domain_wish=NULL WHERE id=?').run(d, a.id);
+    go('ok', d ? `${d} enregistré. Réglez Render et les DNS, puis cliquez « Vérifier ».` : 'Domaine retiré : le mini-site reste sur app.ouvrago.be. Retirez-le aussi dans Render.');
+  });
+  r.post('/comptes/:id/domaine/verifier', async (req, res, next) => {
+    try {
+      const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a || !a.domain) return res.redirect('/admin');
+      const issue = await DOM.check(db, a);
+      res.redirect(withMsg(`/admin/comptes/${a.id}`, issue ? 'err' : 'ok', issue || `${a.domain} marche : le mini-site est en ligne à cette adresse.`));
+    } catch (e) { next(e); }
   });
   r.post('/comptes/:id/mot-de-passe', (req, res) => {
     const a = db.prepare('SELECT * FROM accounts WHERE id=? AND is_admin=0').get(req.params.id); if (!a) return res.redirect('/admin');

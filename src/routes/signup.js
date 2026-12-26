@@ -12,7 +12,7 @@ const limited = (ip) => hits.hit(ip);
 
 module.exports = (db) => {
   const r = express.Router();
-  const eur = (n) => `${n} €`;
+  const eur = (n) => `${U.prix(n)} €`;
 
   function page(values = {}, error = '') {
     const v = (k) => U.esc(values[k] || '');

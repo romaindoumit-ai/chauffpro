@@ -42,7 +42,7 @@ function eraseAccount(db, id, at = new Date()) {
   const tables = db.prepare(`SELECT t.name FROM sqlite_master t JOIN pragma_table_info(t.name) c WHERE t.type='table' AND c.name='account_id'`).all().map((t) => t.name);
   for (const t of tables) if (!KEEP.includes(t)) db.prepare(`DELETE FROM "${t}" WHERE account_id=?`).run(id);
   db.prepare(`UPDATE accounts SET owner_name='', email=?, password_hash=?, phone='', sms_sender='', about='', services='', zone='', google_review_url='', booking_url='',
-    settings='{}', quote_prefs=NULL, admin_notes=NULL, inbound_token=NULL, webhook_token=?, slug=?, erased_at=? WHERE id=?`)
+    settings='{}', quote_prefs=NULL, admin_notes=NULL, inbound_token=NULL, domain=NULL, domain_live_at=NULL, domain_wish=NULL, webhook_token=?, slug=?, erased_at=? WHERE id=?`)
     .run(`compte-efface-${id}@invalid`, U.hashPassword(crypto.randomBytes(24).toString('hex')), U.token(), `compte-efface-${id}`, U.iso(at), id);
 }
 
