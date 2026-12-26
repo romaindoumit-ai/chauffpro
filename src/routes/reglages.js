@@ -137,7 +137,7 @@ ${works.length ? `<div class="pics">${works.map((x, i) => pic(x, `photo ${i + 1}
     return page(req, 1, () => `<form method="post" action="/app/reglages/site">
 <div class="card" style="max-width:760px"><h3>Votre page</h3>
 <label for="slug">Adresse de votre mini-site</label><div class="row" style="align-items:center;gap:6px"><span class="small muted" style="flex:0 0 auto">${U.esc(E.BASE().replace(/^https?:\/\//, ''))}/s/</span><div><input id="slug" name="slug" value="${v('slug')}" maxlength="40" data-slugcheck autocomplete="off" autocapitalize="none" ${a.is_demo ? 'disabled' : ''}></div></div>
-<p class="small muted" id="slug-msg">Lettres, chiffres et tirets. <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">Voir mon mini-site</a>. Si vous la changez, l'ancienne adresse ne marchera plus.</p>
+<p class="small muted" id="slug-msg">Lettres, chiffres et tirets. <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">Voir mon mini-site</a>. Si vous la changez, l'ancienne adresse ne marchera plus : pensez à la <a href="/app/mini-site-google">remplacer sur Google</a>.</p>
 <div class="row"><div><label for="city">Commune principale</label><input id="city" name="city" value="${v('city')}"></div><div><label for="zone">Où travaillez-vous ?</label><input id="zone" name="zone" value="${v('zone')}" placeholder="Bruxelles et les 19 communes"></div><div style="flex:0 0 90px"><label for="primary_color">Couleur</label><input id="primary_color" name="primary_color" type="color" value="${v('primary_color') || '#2b54d4'}"></div></div>
 <label for="about">Présentation</label><textarea id="about" name="about" placeholder="Ex. Plombier à Jette depuis 12 ans, je m'occupe de vos fuites, boilers et salles de bain.">${v('about')}</textarea>
 <label for="services">Vos prestations (une par ligne)</label><textarea id="services" name="services" placeholder="${U.esc(TR.servicesOf({ ...a, services: '' }))}">${v('services')}</textarea>
@@ -188,7 +188,7 @@ ${save}</form>${pictures(a)}`, { error });
     update(a.id, { slug, city: txt('city', 100), zone: txt('zone', 200), about: txt('about', 3000), services: txt('services', 3000), reviews_url: reviews, about_nl: txt('about_nl', 3000), services_nl: txt('services_nl', 3000), booking_url: booking, primary_color: /^#[0-9a-f]{6}$/i.test(b.primary_color || '') ? b.primary_color : a.primary_color });
     saveSettings(a, s);
     if (slug !== a.slug) E.logEvent(db, a.id, null, 'reglages', `Adresse du mini-site : ${a.slug} → ${slug}`);
-    back(res, '/app/reglages/site', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.BASE()}/s/${slug}` : 'Réglages enregistrés.');
+    back(res, '/app/reglages/site', slug !== a.slug ? `Réglages enregistrés. Votre mini-site est maintenant à l'adresse ${E.siteUrl({ ...a, slug })}. Mettez aussi le nouveau lien sur votre fiche Google.` : 'Réglages enregistrés.');
   });
   // Adresse du mini-site : libre ou déjà prise ? (vérifiée pendant la saisie)
   const RESERVED = new Set(['admin', 'app', 'demo', 'api', 'www', 'ouvrago', 'inscription', 'connexion', 'aide', 'support', 'contact', 'test']);

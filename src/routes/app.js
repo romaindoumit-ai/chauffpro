@@ -63,7 +63,7 @@ module.exports = (db) => {
     const nNew = db.prepare(`SELECT COUNT(*) n FROM leads WHERE account_id=? AND status='nouveau'`).get(a.id).n;
 
     // Nouveau compte : 3 étapes à cocher. Ensuite, un seul rappel utile à la fois.
-    const start = require('../onboarding').card(db, a, E.BASE());
+    const start = require('../onboarding').card(db, a);
     const setup = [];
     if (!start && !a.google_review_url) setup.push(`${icon('star')} <span><a href="/app/reglages#avis">Ajoutez votre lien d'avis Google</a> pour activer les demandes d'avis.</span>`);
     else if (!start && !a.phone) setup.push(`${icon('phone')} <span><a href="/app/reglages">Ajoutez votre numéro</a> pour qu'il apparaisse dans les messages.</span>`);
@@ -717,8 +717,8 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
     const h = E.missedCallHealth(db, a), ls = h.lastSms;
     res.send(appLayout(req, 'Formulaire, site & appels', `${pageHead('Formulaire, site & appels', 'Vos liens à partager, et la réponse automatique quand vous ratez un appel.')}
 <div class="grid g2">
-<div class="card"><h3>Votre mini-site</h3><p class="small">Votre page, avec le formulaire dedans. À mettre sur votre fiche Google, Facebook, votre camionnette et vos cartes de visite.</p>${copy(`${B}/s/${a.slug}`, 'l-site')}
-<p class="row"><a class="btn sm sec" style="flex:0 0 auto" target="_blank" rel="noopener" href="/s/${a.slug}">Voir</a> <a class="btn sm sec" style="flex:0 0 auto" href="/app/reglages/site">Modifier</a></p></div>
+<div class="card"><h3>Votre mini-site</h3><p class="small">Votre page, avec le formulaire dedans. À mettre sur votre fiche Google, Facebook, votre camionnette et vos cartes de visite.</p>${copy(E.siteUrl(a), 'l-site')}
+<p class="row"><a class="btn sm" style="flex:0 0 auto" href="/app/mini-site-google">Le mettre sur Google</a> <a class="btn sm sec" style="flex:0 0 auto" target="_blank" rel="noopener" href="/s/${a.slug}">Voir</a> <a class="btn sm sec" style="flex:0 0 auto" href="/app/reglages/site">Modifier</a></p></div>
 <div class="card"><h3>Votre formulaire de devis</h3><p class="small">Le lien à envoyer à un client qui demande un prix. Il s'affiche en néerlandais si le téléphone du client est en néerlandais.</p>${copy(`${B}/f/${a.slug}`, 'l-form')}
 <p><a class="btn sm sec" target="_blank" rel="noopener" href="/f/${a.slug}">Voir</a></p>
 <details><summary class="small">Vous avez déjà un site ?</summary><p class="small">Envoyez ce code à la personne qui s'occupe de votre site : le formulaire s'affichera dans une de vos pages.</p><pre class="code">${U.esc(`<iframe src="${B}/f/${a.slug}?embed=1" style="width:100%;min-height:980px;border:0" title="Demande de devis"></iframe>`)}</pre></details></div>
@@ -734,6 +734,7 @@ ${tech ? `<h2 style="margin-top:22px">Branchements techniques <span class="small
 <p class="small"><b>Standard, Make, Zapier</b> : appelez cette adresse avec le numéro de l'appelant.</p><pre class="code">${B}/webhooks/appel-manque/${a.webhook_token}?from=${U.C(a).mobileExample.replace(/ /g, '')}</pre>${ls && ls.status === 'echec' && ls.error ? `<p class="small muted">Dernière erreur : ${U.esc(ls.error.slice(0, 80))}</p>` : ''}</div>
 <div class="card"><h3>Réponse STOP aux SMS</h3><p class="small">Dans Brevo (ou Twilio), adresse des SMS entrants :</p><pre class="code">${B}/webhooks/sms-entrant${process.env.INBOUND_KEY ? '?key=' + U.esc(process.env.INBOUND_KEY) : ''}</pre></div></div>` : ''}`, 'integration'));
   });
+  r.get('/mini-site-google', (req, res) => res.send(appLayout(req, 'Mon mini-site sur Google', require('../guidegoogle').page(db, req.account), 'integration')));
   r.post('/integration/test-appel', async (req, res) => {
     const out = E.missedCall(db, req.account, req.body.from);
     await E.processDue(db).catch(() => {});

@@ -12,6 +12,8 @@ const TR = require('./trades');
 const D = require('./delivery');
 
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+/** Adresse publique du mini-site d'un artisan : tous les liens à partager passent par ici. */
+const siteUrl = (account) => `${BASE()}/s/${account.slug}`;
 const now = () => new Date();
 
 function settingsOf(account) {
@@ -1019,4 +1021,4 @@ function startScheduler(db, everyMs = 60000) {
   return setInterval(tick, everyMs);
 }
 
-module.exports = { refuseVisit, paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, backToAccepted, withdraw, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutLead, isOptedOut, COMMERCIAL, noContact, clientAnswered, resumeRelances, relanceState, contactChanged, deliver, emailRefused, pollEmailEvents, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE };
+module.exports = { refuseVisit, paybackTimes, callList, callOutcome, callDigests, CALL_WHY, missedCallHealth, reviewCandidates, reviewCampaign, isTransient, scheduleReview, reviewAskedRecently, schedule, setJob, jobLabel, getLead, sendQuote, backToAccepted, withdraw, quoteViewed, setVisit, scheduleVisitMessages, notifyArtisan, createLead, setStatus, scheduleMaintenance, addMonths, clientChoice, missedCall, optOutPhone, optOutLead, isOptedOut, COMMERCIAL, noContact, clientAnswered, resumeRelances, relanceState, contactChanged, deliver, emailRefused, pollEmailEvents, processDue, startScheduler, stats, monthRange, currentMonth, prevMonth, monthLabel, reportText, monthlyReports, logEvent, updateLead, getLead, settingsOf, schedule, varsFor, fill, emailHtml, BASE, siteUrl };
