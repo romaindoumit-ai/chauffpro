@@ -12,7 +12,7 @@ function steps(db, a) {
 }
 
 /** Encart du tableau de bord, ou '' si tout est fait, si l'artisan l'a masqué, ou en démo. */
-function card(db, a, base) {
+function card(db, a) {
   if (a.is_demo || a.is_admin || a.onboarding_hidden) return '';
   const list = steps(db, a), n = list.filter((s) => s.done).length;
   if (n === list.length) return '';
@@ -20,6 +20,6 @@ function card(db, a, base) {
   return `<section class="card start" aria-labelledby="start-t"><div class="start-h"><div><h2 id="start-t">Pour bien démarrer</h2><p class="small muted">${n ? `${n} étape${n > 1 ? 's' : ''} sur 3 faite${n > 1 ? 's' : ''}` : '3 étapes, une dizaine de minutes'}</p></div>
 <form method="post" action="/app/demarrage/masquer"><button class="btn sm ghost">Masquer</button></form></div>
 <ol>${list.map((s, i) => `<li class="${s.done ? 'done' : s === next ? 'next' : ''}"><span class="num">${s.done ? icon('check') : i + 1}</span><div><b>${s.title}</b>${s.done ? '<small>C\'est fait</small>' : `<small>${s.text}</small>`}</div>${s.done ? '' : `<a class="btn sm${s === next ? '' : ' sec'}" href="${s.href}">${s.cta}</a>`}</li>`).join('')}</ol>
-<p class="small muted">Votre mini-site est en ligne : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">${U.esc(base.replace(/^https?:\/\//, ''))}/s/${U.esc(a.slug)}</a>. Vous pouvez aussi <a href="/app/importer">importer vos anciens clients</a>.</p></section>`;
+<p class="small muted">Votre mini-site est en ligne : <a href="/s/${U.esc(a.slug)}" target="_blank" rel="noopener">${U.esc(require('./engine').siteUrl(a).replace(/^https?:\/\//, ''))}</a>. <a href="/app/mini-site-google">Mettez-le sur votre fiche Google</a>, et <a href="/app/importer">importez vos anciens clients</a>.</p></section>`;
 }
 module.exports = { steps, card };

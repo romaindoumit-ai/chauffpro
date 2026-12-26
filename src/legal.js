@@ -123,7 +123,7 @@ ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 <li>Les prix peuvent être modifiés avec un préavis d'au moins 30 jours par e-mail. L'artisan qui refuse le nouveau prix peut résilier avant son entrée en vigueur.</li>
 </ul>
 <h2>4. Mise en place</h2>
-<p>Nom de domaine (formule Complet + votre domaine) : l'artisan l'achète à son nom et paie lui-même son renouvellement ; il en reste seul propriétaire. ${EDITEUR.nomCommercial} le relie au mini-site avec lui. Si l'artisan arrête ou change de formule, il garde son domaine, qui n'affiche plus le mini-site.</p>
+<p>Nom de domaine (formule Complet + votre domaine) : un nom en .be au tarif normal du vendeur est compris. ${EDITEUR.nomCommercial} l'enregistre au nom de l'artisan, qui en est le titulaire, paie l'achat et le renouvellement tant que la formule est en cours, et le relie au mini-site. Un domaine que l'artisan possède déjà peut être relié ; il reste alors géré et payé par l'artisan. Si l'artisan arrête ou change de formule, il garde son domaine, qui n'affiche plus le mini-site, et prend en charge les renouvellements suivants ; ${EDITEUR.nomCommercial} lui remet les accès nécessaires.</p>
 <p>La mise en place comprend le paramétrage du compte avec l'artisan (métier, textes, formulaire, lien d'avis Google, mini-site selon la formule), en général lors d'un appel d'environ 20 minutes. Une fois réalisée, elle n'est pas remboursable.</p>
 <h2>5. Durée et résiliation</h2>
 <ul>

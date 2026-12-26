@@ -15,7 +15,7 @@ module.exports = (db) => {
 <p><button class="btn">${has ? 'Envoyer' : 'Demander cette formule'}</button></p>${has ? '' : '<p class="small muted">Rien ne change tout de suite : Romain vous appelle, et votre prix ne change qu\'avec votre accord.</p>'}</form>`;
     return appLayout(req, 'Mon nom de domaine', `${pageHead('Votre mini-site à votre adresse', 'Par exemple plomberie-dupont.be, sur votre camionnette et vos cartes de visite.')}<div class="card" style="max-width:560px">
 ${error ? `<div class="flash err" role="alert">${U.esc(error)}</div>` : ''}${has ? '' : `<p><b>${U.prix(p.monthly)} € par mois</b> au lieu de ${U.prix(B.prices(a).monthly)} €, sans engagement. Tout votre abonnement actuel, plus votre propre adresse.</p>`}${state}
-<ul><li>Le domaine est acheté à votre nom : il vous appartient, même si vous arrêtez Ouvrago.</li><li>Vous le payez directement au vendeur, environ 10 € par an pour un .be.</li><li>Nous faisons le branchement avec vous. Vos adresses e-mail ne changent pas.</li></ul>${form}</div>`, 'integration');
+<ul><li>Un nom en .be est compris : Ouvrago l'achète et paie son renouvellement tant que vous gardez cette formule.</li><li>Il est enregistré à votre nom. Si vous arrêtez, vous le gardez et vous payez la suite au vendeur, environ 10 € par an.</li><li>Vous avez déjà un domaine ? On le branche, et il reste chez votre vendeur actuel.</li><li>Nous faisons le branchement avec vous. Vos adresses e-mail ne changent pas.</li></ul>${form}</div>`, 'integration');
   };
   r.get('/domaine', (req, res) => res.send(show(req)));
   r.post('/domaine', (req, res) => {

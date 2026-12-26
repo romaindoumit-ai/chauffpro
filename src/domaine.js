@@ -1,5 +1,5 @@
 // Mini-site sur le nom de domaine de l'artisan (formule « domaine »), par exemple https://plomberie-dupont.be.
-// L'artisan achète le domaine à son nom. Romain l'ajoute dans Render, règle les DNS, puis clique « Vérifier » sur la fiche du client
+// Romain achète le domaine au nom de l'artisan et le paie tant que la formule dure (décision du 26/12/2026). Il l'ajoute dans Render, règle les DNS, puis clique « Vérifier » sur la fiche du client
 // (marche à suivre : EXPLOITATION.md). Seul le mini-site répond sur ce domaine : l'espace artisan et les devis restent sur app.ouvrago.be.
 const U = require('./util');
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');

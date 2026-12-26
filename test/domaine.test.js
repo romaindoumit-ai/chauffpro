@@ -95,6 +95,9 @@ test('demande de l\'artisan, puis formule, domaine et vérification par le fonda
   assert.match((await verify()).location, /err=/); assert.equal(D.live(s.get(a.id)), false);
   D._fetch = async (url) => { assert.equal(url, `https://dupont.be${D.CHECK_PATH}`); return new Response((await s.req(D.CHECK_PATH, { host: 'dupont.be' })).text); };
   assert.match((await verify()).location, /ok=/); assert.equal(D.siteUrl(s.get(a.id)), 'https://dupont.be');
+  // Tous les liens à copier par l'artisan suivent (page « Formulaire, site & appels », guide Google)
+  await s.login('dupont@test.be', 'motdepasse1');
+  for (const p of ['/app/integration', '/app/mini-site-google']) { const x = (await s.req(p)).text; assert.match(x, /id="l-site" readonly value="https:\/\/dupont\.be"/); assert.doesNotMatch(x, /<<<<|>>>>|====/); }
 });
 
 test('inscription et paiement à 74,99 €', async (t) => {

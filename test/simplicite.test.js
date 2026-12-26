@@ -232,3 +232,24 @@ test('résiliation en un bouton : fin du mois payé, e-mail, retour en arrière 
   assert.match((await c.req('/app/abonnement/resilier', {})).location, /err=/);
   assert.equal(s.acc(a.id).cancel_requested_at, null);
 });
+
+test('mini-site sur Google : lien à copier, étapes, ce qui manque encore, avertissement en démo', async (t) => {
+  const s = await boot(t), a = s.artisan('Plomberie Fiche', 'fiche@test.be'), c = s.client();
+  await c.login('fiche@test.be', 'motdepasse1');
+  const link = E.siteUrl(a);
+  assert.equal(link, `${E.BASE()}/s/plomberie-fiche`);
+  assert.match((await c.req('/app')).text, /href="\/app\/mini-site-google"/);
+  assert.match((await c.req('/app/integration')).text, /href="\/app\/mini-site-google"/);
+  assert.match((await c.req('/app/reglages/site')).text, /href="\/app\/mini-site-google"/);
+  let p = (await c.req('/app/mini-site-google')).text;
+  assert.ok(p.includes(`<input id="l-site" readonly value="${link}"`) && p.includes('data-copy="l-site">Copier mon lien'));
+  assert.ok(p.includes(`value="${E.BASE()}/rdv/plomberie-fiche"`));
+  assert.match(p, /votre téléphone<\/a>, .*votre commune<\/a>, .* et <a href="\/app\/reglages\/site#photos">/);
+  assert.doesNotMatch(p, /Ceci est une démonstration/);
+  s.db.prepare("UPDATE accounts SET phone='+32470112233', city='Jette', about='Plombier' WHERE id=?").run(a.id);
+  p = (await c.req('/app/mini-site-google')).text;
+  assert.doesNotMatch(p, /votre téléphone<\/a>/);
+  assert.match(p, /convaincante avec <a href="\/app\/reglages\/site#photos">des photos de chantiers<\/a>\./);
+  s.db.prepare('UPDATE accounts SET is_demo=2 WHERE id=?').run(a.id);
+  assert.match((await c.req('/app/mini-site-google')).text, /ne mettez pas ce lien sur une vraie fiche Google/);
+});

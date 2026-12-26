@@ -12,7 +12,7 @@ const PLANS = {
   },
   domaine: {
     name: 'Complet + votre domaine', monthly: 74.99, setup: 45,
-    features: ['Toute la formule Complet', 'Mini-site sur votre propre adresse, par exemple plomberie-dupont.be', 'Branchement du domaine fait avec vous', 'Domaine à votre nom, à payer au vendeur (environ 10 € par an)'],
+    features: ['Toute la formule Complet', 'Mini-site sur votre propre adresse, par exemple plomberie-dupont.be', 'Branchement du domaine fait avec vous', 'Nom de domaine en .be compris, à votre nom'],
   },
 };
 
