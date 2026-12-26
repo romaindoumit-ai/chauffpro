@@ -196,6 +196,9 @@ function migrate(db) {
   addColumns(db, 'leads', { quote_regime: 'TEXT', quote_discount: 'TEXT', quote_deposit: 'TEXT', quote_vat_ok: 'INTEGER DEFAULT 0', quote_withdraw: 'TEXT', client_vat: 'TEXT',
     deposit_asked_at: 'TEXT', deposit_received_at: 'TEXT', deposit_received: 'REAL' });
   addColumns(db, 'accounts', { quote_prefs: 'TEXT' });
+  // Mini-site sur le domaine de l'artisan : domaine branché, date de vérification, domaine demandé (voir domaine.js).
+  addColumns(db, 'accounts', { domain: 'TEXT', domain_live_at: 'TEXT', domain_wish: 'TEXT' });
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_domain ON accounts(domain) WHERE domain IS NOT NULL");
   addColumns(db, 'messages', { attach: 'TEXT' }); // pièce jointe de l'e-mail : { "version": n° de quote_versions }
   // Chaque devis envoyé est copié tel quel : le client répond à cette copie, que personne ne peut plus modifier.
   db.exec(`CREATE TABLE IF NOT EXISTS quote_versions (

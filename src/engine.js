@@ -13,7 +13,7 @@ const D = require('./delivery');
 
 const BASE = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 /** Adresse publique du mini-site d'un artisan : tous les liens à partager passent par ici. */
-const siteUrl = (account) => `${BASE()}/s/${account.slug}`;
+const siteUrl = (account) => require('./domaine').siteUrl(account); // son propre domaine s'il est en ligne
 const now = () => new Date();
 
 function settingsOf(account) {

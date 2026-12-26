@@ -25,7 +25,7 @@
 <script type="application/ld+json">
 [{"@context":"https://schema.org","@type":"WebSite","name":"Ouvrago","alternateName":"ouvrago.be","url":"https://ouvrago.be/"},
 {"@context":"https://schema.org","@type":"Organization","name":"Ouvrago","url":"https://ouvrago.be/","logo":"https://ouvrago.be/logo-ouvrago.png","email":"contact@ouvrago.be","telephone":"+32478753618","areaServed":[{"@type":"AdministrativeArea","name":"Région de Bruxelles-Capitale"},{"@type":"AdministrativeArea","name":"Wallonie"}],"founder":{"@type":"Person","name":"Romain Doumit"},"contactPoint":{"@type":"ContactPoint","contactType":"sales","telephone":"+32478753618","email":"contact@ouvrago.be","availableLanguage":["French","Dutch"]}},
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ouvrago","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS","url":"https://ouvrago.be/","description":"Logiciel en ligne pour les artisans du bâtiment : demandes de devis, relance automatique des devis (même faits dans un autre logiciel), devis en ligne, agenda, rappels d'entretien et avis Google.","offers":[{"@type":"Offer","name":"Complet","price":"49","priceCurrency":"EUR"}]},
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ouvrago","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS","url":"https://ouvrago.be/","description":"Logiciel en ligne pour les artisans du bâtiment : demandes de devis, relance automatique des devis (même faits dans un autre logiciel), devis en ligne, agenda, rappels d'entretien et avis Google.","offers":[{"@type":"Offer","name":"Complet","price":"49","priceCurrency":"EUR"},{"@type":"Offer","name":"Complet + votre domaine","price":"74.99","priceCurrency":"EUR"}]},
 {"@context":"https://schema.org","@type":"VideoObject","name":"Ouvrago en 30 secondes","description":"Tour du logiciel Ouvrago dans la démo en ligne : demande de devis, devis accepté en un clic, relances par e-mail, avis Google et bilan du mois.","thumbnailUrl":"https://ouvrago.be/demo/ouvrago-demo-affiche.jpg","contentUrl":"https://ouvrago.be/demo/ouvrago-demo.mp4","uploadDate":"2026-12-25","duration":"PT34S","inLanguage":"fr"}]
 </script>
 <style>
@@ -80,6 +80,7 @@ p{margin:0 0 14px}.mut{color:var(--mut)}.small{font-size:14.5px}
 
 .offer{display:grid;grid-template-columns:1fr 1.1fr;border:2px solid var(--c);border-radius:18px;overflow:hidden;background:#fff;margin-top:26px}
 .offer>div{padding:30px}.offer .o1{background:var(--c);color:#fff}
+.plus{display:flex;gap:30px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:18px;background:#fff;padding:24px 30px;margin-top:16px}.plus h3{margin:0 0 6px}.plus p{margin:0}.plus-p{flex:0 0 auto}.plus-p b{font-size:26px}.plus-p .btn{margin-top:12px}
 .amount{font-size:52px;font-weight:800;line-height:1;margin:0 0 8px;letter-spacing:-.02em}.amount small{font-size:18px;font-weight:600;letter-spacing:0}
 .o1 .t{font-weight:700;margin:26px 0 8px;padding-top:20px;border-top:1px solid rgba(255,255,255,.35)}
 .o1 ul,.o2 ul{list-style:none;margin:0;padding:0}.o1 li,.o2 li{position:relative;padding:5px 0 5px 28px}
@@ -108,6 +109,7 @@ footer{padding:28px 0;color:var(--mut);font-size:14px}footer p{margin:0 0 6px}fo
   .hero{padding:32px 0 40px}.hero .in,.see,.offer,.does,.contact .in{grid-template-columns:1fr}.hero .in,.see,.contact .in{gap:32px}
   .shots{padding-bottom:52px}.lead{font-size:18px}.who{grid-template-columns:1fr;gap:22px}.who img{display:none}.who p,.data p{font-size:17px}
   nav a.hide{display:none}.see .h{display:none}.see .v{display:block;max-width:300px;margin:0 auto}
+  .plus{display:block;padding:22px}.plus-p{margin-top:16px}
   .does li{padding:18px 0}.offer>div{padding:24px 22px}
 }
 @media(max-width:480px){.ctas .btn{width:100%}form{padding:22px 18px}form .two{grid-template-columns:1fr}}
@@ -194,7 +196,7 @@ footer{padding:28px 0;color:var(--mut);font-size:14px}footer p{margin:0 0 6px}fo
 
 <section class="alt" id="tarifs">
   <div class="in">
-    <h2>Un seul prix, tout compris</h2>
+    <h2>Un prix clair, tout compris</h2>
     <div class="offer">
       <div class="o1">
         <p class="amount">49 € <small>par mois</small></p>
@@ -220,6 +222,10 @@ footer{padding:28px 0;color:var(--mut);font-size:14px}footer p{margin:0 0 6px}fo
         </ul>
         <p style="margin:18px 0 0"><a class="btn" href="https://app.ouvrago.be/inscription">Créer mon compte</a></p>
       </div>
+    </div>
+    <div class="plus" id="domaine">
+      <div><h3>Votre mini-site à votre propre adresse</h3><p>Par exemple plomberie-dupont.be au lieu d'une adresse Ouvrago. Tout le reste est identique, et je m'occupe de tout. Le nom de domaine en .be est compris, et il est à votre nom : il reste à vous si vous arrêtez.</p></div>
+      <div class="plus-p"><p><b>74,99 €</b> par mois, au lieu de 49 €</p><a class="btn sec" href="https://app.ouvrago.be/inscription?formule=domaine">Choisir cette formule</a></div>
     </div>
     <p class="today"><b>Vous ne payez rien aujourd'hui.</b> La facturation commence quand mon entreprise est enregistrée. Je vous préviens avant, et vous décidez si vous continuez.</p>
   </div>

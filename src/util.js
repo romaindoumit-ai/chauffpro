@@ -153,6 +153,8 @@ const euros = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('fr-
 
 /** Nombre saisi à la main, à la belge ou à l'anglaise : « 1.250,50 », « 1 250,50 », « 1,250.50 », « 1.250 » -> 1250.5, 1250.5, 1250.5, 1250. NaN si illisible.
  *  Même règle dans public/app.js (total affiché pendant la saisie). */
+/** Prix d'abonnement : « 49 » ou « 74,99 » (sans le signe €). */
+const prix = (n) => { const x = Math.round((Number(n) || 0) * 100) / 100; return Number.isInteger(x) ? String(x) : x.toFixed(2).replace('.', ','); };
 function parseNumber(v) {
   let t = String(v ?? '').replace(/[\s\u00a0\u202f'€]/g, '');
   const sign = t.startsWith('-') ? -1 : 1;
@@ -165,4 +167,4 @@ function parseNumber(v) {
   return sign * Number(t);
 }
 
-module.exports = { parseNumber, phoneIssue, emailIssue, emailSuggestion, validEmail, esc, token, hashPassword, checkPassword, COUNTRIES, DEFAULT_COUNTRY, countryOf, C, normalizePhone, displayPhone, isMobile, slugify, render, parisParts, inWindow, nextAllowed, holidays, frenchHolidays, iso, addDays, addHours, frDate, euros };
+module.exports = { parseNumber, prix, phoneIssue, emailIssue, emailSuggestion, validEmail, esc, token, hashPassword, checkPassword, COUNTRIES, DEFAULT_COUNTRY, countryOf, C, normalizePhone, displayPhone, isMobile, slugify, render, parisParts, inWindow, nextAllowed, holidays, frenchHolidays, iso, addDays, addHours, frDate, euros };

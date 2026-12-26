@@ -18,7 +18,7 @@ const EDITEUR = {
   site: 'https://ouvrago.be',
   appli: 'https://app.ouvrago.be',
 };
-const VERSION = '25 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
+const VERSION = '26 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
 
 const bce = () => EDITEUR.bce || process.env.INVOICE_ISSUER_BCE || '';
 /** L'entreprise est enregistrée quand l'adresse et le numéro BCE sont connus. */
@@ -116,13 +116,14 @@ ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 <p>L'artisan accepte ces conditions en cochant la case prévue lors de l'inscription ou en signant le bon de commande. Une condition particulière convenue par écrit (prix, mise en place offerte, durée d'essai) prévaut sur ces conditions générales. Les conditions générales de l'artisan ne s'appliquent pas.</p>
 <h2>3. Formules et prix</h2>
 <ul>
-<li>Formule unique (Complet) : 49 € par mois, sauf prix particulier convenu par écrit.</li>
+<li>Formule Complet : 49 € par mois. Formule Complet + votre domaine : 74,99 € par mois ; elle ajoute le mini-site sur le nom de domaine de l'artisan. Un prix particulier peut être convenu par écrit.</li>
 <li>Frais de mise en place, payés une seule fois au démarrage : 45 €, sauf accord écrit.</li>
-<li>Offre de lancement : pour les cinq premiers clients, la mise en place et le premier mois d'abonnement sont offerts, et le prix de 49 € par mois est garanti pendant les douze premiers mois, même si les tarifs augmentent. L'abonnement reste sans engagement. Le témoignage ou les recommandations éventuellement demandés au client restent libres et ne conditionnent pas ce prix.</li>
+<li>Offre de lancement : pour les cinq premiers clients, la mise en place et le premier mois d'abonnement sont offerts, et le prix mensuel de la formule choisie est garanti pendant les douze premiers mois, même si les tarifs augmentent. L'abonnement reste sans engagement. Le témoignage ou les recommandations éventuellement demandés au client restent libres et ne conditionnent pas ce prix.</li>
 <li>Les prix sont des montants finaux : aucune TVA n'est ajoutée (régime belge de la franchise pour les petites entreprises). Si ce régime change, la TVA due sera ajoutée et l'artisan prévenu à l'avance.</li>
 <li>Les prix peuvent être modifiés avec un préavis d'au moins 30 jours par e-mail. L'artisan qui refuse le nouveau prix peut résilier avant son entrée en vigueur.</li>
 </ul>
 <h2>4. Mise en place</h2>
+<p>Nom de domaine (formule Complet + votre domaine) : un nom en .be au tarif normal du vendeur est compris. ${EDITEUR.nomCommercial} l'enregistre au nom de l'artisan, qui en est le titulaire, paie l'achat et le renouvellement tant que la formule est en cours, et le relie au mini-site. Un domaine que l'artisan possède déjà peut être relié ; il reste alors géré et payé par l'artisan. Si l'artisan arrête ou change de formule, il garde son domaine, qui n'affiche plus le mini-site, et prend en charge les renouvellements suivants ; ${EDITEUR.nomCommercial} lui remet les accès nécessaires.</p>
 <p>La mise en place comprend le paramétrage du compte avec l'artisan (métier, textes, formulaire, lien d'avis Google, mini-site selon la formule), en général lors d'un appel d'environ 20 minutes. Une fois réalisée, elle n'est pas remboursable.</p>
 <h2>5. Durée et résiliation</h2>
 <ul>

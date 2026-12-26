@@ -15,6 +15,7 @@ function createApp(db) {
   app.disable('x-powered-by');
   app.use(S.clientIp);
   app.use(S.headers);
+  app.use(require('./domaine').middleware(db)); // visites par le domaine d'un artisan : son mini-site seulement
   // Stripe signe ses messages : il faut le corps brut, avant le décodage JSON.
   app.post('/webhooks/stripe', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
     const B = require('./billing');
@@ -195,7 +196,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   app.use('/equipe', A.requireLogin, A.sameOrigin, EQ.worker(db));
   // L'appli installée sur le téléphone s'ouvre sur /app : le fondateur arrive dans son espace, pas dans celui d'un artisan.
   app.get('/app', (req, res, next) => (req.account && req.account.is_admin ? res.redirect('/admin') : next()));
-  app.use('/app', A.requireLogin, A.sameOrigin, EQ.gate, navCounts, EQ.owner(db), require('./ical').appRoutes(db), require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/export')(db), require('./routes/devis').app(db), require('./routes/app')(db));
+  app.use('/app', A.requireLogin, A.sameOrigin, EQ.gate, navCounts, EQ.owner(db), require('./ical').appRoutes(db), require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/domaine')(db), require('./routes/export')(db), require('./routes/devis').app(db), require('./routes/app')(db));
   app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), navCounts, require('./routes/devis').admin(db), require('./routes/systeme')(db), require('./routes/contact').adminRoutes(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/password')(db));

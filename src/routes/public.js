@@ -7,6 +7,7 @@ const V = require('../visits');
 const I = require('../i18n');
 const TR = require('../trades');
 const IM = require('../images');
+const D = require('../domaine');
 
 // Anti-abus simple : 12 envois (erreurs de saisie comprises) par IP et par heure
 const hits = require('../security').limiter({ windowMs: 3600000, max: 12 });
@@ -146,8 +147,9 @@ ${consentBox(a, t, lang, 'consent', v.consent)}
     const services = TR.servicesOf(a, lang).split('\n').map((s) => s.trim()).filter(Boolean);
     const tel = a.phone ? `<a class="btn" href="tel:${U.esc(a.phone)}">${U.esc(U.displayPhone(a.phone))}</a>` : '';
     const sw = langSwitch(a, lang, `/s/${a.slug}`);
-    const base = E.BASE();
-    const url = `${base}${withLang(`/s/${a.slug}`, lang)}`;
+    // Domaine de l'artisan en ligne : c'est l'adresse officielle pour Google, même vue depuis app.ouvrago.be.
+    const base = D.live(a) ? D.siteUrl(a) : E.BASE(), home = D.live(a) ? '/' : `/s/${a.slug}`;
+    const url = `${base}${withLang(home, lang)}`;
     const about = (lang === 'nl' ? a.about_nl : a.about) || siteAbout;
     const images = IM.ofSite(db, a.id), logo = images.find((x) => x.kind === 'logo'), works = images.filter((x) => x.kind === 'photo');
     const reviews = [a.reviews_url, a.google_review_url].find((x) => /^https:\/\//.test(x || ''));
@@ -161,7 +163,7 @@ ${consentBox(a, t, lang, 'consent', v.consent)}
     if (reviews) biz.sameAs = [reviews];
     if (logo) biz.logo = base + imgUrl(a, logo);
     if (works.length) biz.image = works.slice(0, 6).map((x) => base + imgUrl(a, x));
-    const alt = sw ? ['fr', 'nl'].map((l) => `<link rel="alternate" hreflang="${l}" href="${U.esc(`${base}${withLang(`/s/${a.slug}`, l)}`)}">`).join('') : '';
+    const alt = sw ? ['fr', 'nl'].map((l) => `<link rel="alternate" hreflang="${l}" href="${U.esc(`${base}${withLang(home, l)}`)}">`).join('') : '';
     const meta = a.is_demo ? noindex : `<meta name="description" content="${U.esc(desc)}"><link rel="canonical" href="${U.esc(url)}">${alt}<meta property="og:title" content="${U.esc(a.company_name)}"><meta property="og:description" content="${U.esc(desc)}">${works[0] || logo ? `<meta property="og:image" content="${U.esc(base + imgUrl(a, works[0] || logo))}">` : ''}<meta property="og:type" content="website"><meta property="og:url" content="${U.esc(url)}">${jsonLd(biz)}`;
     res.send(`${head(`${a.company_name} · ${TR.tradeLabel(a, lang)} ${a.city || ''}`, a.primary_color, { lang, meta })}<body>
 <div class="site-top"><div class="in">${logo ? `<img class="logo" src="${imgUrl(a, logo)}" alt="${U.esc(a.company_name)}">` : `<span>${U.esc(a.company_name)}</span>`}<span>${sw ? sw.replace('class="lang"', 'class="lang light"') : ''}${a.phone ? ` <a href="tel:${U.esc(a.phone)}" style="text-decoration:none">${U.esc(U.displayPhone(a.phone))}</a>` : ''}</span></div></div>

@@ -712,13 +712,14 @@ ${signed.length ? `<h2>Chantiers signés</h2><table><tr><th>Client</th><th>Proje
 
   // ---------- Intégration : formulaire, site, appels manqués ----------
   r.get('/integration', (req, res) => {
+    const D = require('../domaine');
     const a = req.account, B = E.BASE(), tech = a.is_admin || req.adminId;
     const copy = (url, id) => `<div class="copy"><input id="${id}" readonly value="${U.esc(url)}" aria-label="Lien à copier"><button type="button" class="btn sm sec" data-copy="${id}">Copier</button></div>`;
     const h = E.missedCallHealth(db, a), ls = h.lastSms;
     res.send(appLayout(req, 'Formulaire, site & appels', `${pageHead('Formulaire, site & appels', 'Vos liens à partager, et la réponse automatique quand vous ratez un appel.')}
 <div class="grid g2">
 <div class="card"><h3>Votre mini-site</h3><p class="small">Votre page, avec le formulaire dedans. À mettre sur votre fiche Google, Facebook, votre camionnette et vos cartes de visite.</p>${copy(E.siteUrl(a), 'l-site')}
-<p class="row"><a class="btn sm" style="flex:0 0 auto" href="/app/mini-site-google">Le mettre sur Google</a> <a class="btn sm sec" style="flex:0 0 auto" target="_blank" rel="noopener" href="/s/${a.slug}">Voir</a> <a class="btn sm sec" style="flex:0 0 auto" href="/app/reglages/site">Modifier</a></p></div>
+<p class="row"><a class="btn sm" style="flex:0 0 auto" href="/app/mini-site-google">Le mettre sur Google</a> <a class="btn sm sec" style="flex:0 0 auto" target="_blank" rel="noopener" href="/s/${a.slug}">Voir</a> <a class="btn sm sec" style="flex:0 0 auto" href="/app/reglages/site">Modifier</a></p>${D.live(a) ? '' : `<p class="small"><a href="/app/domaine">${D.included(a) ? 'Mon nom de domaine' : 'Mettre cette page sur mon propre nom de domaine'}</a></p>`}</div>
 <div class="card"><h3>Votre formulaire de devis</h3><p class="small">Le lien à envoyer à un client qui demande un prix. Il s'affiche en néerlandais si le téléphone du client est en néerlandais.</p>${copy(`${B}/f/${a.slug}`, 'l-form')}
 <p><a class="btn sm sec" target="_blank" rel="noopener" href="/f/${a.slug}">Voir</a></p>
 <details><summary class="small">Vous avez déjà un site ?</summary><p class="small">Envoyez ce code à la personne qui s'occupe de votre site : le formulaire s'affichera dans une de vos pages.</p><pre class="code">${U.esc(`<iframe src="${B}/f/${a.slug}?embed=1" style="width:100%;min-height:980px;border:0" title="Demande de devis"></iframe>`)}</pre></details></div>

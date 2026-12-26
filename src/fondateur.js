@@ -47,7 +47,7 @@ function revenueSeries(db, now = new Date()) {
   const last = idx(ymd(now));
   const spans = clients(db).filter((a) => a.active || a.closed_at).map((a) => ({ from: Math.min(last, idx(ymd(a.activated_at || a.created_at))), to: a.active ? Infinity : idx(ymd(a.closed_at)), price: a.monthly_price || 0 }));
   const first = Math.max(last - MAX_DAYS, Math.min(last - 30, ...spans.map((s) => s.from - 1)));
-  const values = Array.from({ length: last - first + 1 }, (_, k) => spans.reduce((s, c) => s + (first + k >= c.from && first + k < c.to ? c.price : 0), 0));
+  const values = Array.from({ length: last - first + 1 }, (_, k) => Math.round(spans.reduce((s, c) => s + (first + k >= c.from && first + k < c.to ? c.price : 0), 0) * 100) / 100);
   return { start: new Date((first + .5) * 86400000).toISOString().slice(0, 10), values };
 }
 
