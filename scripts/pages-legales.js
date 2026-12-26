@@ -37,6 +37,7 @@ for (const slug of Object.keys(L.PAGES)) {
 ${p.html}
 </div></main>
 <footer><div class="in">© 2026 Ouvrago · <a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="conditions-generales.html">Conditions générales</a></div></footer>
+<script src="/visites.js" defer></script>
 </body>
 </html>
 `;

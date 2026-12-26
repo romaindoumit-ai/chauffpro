@@ -8,7 +8,7 @@ const PWA = `<link rel="manifest" href="/manifest.webmanifest"><meta name="theme
 // meta = balises en plus pour Google (description, canonical, robots, données structurées), déjà échappées.
 // fondateur : style propre à l'espace fondateur (public/fondateur.css), jamais chargé chez un artisan.
 const head = (title, color, { app, lang = 'fr', meta = '', fondateur } = {}) => `<!doctype html><html lang="${lang === 'nl' ? 'nl' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1${app ? ',viewport-fit=cover' : ''}">
-<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=11">${fondateur ? '<link rel="stylesheet" href="/fondateur.css?v=1">' : ''}${app ? (fondateur ? PWA.replace('content="#ffffff"', `content="${fondateur}"`) : PWA) : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
+<title>${esc(title)}</title>${meta}<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=11">${fondateur ? '<link rel="stylesheet" href="/fondateur.css?v=2">' : ''}${app ? (fondateur ? PWA.replace('content="#ffffff"', `content="${fondateur}"`) : PWA) : '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">'}${color ? `<style>:root{--c:${esc(color)}}</style>` : ''}</head>`;
 
 const APP_NAME = () => process.env.APP_NAME || 'Ouvrago';
 
@@ -72,7 +72,7 @@ function appLayout(req, title, body, active = '') {
   if (req.adminId && !a.is_admin) conf.push(['/admin', 'Mon espace fondateur', 'admin', 'grid']);
   // Le fondateur a son propre menu : ses clients à lui, pas les outils d'un artisan.
   const F = a.is_admin ? {
-    main: [['/admin', 'Accueil', 'admin', 'home'], ['/admin/clients', 'Mes clients', 'clients', 'users'], ['/admin/interesses', 'Artisans intéressés', 'interesses', 'phone', counts.interesses], ['/admin/demos', 'Démos prospects', 'demos', 'eye'], ['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']],
+    main: [['/admin', 'Accueil', 'admin', 'home'], ['/admin/clients', 'Mes clients', 'clients', 'users'], ['/admin/interesses', 'Artisans intéressés', 'interesses', 'phone', counts.interesses], ['/admin/demos', 'Démos prospects', 'demos', 'eye'], ['/admin/visites', 'Visites du site', 'visites', 'chart'], ['/admin/factures', 'Factures Ouvrago', 'factures', 'euro']],
     conf: [['/app/messages?statut=envoye', 'Mes alertes reçues', 'messages', 'bell'], ['/app/appli', 'Appli & notifications', 'appli', 'send'], ['/admin/textes-devis', 'Textes à faire relire', 'textes', 'file'], ['/admin/systeme', 'État du système', 'systeme', 'tool'], ['/app/reglages', 'Réglages', 'reglages', 'gear']],
     tabs: [['/admin', 'Accueil', 'admin', 'home'], ['/admin/clients', 'Clients', 'clients', 'users'], ['/admin/interesses', 'Intéressés', 'interesses', 'phone', counts.interesses], ['/admin/demos', 'Démos', 'demos', 'eye']],
   } : null;
@@ -97,7 +97,7 @@ ${M.main.map(link).join('')}<div class="navlbl">Configuration</div>${M.conf.map(
 <main class="main">${imp}${demo}${sim}${flash}${body}</main></div></div>
 <nav class="tabbar" aria-label="Navigation">${M.tabs.map(tab).join('')}<button type="button" class="${inMore ? 'on' : ''}" onclick="document.body.classList.toggle('menu-open')">${icon('more')}Plus</button></nav>
 <div class="more-menu">${[...M.main.filter((x) => F ? !inTabs.has(x[2]) : main.indexOf(x) > 1), ...M.conf].map(link).join('')}${logout}<p class="legal-mini-row"><a href="/conditions-generales">Conditions</a> · <a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p></div>
-<script src="/app.js?v=7" defer></script>${F ? '<script src="/fondateur.js?v=1" defer></script>' : ''}</body></html>`;
+<script src="/app.js?v=7" defer></script>${F ? '<script src="/fondateur.js?v=2" defer></script>' : ''}</body></html>`;
 }
 
 /** Date lisible : « aujourd'hui 8:12 », « hier 18:05 », « demain 9:00 », « jeu. 3 déc. ». */

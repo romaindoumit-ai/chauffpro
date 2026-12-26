@@ -75,6 +75,11 @@ const loadSession = (db) => (req, res, next) => {
   req.simulation = m.sms === 'simulation' || m.email === 'simulation';
   next();
 };
+/** Compte connecté sur ce navigateur, sans rien changer à sa session ni à sa dernière visite. */
+function knownAccount(db, req) {
+  const sid = parseCookies(req.headers.cookie)[COOKIE];
+  return (sid && sid.length <= 100 && db.prepare('SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.id=? AND s.expires_at>?').get(sha256(sid), U.iso(new Date()))) || null;
+}
 const requireLogin = (req, res, next) => (req.account ? next() : res.redirect('/connexion'));
 const requireAdmin = (db) => (req, res, next) => {
   if (req.account && req.account.is_admin && !req.member) return next();
@@ -105,4 +110,4 @@ function ensureAdmin(db) {
   if (!process.env.ADMIN_PASSWORD) console.log(`\n>>> Compte administrateur créé : ${email} / mot de passe : ${pw}\n`);
 }
 
-module.exports = { emailTaken, createSession, destroySession, dropOtherSessions, ADMIN_DAYS, loadSession, requireLogin, requireAdmin, sameOrigin, ensureAdmin };
+module.exports = { emailTaken, createSession, destroySession, dropOtherSessions, ADMIN_DAYS, loadSession, knownAccount, requireLogin, requireAdmin, sameOrigin, ensureAdmin };

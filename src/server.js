@@ -43,6 +43,7 @@ function createApp(db) {
     // Le service worker et le manifeste doivent être relus à chaque visite pour que les mises à jour arrivent vite.
     setHeaders: (res, file) => { if (/(sw\.js|manifest\.webmanifest|offline\.html)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
   }));
+  app.use(require('./routes/visites').publicRoute(db)); // avant la session : une visite du site n'est pas une connexion de l'artisan
   app.use(A.loadSession(db));
   // Démo : aucun lien « Appeler », « SMS » ou « WhatsApp » ne part vers un numéro fictif.
   app.use((req, res, next) => {
@@ -197,7 +198,7 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
   // L'appli installée sur le téléphone s'ouvre sur /app : le fondateur arrive dans son espace, pas dans celui d'un artisan.
   app.get('/app', (req, res, next) => (req.account && req.account.is_admin ? res.redirect('/admin') : next()));
   app.use('/app', A.requireLogin, A.sameOrigin, EQ.gate, navCounts, EQ.owner(db), require('./ical').appRoutes(db), require('./routes/agenda')(db), require('./routes/chauffage')(db), require('./routes/import')(db), require('./routes/clients')(db), require('./routes/reglages')(db), require('./routes/abonnement')(db), require('./routes/domaine')(db), require('./routes/export')(db), require('./routes/devis').app(db), require('./routes/app')(db));
-  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), navCounts, require('./routes/devis').admin(db), require('./routes/systeme')(db), require('./routes/contact').adminRoutes(db), require('./routes/admin')(db));
+  app.use('/admin', A.requireLogin, A.sameOrigin, A.requireAdmin(db), navCounts, require('./routes/devis').admin(db), require('./routes/systeme')(db), require('./routes/contact').adminRoutes(db), require('./routes/visites').adminRoutes(db), require('./routes/admin')(db));
   app.use('/', require('./legal').routes());
   app.use('/', require('./routes/password')(db));
   app.use('/', require('./routes/signup')(db));
