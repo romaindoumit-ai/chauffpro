@@ -45,3 +45,11 @@
   draw(); let size = '';
   new ResizeObserver(() => { const s = `${plot.clientWidth}x${plot.clientHeight}`; if (s !== size) { size = s; draw(); } }).observe(plot);
 })();
+// Visites du site : le chiffre de la barre sous le doigt ou la souris s'affiche au-dessus.
+document.querySelectorAll('.fd-vis').forEach((box) => {
+  const read = box.querySelector('.read'), plot = box.querySelector('.plot'), bars = [...plot.children];
+  const show = (k) => { bars.forEach((b, i) => b.classList.toggle('on', i === k)); read.textContent = k < 0 ? read.dataset.defaut : bars[k].dataset.t; };
+  const move = (e) => { const r = plot.getBoundingClientRect(); show(Math.max(0, Math.min(bars.length - 1, Math.floor((e.clientX - r.left) / r.width * bars.length)))); };
+  plot.addEventListener('pointerdown', move); plot.addEventListener('pointermove', move);
+  ['pointerleave', 'pointercancel'].forEach((t) => plot.addEventListener(t, () => show(-1)));
+});

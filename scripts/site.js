@@ -65,6 +65,7 @@ ${ld.map(jsonLd).join('\n')}
 ${body}
 </div></main>
 <footer><div class="in">© 2026 Ouvrago · Bruxelles · <a href="mailto:contact@ouvrago.be">contact@ouvrago.be</a> · <a href="tel:+32478753618">0478 75 36 18</a> · <a href="/mentions-legales.html">Mentions légales</a> · <a href="/confidentialite.html">Confidentialité</a> · <a href="/conditions-generales.html">Conditions générales</a></div></footer>
+<script src="/visites.js" defer></script>
 </body>
 </html>
 `;

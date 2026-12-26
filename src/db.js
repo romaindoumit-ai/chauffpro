@@ -172,6 +172,8 @@ function migrate(db) {
   addColumns(db, 'accounts', { last_call_digest: 'TEXT', inbound_token: 'TEXT' });
   // Devis reçus par e-mail (copie cachée ou transfert) : chaque e-mail n'est traité qu'une fois.
   db.exec(`CREATE TABLE IF NOT EXISTS inbound_emails (message_id TEXT PRIMARY KEY, account_id INTEGER, lead_id INTEGER, created_at TEXT DEFAULT (datetime('now')))`);
+  // Visites d'ouvrago.be : des totaux seulement, rien sur les visiteurs (voir visites.js). source vide = venu d'une autre page du site.
+  db.exec(`CREATE TABLE IF NOT EXISTS site_visits (day TEXT NOT NULL, page TEXT NOT NULL, source TEXT NOT NULL, visits INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, page, source)) WITHOUT ROWID`);
   // Mot de passe oublié : on ne garde que l'empreinte du lien envoyé (valable 1 heure, une seule fois).
   db.exec(`CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)`);
   // Démarrage guidé masqué par l'artisan ; résiliation demandée depuis la page Abonnement (date de fin AAAA-MM-JJ).
