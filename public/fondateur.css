@@ -77,3 +77,17 @@ html:has(body.fd){background:#0c0d0f}
   .fd-chart{background:none;border:0;border-radius:0;padding:0;margin-inline:-16px!important}.fd-chart .hd{padding:0 16px}.fd-chart .now{font-size:46px}.fd-plot{flex-basis:210px;min-height:210px}.fd-rng button{flex:1}
   .fd-cells{grid-template-columns:repeat(2,minmax(0,1fr))}.fd-cells div:nth-child(odd){border-left:0}.fd-cells div:nth-child(n+3){border-top:1px solid var(--line-2)}.fd-cells div:last-child:nth-child(odd){grid-column:1/-1}
 }
+
+/* ---------- visites du site ---------- */
+.fd-nums{display:flex;flex-wrap:wrap;gap:10px 40px;margin-bottom:12px}.fd-nums small{display:block;color:var(--mut);font-size:12.5px}.fd-nums b{font-size:26px;font-weight:600;letter-spacing:-.03em;line-height:1.25}
+.fd-vis .read{margin:0 0 8px;font-size:13px;color:var(--ink-2);min-height:20px}
+.fd-vis .plot{display:flex;height:130px;border-bottom:1px solid var(--line);touch-action:pan-y}
+.fd-vis .plot span{flex:1 1 0;min-width:0;display:flex;align-items:flex-end;justify-content:center;padding:0 1px}
+.fd-vis .plot i{display:block;width:100%;max-width:24px;background:var(--mut);border-radius:4px 4px 0 0}.fd-vis .plot span.on i{background:var(--ink)}
+.fd-vis .axis{display:flex;justify-content:space-between;margin-top:6px;font-size:11.5px;color:var(--faint)}
+.fd details{margin-top:14px}.fd details summary{cursor:pointer;color:var(--mut)}
+.fd-stack{display:grid;gap:14px}.fd-stack .card{margin:0}.fd-stack .nb{white-space:nowrap}
+.fd-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.fd .fd-rank li{position:relative;padding-bottom:15px}.fd-rank span{flex:1;min-width:0;overflow-wrap:anywhere}.fd-rank b{font-weight:600}.fd-rank i{position:absolute;left:18px;bottom:7px;height:3px;width:calc((100% - 36px)*var(--v));border-radius:2px;background:var(--mut)}
+@media (max-width:640px){.fd-rank i{left:14px;width:calc((100% - 28px)*var(--v))}}
+@media (max-width:760px){.fd-two{grid-template-columns:minmax(0,1fr)}.fd-nums{gap:10px 28px}}

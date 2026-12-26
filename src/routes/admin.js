@@ -128,6 +128,7 @@ module.exports = (db) => {
 ${todo.length ? `<div class="banner"><b>À faire</b><ul style="margin:6px 0 0;padding-left:18px">${todo.join('')}</ul></div>` : ''}
 <div class="fd-cells">${cell('Clients actifs', actifs.length)}${cell('À appeler', toCall)}${cell('Encaissé ce mois-ci', eur(thisMonth) || '0 €')}${cell('Encaissé au total', eur(total) || '0 €')}${cell('Sur un an, au rythme actuel', U.euros(mrr * 12) || '0 €')}</div>
 <div class="card flush"><div class="ch"><h3>Artisans intéressés</h3><a class="lnk" href="/admin/interesses">${waiting.length ? `${waiting.length} attend${waiting.length > 1 ? 'ent' : ''} votre réponse` : 'Voir tout'}</a></div>${prospects.length ? `<ul class="rows fd-list">${prospects.slice(0, 6).map((p) => prospectRow(p, '/admin', true)).join('')}</ul>` : `<div class="cb muted">Personne pour l'instant. Les demandes « Rappelez-moi », les inscriptions et vos démos arrivent ici.</div>`}</div>
+<div style="margin-top:14px">${require('./visites').homeCard(db)}</div>
 ${total ? `<div style="margin-top:14px">${chart}</div>` : ''}
 <div class="minis" style="margin-top:14px"><span><b>${signups}</b> inscription${signups > 1 ? 's' : ''} ce mois-ci</span><span><b>${suspended}</b> suspendu${suspended > 1 ? 's' : ''} ou résilié${suspended > 1 ? 's' : ''}</span><span><b>${mails}</b> e-mail${mails > 1 ? 's' : ''} et <b>${sms}</b> SMS envoyés pour vos clients ce mois-ci</span></div>${CSS}`, 'admin'));
   });

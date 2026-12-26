@@ -46,7 +46,7 @@ ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 <h2>Propriété intellectuelle</h2>
 <p>Les textes, le logo, le nom ${EDITEUR.nomCommercial} et le logiciel sont la propriété de leur éditeur. Toute reproduction sans autorisation écrite est interdite. Les contenus ajoutés par les artisans (textes, photos, logos) restent leur propriété.</p>
 <h2>Données personnelles et cookies</h2>
-<p>Voir la <a href="${link('confidentialite')}">politique de confidentialité</a>. Le site vitrine n'utilise ni cookies ni outil de mesure d'audience. L'application utilise un seul cookie, indispensable pour rester connecté.</p>
+<p>Voir la <a href="${link('confidentialite')}">politique de confidentialité</a>. Le site vitrine n'utilise aucun cookie. Il compte ses visites sans identifier les visiteurs. L'application utilise un seul cookie, indispensable pour rester connecté.</p>
 <h2>Contact</h2>
 <p>Pour toute question ou réclamation : ${mail}.</p>`,
   },
@@ -78,7 +78,8 @@ ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 </ul>
 <h2>4. Visiteurs du site et de la démo</h2>
 <ul>
-<li>Le site ouvrago.be ne dépose aucun cookie et n'utilise aucun outil de suivi ni de publicité.</li>
+<li>Le site ouvrago.be ne dépose aucun cookie et n'utilise aucun outil de publicité.</li>
+<li>Nous comptons les visites du site avec notre propre compteur, hébergé avec l'application. Il ne dépose et ne garde rien sur votre appareil. À l'ouverture d'une page, il reçoit l'adresse de la page et le nom du site d'où vous venez. Nous n'enregistrons que des totaux par jour, par page et par provenance : ni adresse IP, ni appareil, ni identifiant. Votre adresse IP est lue au passage, en mémoire et pendant une heure au plus, pour empêcher les abus. Si vous êtes déjà connecté à l'application, le cookie de connexion sert à ne pas vous compter.</li>
 <li>L'application dépose un seul cookie technique (« sid ») pour garder la session ouverte. Il est indispensable et ne nécessite donc pas de consentement.</li>
 <li>La démo crée un compte rempli de clients fictifs, effacé automatiquement après 24 heures avec tout ce que vous y avez tapé. Quand nous vous envoyons un lien de démo préparé pour vous, nous enregistrons le nom de votre entreprise, votre nom, votre métier, votre commune et, si nous l'avons, votre numéro, ainsi que la date d'ouverture du lien.</li>
 <li>Si vous demandez à être rappelé, nous enregistrons votre nom, votre numéro, votre métier, le moment choisi et votre message, uniquement pour vous rappeler. Ces demandes sont effacées automatiquement au bout d'un an.</li>
