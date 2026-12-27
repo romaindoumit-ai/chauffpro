@@ -803,7 +803,7 @@ test('pages légales : appli, liens en pied de page, case des conditions, copie 
     const r = await s.req(path);
     assert.equal(r.status, 200);
     assert.ok(r.text.includes(title.replace("'", '&#39;')) || r.text.includes(title), path);
-    assert.match(r.text, /romain@ouvrago\.be/);
+    assert.match(r.text, /contact@ouvrago\.be/);
   }
   assert.match((await s.req('/mentions-legales')).text, /Render Services/);
   assert.match((await s.req('/confidentialite')).text, /Brevo[\s\S]*Stripe[\s\S]*Billit/);

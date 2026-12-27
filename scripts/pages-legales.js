@@ -15,6 +15,11 @@ table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0;display:b
 .legal-note{color:var(--mut);font-size:14px;margin-top:30px}.legal-links{font-size:14px}
 footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:22px 0}footer a{color:var(--mut)}`;
 
+const DESCRIPTIONS = {
+  'mentions-legales': "Éditeur, hébergement, contact et droit applicable du site ouvrago.be et du logiciel Ouvrago.",
+  confidentialite: "Quelles données Ouvrago traite, pourquoi, où elles sont stockées et comment exercer vos droits.",
+  'conditions-generales': "Conditions de l'abonnement au logiciel Ouvrago : prix, durée, résiliation, données et responsabilités.",
+};
 const out = path.join(__dirname, '..', 'site');
 for (const slug of Object.keys(L.PAGES)) {
   const p = L.render(slug, 'site');
@@ -24,6 +29,7 @@ for (const slug of Object.keys(L.PAGES)) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${p.title} · Ouvrago</title>
+<meta name="description" content="${DESCRIPTIONS[slug]}">
 <link rel="canonical" href="https://ouvrago.be/${slug}.html">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">

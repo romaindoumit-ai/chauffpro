@@ -3,7 +3,7 @@
 // `npm run pages-legales` dans le dossier site/).
 //
 // À COMPLÉTER : l'adresse et le numéro BCE ci-dessous. Tant que l'un des deux manque, les pages disent franchement
-// que l'entreprise est en cours d'enregistrement et que rien n'est encaissé. Une fois les deux remplis, les textes
+// que l'entreprise n'est pas encore inscrite et que rien n'est encaissé. Une fois les deux remplis, les textes
 // s'adaptent tout seuls. Après modification : `npm run pages-legales`, puis commit.
 // Ces textes sont un modèle de départ, pas un avis juridique : à faire relire (UCM, comptable, juriste).
 const { esc } = require('./util');
@@ -13,26 +13,26 @@ const EDITEUR = {
   nomCommercial: 'Ouvrago',
   adresse: '', // ex. « Rue de l'Exemple 1, 1000 Bruxelles, Belgique »
   bce: '', // ex. « 1012.345.678 » (inscription en cours via le guichet UCM, début d'activité prévu le 1/1/2027)
-  email: 'romain@ouvrago.be',
+  email: 'contact@ouvrago.be',
   tel: '0478 75 36 18',
   site: 'https://ouvrago.be',
   appli: 'https://app.ouvrago.be',
 };
-const VERSION = '26 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
+const VERSION = '27 décembre 2026'; // date de la dernière mise à jour des textes (enregistrée avec l'acceptation des CG)
 
 const bce = () => EDITEUR.bce || process.env.INVOICE_ISSUER_BCE || '';
 /** L'entreprise est enregistrée quand l'adresse et le numéro BCE sont connus. */
 const enregistree = () => !!(EDITEUR.adresse && bce());
-const identite = () => (enregistree() ? `${EDITEUR.nom} (${EDITEUR.nomCommercial}), ${esc(EDITEUR.adresse)}, BCE ${esc(bce())}` : `${EDITEUR.nom} (${EDITEUR.nomCommercial}), Bruxelles, entreprise en cours d'enregistrement`);
+const identite = () => (enregistree() ? `${EDITEUR.nom} (${EDITEUR.nomCommercial}), ${esc(EDITEUR.adresse)}, BCE ${esc(bce())}` : `${EDITEUR.nom} (${EDITEUR.nomCommercial}), Bruxelles, entreprise pas encore inscrite à la BCE`);
 const mail = `<a href="mailto:${EDITEUR.email}">${EDITEUR.email}</a>`;
 
 const PAGES = {
   'mentions-legales': {
     title: 'Mentions légales',
     body: () => `
-<h2>Éditeur</h2>
-<p>Le site ouvrago.be et l'application app.ouvrago.be sont édités par <b>${EDITEUR.nom}</b>, à Bruxelles, ${enregistree() ? 'personne physique exerçant comme indépendant ' : ''}sous le nom commercial <b>${EDITEUR.nomCommercial}</b>.</p>
-${enregistree() ? '' : `<p><b>L'entreprise est en cours d'enregistrement.</b> Son adresse et son numéro d'entreprise (BCE) seront publiés ici dès qu'ils seront attribués. D'ici là, ${EDITEUR.nomCommercial} ne facture rien et n'encaisse rien.</p>`}
+<h2>1. Éditeur</h2>
+${enregistree() ? `<p>Le site ouvrago.be et l'application app.ouvrago.be sont édités par <b>${EDITEUR.nom}</b>, entrepreneur indépendant en personne physique, sous le nom commercial <b>${EDITEUR.nomCommercial}</b>.</p>` : `<p>Le site ouvrago.be et l'application app.ouvrago.be sont édités par <b>${EDITEUR.nom}</b>, à Bruxelles, sous le nom <b>${EDITEUR.nomCommercial}</b>.</p>
+<p><b>L'entreprise n'est pas encore inscrite à la Banque-Carrefour des Entreprises (BCE).</b> Son adresse et son numéro d'entreprise seront publiés ici dès l'inscription. Jusque-là, ${EDITEUR.nomCommercial} ne facture rien et n'encaisse rien.</p>`}
 <ul>
 ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 <li>Numéro d'entreprise (BCE) : ${esc(bce())}</li>
@@ -41,14 +41,22 @@ ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 <li>Téléphone : <a href="tel:+32478753618">${EDITEUR.tel}</a></li>
 <li>Responsable de la publication : ${EDITEUR.nom}</li>
 </ul>
-<h2>Hébergement</h2>
-<p>Le site et l'application sont hébergés par <b>Render Services, Inc.</b>, San Francisco, Californie, États-Unis (<a href="https://render.com" rel="noopener">render.com</a>). L'application et ses données sont hébergées dans le centre de données de Render à Francfort (Allemagne).</p>
-<h2>Propriété intellectuelle</h2>
-<p>Les textes, le logo, le nom ${EDITEUR.nomCommercial} et le logiciel sont la propriété de leur éditeur. Toute reproduction sans autorisation écrite est interdite. Les contenus ajoutés par les artisans (textes, photos, logos) restent leur propriété.</p>
-<h2>Données personnelles et cookies</h2>
-<p>Voir la <a href="${link('confidentialite')}">politique de confidentialité</a>. Le site vitrine n'utilise aucun cookie. Il compte ses visites sans identifier les visiteurs. L'application utilise un seul cookie, indispensable pour rester connecté.</p>
-<h2>Contact</h2>
-<p>Pour toute question ou réclamation : ${mail}.</p>`,
+<h2>2. Hébergement</h2>
+<p>Le site et l'application sont hébergés par <b>Render Services, Inc.</b>, San Francisco, Californie, États-Unis (<a href="https://render.com" rel="noopener">render.com</a>). Les données de l'application sont hébergées à Francfort, en Allemagne.</p>
+<h2>3. Service et public concerné</h2>
+<p>${EDITEUR.nomCommercial} est un logiciel en ligne par abonnement, réservé aux professionnels. Les prix, la durée et la résiliation figurent dans les <a href="${link('conditions-generales')}">conditions générales</a>.</p>
+<h2>4. Propriété intellectuelle</h2>
+<p>Les textes, le logo, les images et le logiciel sont protégés. Leur reproduction demande une autorisation écrite. Les contenus ajoutés par les artisans (textes, photos, logos) restent leur propriété.</p>
+<h2>5. Captures et exemples</h2>
+<p>Les captures et les vidéos montrent le vrai logiciel, avec des entreprises, des clients et des montants fictifs.</p>
+<h2>6. Données personnelles et cookies</h2>
+<p>Le site n'utilise aucun cookie et compte ses visites sans identifier les visiteurs. L'application utilise un seul cookie, indispensable pour rester connecté. Le détail figure dans la <a href="${link('confidentialite')}">politique de confidentialité</a>.</p>
+<h2>7. Responsabilité</h2>
+<p>${EDITEUR.nomCommercial} veille à l'exactitude du site et corrige les erreurs signalées. Les articles de conseils sont généraux : ils ne remplacent pas un avis juridique, fiscal ou comptable.</p>
+<h2>8. Droit applicable</h2>
+<p>Le droit belge s'applique. Pour les abonnés, les règles en cas de litige figurent dans les conditions générales.</p>
+<h2>9. Contact et réclamations</h2>
+<p>${mail} ou <a href="tel:+32478753618">${EDITEUR.tel}</a>.</p>`,
   },
 
   confidentialite: {
@@ -134,7 +142,7 @@ ${enregistree() ? `<li>Adresse : ${esc(EDITEUR.adresse)}</li>
 </ul>
 <h2>6. Paiement et factures</h2>
 <ul>${enregistree() ? '' : `
-<li>Tant que l'entreprise n'est pas enregistrée (article 1), aucune somme n'est demandée. L'artisan est prévenu par e-mail avant le premier paiement et reste libre d'arrêter sans rien devoir.</li>`}
+<li>Tant que l'entreprise n'est pas inscrite à la BCE (article 1), aucune somme n'est demandée. L'artisan est prévenu par e-mail avant le premier paiement et reste libre d'arrêter sans rien devoir.</li>`}
 <li>L'abonnement est payable chaque mois d'avance, par carte via Stripe ou, si convenu, par virement à réception de facture (délai : 15 jours).</li>
 <li>Une facture est émise pour chaque paiement et envoyée à l'artisan, notamment par le réseau Peppol.</li>
 </ul>

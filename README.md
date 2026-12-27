@@ -152,4 +152,5 @@ Le logiciel est réglé pour la **Belgique** par défaut. Chaque artisan peut pa
 | `npm install` | installer |
 | `npm start` | lancer sur http://localhost:3000 |
 | `npm run demo` | créer le compte de démonstration |
+| `npm run site` | refaire les pages du site vitrine (fonctions, métiers, tarifs, à propos, conseils) et `sitemap.xml` ; textes dans `scripts/site-pages.js` et `scripts/conseils-articles.js` |
 | `npm test` | tests automatiques |

@@ -39,7 +39,7 @@ ${error ? `<div class="flash err">${U.esc(error)}</div>` : ''}
 <input class="hp" name="ne_pas_remplir" tabindex="-1" autocomplete="off">
 <label class="chk"><input type="checkbox" name="cgv" value="1" required ${values.cgv ? 'checked' : ''}> <span>J'accepte les <a href="/conditions-generales" target="_blank" rel="noopener">conditions générales d'abonnement</a> et j'ai lu la <a href="/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</span></label>
 <p><button class="btn" style="width:100%">${B.enabled() ? 'Continuer vers le paiement' : 'Créer mon compte'}</button></p>${noPay}
-<p class="small muted">Abonnement au mois, sans engagement. Aucune TVA n'est ajoutée à ces prix.${B.enabled() ? ' Une facture vous est envoyée après chaque paiement.' : ''}</p></form></div>`, { legal: true });
+<p class="small muted">Abonnement au mois, sans engagement. Aucune TVA n'est ajoutée à ces prix.${B.enabled() ? ' Une facture vous est envoyée après chaque paiement.' : ''}</p></form></div>`, { legal: true, meta: '<meta name="description" content="Créez votre compte Ouvrago : 49 € par mois, sans engagement. Relances de devis, demandes en ligne et avis Google pour les artisans du bâtiment.">' });
   }
 
   r.get('/inscription', (req, res) => res.send(page({ plan: req.query.formule, trade: req.query.metier })));
