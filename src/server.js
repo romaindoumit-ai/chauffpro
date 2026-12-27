@@ -128,7 +128,8 @@ ${err ? `<div class="flash err">${U.esc(err)}</div>` : ''}<form method="post" ac
     const { head, icon, MARK } = require('./views');
     const TRS = require('./trades');
     const steps = [['Un devis sans réponse', 'Les relances sont parties toutes seules, à J+2, J+7 et J+14.'], ['Ce que voit votre client', 'Le devis sur son téléphone. Il répond en un clic.'], ['Votre mois en euros', 'Devis envoyés, signés, et ceux signés après une relance.']];
-    res.send(`${head(`Démo · ${APP_NAME()}`)}<body><div class="demo-page"><div class="demo-l">
+    const meta = `<meta name="description" content="Essayez Ouvrago sans inscription : le compte d'un artisan fictif, avec ses demandes, ses devis relancés et son bilan du mois."><link rel="canonical" href="${E.BASE()}/demo">`;
+    res.send(`${head(`Démo du logiciel pour artisans · ${APP_NAME()}`, null, { meta })}<body><div class="demo-page"><div class="demo-l">
 <a class="brand" href="https://ouvrago.be"><span class="mark">${MARK}</span>${U.esc(APP_NAME())}</a>
 <div><h1>Faites le tour en 60 secondes</h1></div>
 <p class="lead">Vous entrez dans le compte d'un artisan fictif, après un mois d'activité. Sans inscription.</p>

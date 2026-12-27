@@ -4,9 +4,11 @@
 //   visite    = arrivée sur le site depuis l'extérieur (Google, un lien, l'adresse tapée…)
 //   page vue  = chaque page ouverte, y compris en passant d'une page à l'autre
 const ARTICLES = require('../scripts/conseils-articles');
+const SITE_PAGES = require('../scripts/site-pages').PAGES;
 
 const PAGES = {
   '/': "Page d'accueil", '/conseils': 'Liste des conseils', ...Object.fromEntries(ARTICLES.map((a) => [`/conseils/${a.slug}`, a.title])),
+  ...Object.fromEntries(SITE_PAGES.map((p) => [`/${p.slug}`, p.nav])),
   '/mentions-legales': 'Mentions légales', '/confidentialite': 'Confidentialité', '/conditions-generales': 'Conditions générales',
 };
 const DIRECT = 'Accès direct';
